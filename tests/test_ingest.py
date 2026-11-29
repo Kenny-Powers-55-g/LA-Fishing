@@ -110,6 +110,79 @@ class OpenMeteoBatches(unittest.TestCase):
             fakes.install(ingest)
 
 
+class SatelliteAge(unittest.TestCase):
+    """Satellite readings older than SAT_MAX_AGE_D (10 days) are left out."""
+
+    def test_age_limit(self):
+        now = datetime.now(timezone.utc)
+        self.assertEqual(ingest.SAT_MAX_AGE_D, 10)
+        self.assertTrue(ingest.sat_fresh("test", now - timedelta(days=9), now))
+        self.assertTrue(ingest.sat_fresh("test", now - timedelta(days=10), now))
+        self.assertFalse(ingest.sat_fresh("test", now - timedelta(days=10, hours=1), now))
+        self.assertTrue(ingest.sat_fresh("test", None, now), "an undated reading is left to the caller")
+        self.assertLessEqual(ingest.SARG_MAX_AGE_D, ingest.SAT_MAX_AGE_D)
+
+
+class GaugeTemperatureHold(unittest.TestCase):
+    """A gauge that misses one run keeps its last water temperature (up to 6 hours) instead of the spot
+    jumping to the air-temperature estimate for an hour."""
+
+    def setUp(self):
+        fakes.install(ingest)
+        self.spot = next(s for s in ingest.SPOTS if s["id"] == "atch")    # a USGS-gauged spot in the fakes
+        self.tmp = tempfile.mkdtemp(); self.cwd = os.getcwd(); os.chdir(self.tmp)
+
+    def tearDown(self):
+        fakes.STATE.pop("usgs_down", None)
+        os.chdir(self.cwd); shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def src(self, r):
+        return (r["quality"]["sources"] or {}).get("temp_f", {})
+
+    def test_last_reading_stands_in_then_expires(self):
+        cache = {}
+        r1 = ingest.collect(self.spot, fakes.now, cache)
+        first = self.src(r1)
+        self.assertTrue(first["source"].startswith("usgs:"), first)
+        self.assertIn(("wtemp", "atch"), cache)
+        # Saved and read back between runs like the station lookups
+        ingest.save_station_cache(cache)
+        cache = {}
+        ingest.hydrate_station_cache(cache, ingest.load_station_cache())
+        self.assertIn(("wtemp", "atch"), cache)
+        # Next run the gauge doesn't answer: its last reading is used, labelled, with its real age
+        fakes.STATE["usgs_down"] = True
+        r2 = ingest.collect(self.spot, fakes.now + timedelta(hours=1), cache)
+        held = self.src(r2)
+        self.assertTrue(held["source"].endswith("(last reading)"), held)
+        self.assertGreaterEqual(held["age_min"], 60)
+        self.assertEqual(r2["conditions"]["temp"], r1["conditions"]["temp"])
+        self.assertNotIn("temp", r2["quality"].get("estimated") or [])
+        # Seven hours on, still no gauge: too old to stand in, so the spot falls back as before
+        r3 = ingest.collect(self.spot, fakes.now + timedelta(hours=7), cache)
+        self.assertFalse(self.src(r3).get("source", "").endswith("(last reading)"), self.src(r3))
+
+
+class ForecastShape(unittest.TestCase):
+    def test_ragged_series_are_caught(self):
+        d = tempfile.mkdtemp(); cwd = os.getcwd(); os.chdir(d)
+        try:
+            now = datetime.now(timezone.utc).isoformat()
+            spots = [{"id": f"s{i}", "conditions": {"temp": 70}, "quality": {"completeness": 1}} for i in range(20)]
+            with open("latest.json", "w") as f:
+                json.dump({"generated": now, "spots": spots}, f)
+            fc = {"generated": now, "spots": {f"s{i}": {"start": now, "temp": [70] * 168, "wind": [5] * 168} for i in range(20)}}
+            with open("forecast.json", "w") as f:
+                json.dump(fc, f)
+            self.assertFalse([p for p in ingest.validate("latest.json", min_spots=20) if "different lengths" in p])
+            fc["spots"]["s3"]["wind"] = [5] * 100
+            with open("forecast.json", "w") as f:
+                json.dump(fc, f)
+            self.assertTrue([p for p in ingest.validate("latest.json", min_spots=20) if "different lengths" in p and "s3" in p])
+        finally:
+            os.chdir(cwd); shutil.rmtree(d, ignore_errors=True)
+
+
 class NoGaugeNearby(unittest.TestCase):
     """When the new USGS service says an area has no gauge, the old (retiring, slowed) one isn't asked,
     and the answer is remembered for a week, not forever, so a new gauge is still found later."""

@@ -115,6 +115,8 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
                               "properties": {"STRUCTURE_NAME": f"A-{k}", "REMOVAL_DATE": None if k % 5 else 1600000000000}}
                              for k in range(20)]}
     if "weather.gov" in url: bump("nws"); return {"features":[{"properties":{"event":"Small Craft Advisory","severity":"Minor","ends":None}}]}
+    if "api.waterdata.usgs.gov" in url and STATE.get("usgs_down"):
+        bump("wd-down"); return None                       # the service didn't answer this run
     if "api.waterdata.usgs.gov" in url:
         bump("wd:"+url.split("/collections/")[1].split("/")[0]); STATE["usgs_key_sent"] = "X-Api-Key" in (headers or {})
         if "latest-continuous" in url and STATE.get("wd_empty") and "bbox" in p:

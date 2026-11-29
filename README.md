@@ -207,6 +207,14 @@ How it works:
   fetched for 20 spots per request (7 requests in all, instead of one per spot): connections from GitHub's runners
   to Open-Meteo sometimes time out, and once that cost every spot its forecast and held back the update. A spot whose weather fetch fails keeps
   its last forecast for up to 6 hours, so its hour-by-hour view doesn't go blank.
+- Satellite readings (water color, clarity, sea temperature, current edges, sargassum) older than 10 days are left
+  out (`SAT_MAX_AGE_D` in `ingest.py`), and the run log says when a dataset has stopped updating. (NOAA's main
+  water-color dataset stopped on 17 Nov 2026; its last image had been used for 12 days.)
+- A gauge that misses a run keeps its last water temperature for up to 6 hours (`WTEMP_HOLD_H`), shown as
+  "(last reading)" with its real age, instead of the spot jumping to the air-temperature estimate for an hour.
+- Wind readings often come from a gauge in a sheltered harbor. Where one differs from this hour's forecast by 8 mph
+  or more, the spot page shows both ("3 mph SSE · forecast 16"); the boat check always uses the forecast.
+- Before publishing, the check also refuses a forecast.json whose hourly series don't line up.
 - The hourly scripts that score spots (`snapshot.js` for the home page card and trends, `pages.js`, `alerts.js`)
   run the page's own scoring code from `map.html` through `scripts/scoring.js`, so they always agree with the app.
 - Worth doing once: create a free check at healthchecks.io (period 1 hour, grace 2 hours) and save its ping
