@@ -51,6 +51,8 @@ DB, OUT = "fishing.db", "latest.json"
 STATUS_OUT = "status.json"
 STATION_CACHE = "stations_cache.json"  # persists nearest USGS / buoy discoveries
 STALE_MIN = 180          # readings older than this are treated as missing
+WTEMP_HOLD_H = 6         # ...except a gauge's water temperature, kept this long when a run misses it (see collect)
+GAUGE_SOURCES = ("usgs:", "coops:", "ndbc:")
 WORKERS = int(os.environ.get("INGEST_WORKERS", "4"))   # spots fetched in parallel
 # Trimmed: a key pasted into the GitHub secret with a line break after it was sent as an invalid header,
 # so every request to the new USGS service failed and the job fell back to the retiring one.
@@ -69,7 +71,7 @@ def save_station_cache(cache):
     # only persist the discovery keys (sites / buoys), not live readings
     out = {}
     for k, v in cache.items():
-        if isinstance(k, tuple) and k and k[0] in ("sites", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid"):
+        if isinstance(k, tuple) and k and k[0] in ("sites", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid", "wtemp"):
             # JSON keys must be strings
             out["|".join(str(x) for x in k)] = v
         elif k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open") and v:
@@ -931,6 +933,23 @@ CHL_SETS = (("https://coastwatch.noaa.gov/erddap", "noaacwN20VIIRSchlaDaily"),
             ("https://polarwatch.noaa.gov/erddap", "noaacwN20VIIRSchlaDaily"),
             ("https://coastwatch.pfeg.noaa.gov/erddap", "nesdisVHNnoaa20chlaDaily"))
 
+# Satellite readings older than this are left out: too old to describe today's water. (One NOAA chlorophyll
+# dataset stopped updating on 17 Nov 2026 and its last image kept being used for 12 days.) The spot then falls
+# back to its other sources, e.g. clarity estimated from wind, rain and salinity.
+SAT_MAX_AGE_D = 10
+_SAT_OLD_SEEN, _SAT_OLD_LOCK = set(), threading.Lock()
+
+def sat_fresh(kind, when, now):
+    """True if a satellite reading from `when` is recent enough to use. Logs once per run per kind when not."""
+    if when is None or now - when <= timedelta(days=SAT_MAX_AGE_D):
+        return True
+    with _SAT_OLD_LOCK:
+        if kind not in _SAT_OLD_SEEN:
+            _SAT_OLD_SEEN.add(kind)
+            log.warning("satellite %s: newest image is %d days old (limit %d); not used", kind,
+                        (now - when).days, SAT_MAX_AGE_D)
+    return False
+
 # Shared across spots in one run: one bad ERDDAP stretch should not burn the whole job
 _SAT_FAILS = 0
 _SAT_DISABLED = False
@@ -1540,6 +1559,22 @@ def collect(spot, now, cache):
 
     wx = cache.setdefault(("wx", spot["id"]), weather(spot["lat"], spot["lon"]))
     est = []
+    # A gauge that misses one run must not hand the spot to the air-temperature estimate for that hour (the
+    # history showed 5-10 F one-hour dips and jumps at gauged spots). Water temperature changes slowly, so the
+    # gauge's last reading stands in for up to WTEMP_HOLD_H hours, labelled as such and with its real age.
+    wkey, tsrc = ("wtemp", spot["id"]), str((src.get("temp_f") or {}).get("source", ""))
+    if "temp_f" in got and tsrc.startswith(GAUGE_SOURCES):
+        cache[wkey] = [got["temp_f"][0], got["temp_f"][1].isoformat(), tsrc]
+    elif "temp_f" not in got and not spot.get("marine"):
+        held = cache.get(wkey)
+        try:
+            hv, ht, hs = float(held[0]), datetime.fromisoformat(str(held[1])), str(held[2])
+            ht = ht if ht.tzinfo else ht.replace(tzinfo=UTC)
+        except (TypeError, ValueError, IndexError, KeyError):
+            held = None
+        if held and timedelta(0) <= now - ht <= timedelta(hours=WTEMP_HOLD_H):
+            got["temp_f"] = (hv, ht, None)
+            src["temp_f"] = {"source": f"{hs} (last reading)", "age_min": round((now - ht).total_seconds() / 60)}
     # No water-temperature gauge within reach (most north Louisiana lakes): estimate it from the air.
     # A lake's surface follows the air slowly, over days, so use an average of the last ten days that
     # counts recent days most (a 4-day time constant). The 24 h change is how much that average moved.
@@ -1587,9 +1622,10 @@ def collect(spot, now, cache):
         except (TypeError, ValueError):
             chl_dt = now
         age = max(0, (now - chl_dt).total_seconds() / 60)
-        got["chl"], src["chl"] = (chl_val, chl_dt, None), {
-            "source": "viirs-nrt (NOAA CoastWatch)", "age_min": round(age)
-        }
+        if sat_fresh("chlorophyll", chl_dt, now):
+            got["chl"], src["chl"] = (chl_val, chl_dt, None), {
+                "source": "viirs-nrt (NOAA CoastWatch)", "age_min": round(age)
+            }
 
     if spot.get("marine"):                    # satellite sea temperature and temperature breaks
         ss = sat_sst(spot["lat"], spot["lon"], cache)
@@ -1599,6 +1635,9 @@ def collect(spot, now, cache):
                 sdt = sdt if sdt.tzinfo else sdt.replace(tzinfo=UTC)
             except (TypeError, ValueError):
                 sdt = now
+            if not sat_fresh("sea temperature", sdt, now):
+                ss = None
+        if ss:
             ssrc = {"source": ss.get("src") or "satellite SST", "age_min": round(max(0, (now - sdt).total_seconds() / 60))}
             got["sbreak"], src["sbreak"] = (ss["break"], sdt, None), ssrc
             got["ssat"], src["ssat"] = (ss["sst_f"], sdt, None), ssrc
@@ -1608,8 +1647,9 @@ def collect(spot, now, cache):
                 hdt = parse_iso(sh["time"])
             except (TypeError, ValueError):
                 hdt = now
-            got["ssh_edge"], src["ssh_edge"] = (sh["edge"], hdt, None), {
-                "source": "NOAA blended altimetry (CoastWatch)", "age_min": round(max(0, (now - hdt).total_seconds() / 60))}
+            if sat_fresh("current edges (altimetry)", hdt, now):
+                got["ssh_edge"], src["ssh_edge"] = (sh["edge"], hdt, None), {
+                    "source": "NOAA blended altimetry (CoastWatch)", "age_min": round(max(0, (now - hdt).total_seconds() / 60))}
         if ss:
             # A recent satellite reading beats the ocean model for the spot's own temperature (a buoy, which
             # measures the water, still wins). The daily analysis is dated noon UTC the day before it's posted.
@@ -1681,7 +1721,7 @@ def collect(spot, now, cache):
     elif spot.get("marine") and chl is not None:
         vis = vis_from_kd490(kd490_from_chl(chl))
         vsrc = {**src.get("chl", {}), "method": "satellite chlorophyll"}
-    elif kd and kd_age <= 12:
+    elif kd and kd_age <= SAT_MAX_AGE_D:
         vis = vis_from_kd490(kd[0])
         vsrc = {"source": f"satellite Kd490 ({kd[2]})", "age_min": round(kd_age * 1440), "method": "satellite (older)"}
     if vis is not None and turb is None and not spot.get("marine") and \
@@ -1995,7 +2035,7 @@ def ocean_features(now):
 AFAI_SOURCES = (("https://cwcgom.aoml.noaa.gov/erddap", "noaa_aoml_atlantic_oceanwatch_AFAI_7D"),
                 ("https://upwell.pfeg.noaa.gov/erddap", "noaa_aoml_ae10_d11a_85ab"))
 AFAI_MIN = 1.79e-4
-SARG_MAX_AGE_D = 12          # older than this, the weed has drifted too far to score with
+SARG_MAX_AGE_D = 10          # older than this, the weed has drifted too far to score with (the satellite limit)
 
 def _median(v):
     v = sorted(v)
@@ -3230,9 +3270,19 @@ def validate(path=OUT, min_spots=None, min_completeness=0.45, max_age_h=3, stric
     if not strict and os.path.exists(fc_path) and spots:
         try:
             with open(fc_path) as f:
-                n_fc = len((json.load(f).get("spots") or {}))
+                fcs = json.load(f).get("spots") or {}
+            n_fc = len(fcs)
             if n_fc < 0.8 * len(spots):
                 problems.append(f"forecast.json covers only {n_fc} of {len(spots)} spots")
+            # Each spot's hourly series must line up: the page reads hour i of every series together
+            ragged = []
+            for sid, f in fcs.items():
+                lens = {k: len(v) for k, v in (f.items() if isinstance(f, dict) else []) if isinstance(v, list) and v}
+                if len(set(lens.values())) > 1:
+                    n = max(set(lens.values()), key=list(lens.values()).count)       # the usual length
+                    ragged.append(f"{sid} ({', '.join(k for k, m in lens.items() if m != n)})")
+            if ragged:
+                problems.append(f"forecast.json has series of different lengths at {len(ragged)} spot(s), e.g. {', '.join(ragged[:3])}")
         except (OSError, ValueError, AttributeError) as e:
             problems.append(f"can't read forecast.json: {e}")
     if not strict and os.path.exists(hist_path + ".prev"):

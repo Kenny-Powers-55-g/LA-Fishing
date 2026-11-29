@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-sQ8rSwSY4JtLe0VdYqS/9AOrZjze6OIuRL6DZECWwO8=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-ZPp/D3P1OHVFfb33BTcH6+xye3pqNpoLd7JUNBGUGrY=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3304,6 +3304,13 @@ function waterAccess(spot){
  if(a<0)return{lv:1,label:"Water low",txt:`${ft} ft below the tide table${src}. Shallow flats may be dry. ${front}`.trim()};
  if(a>=1.5)return{lv:0,label:"High water",txt:`${ft} ft above the tide table${src}. Launches, roads and docks may be flooded.`};
  return{lv:1,label:"Water high",txt:`${ft} ft above the tide table${src}. Grass edges are flooded. ${front}`.trim()}}
+// This hour's forecast wind at the spot (the NWS grid first), the same number the boat verdict uses
+function fcWindNow(spot){const f=FC&&FC.spots&&FC.spots[spot.id];if(!f||!f.wind)return null;
+ const S=seaSeries(f),t0=Date.parse(f.start);let i=0;while(i<S.n-1&&t0+i*36e5<Date.now()-18e5)i++;return S.wind[i]}
+// The Wind cell: the reading, plus the forecast when they disagree by 8 mph or more. Readings often come from a
+// gauge in a sheltered harbor (Lake Pontchartrain: 3 mph at the lakefront, 16 forecast for the open lake).
+function windShown(spot,c,dir){if(c.wind==null)return null;const fw=fcWindNow(spot),d=dir&&c.wdir!=null?" "+windCompass(c.wdir):"";
+ return `${c.wind} mph${d}`+(fw!=null&&Math.abs(fw-c.wind)>=8?` · forecast ${Math.round(fw)}`:"")}
 function boatNow(spot,c){
  if(boat()==="none")return null;               // fishing from the bank: no boat verdict
  const B=BOATS[boat()]||BOATS.small,f=FC&&FC.spots&&FC.spots[spot.id];let w=c.wind,g=null,h=c.wave,hasW=c.wave!=null;
@@ -3892,7 +3899,7 @@ function render(){
  // ---- 3. The readings that matter most for this kind of water; everything else one tap away
  const depthTxt=spot.depth_ft!=null?`${spot.depth_ft.toLocaleString()} ft <span class="note">(${spot.depth_src==="published"?"published":"model"})</span>`:null;
  const ln=spot.launch,launchTxt=ln?`${esc(ln.name)} <span class="note">${ln.mi} mi${ln.note?" · "+esc(ln.note):""} · <a href="https://www.google.com/maps/dir/?api=1&destination=${(+ln.lat).toFixed(5)},${(+ln.lon).toFixed(5)}" target="_blank" rel="noopener">Directions</a></span>`:null;
- const fullGrid=`<div class="grid">${launchTxt?cell("Nearest launch",launchTxt):""}${depthTxt?cell("Depth here",depthTxt):""}${cell("Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?" (est.)":""))}${cell("Wind",c.wind," mph")}${cell("Wind dir",wdirTxt)}${cell("Pressure",c.pres)}
+ const fullGrid=`<div class="grid">${launchTxt?cell("Nearest launch",launchTxt):""}${depthTxt?cell("Depth here",depthTxt):""}${cell("Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?" (est.)":""))}${cell("Wind",windShown(spot,c))}${cell("Wind dir",wdirTxt)}${cell("Pressure",c.pres)}
   ${(q.not_applicable||[]).includes("tide")?"":cell("Tide",c.tide)}${(q.not_applicable||[]).includes("sal")?"":cell("Salinity",c.sal," ppt")}
   ${(q.not_applicable||[]).includes("clar")?"":cell("Clarity",clarTxt)}
   ${c.vis!==undefined?cell("Visibility",visText(c,q)):cell("Water color",wcolorHtml)}${c.sbreak!=null?cell("Temp break",c.sbreak+" °F/mi")+cell("Satellite SST",c.ssat,"°F"):""}${cell("Clouds",c.cloud,"%")}
@@ -3900,9 +3907,9 @@ function render(){
   ${(q.not_applicable||[]).includes("level")?"":cell("Water level",c.level)}${(q.not_applicable||[]).includes("trange")?"":cell("Tide swing",c.trange," ft")}${c.wl_anom!=null?cell("Water vs tide table",(c.wl_anom>0?"+":"")+c.wl_anom.toFixed(1)+" ft"):""}${c.riv?cell("River",c.riv.pct+"% of flood"):""}${c.wave!=null?cell("Waves",c.wave," ft")+cell("Current",c.cur," kt"):""}${c.tcur!=null?cell("Tidal current",`${c.tcur} kt ${(c.tdir||"").toLowerCase()}`):""}${c.oxy?cell("Bottom oxygen",c.oxy==="Low"?"Low (dead zone)":"OK"):""}${cell("Light",c.light)}${cell("Moon",moonLabel(moonPhase()))}${c.depth!=null?cell("Your depth",c.depth," ft"):""}</div>`;
  const nap=k=>(q.not_applicable||[]).includes(k);
  const key=spot.zone==="offshore"
-  ?[["Water temp",c.temp,"°F"],["Wind",c.wind!=null?c.wind+" mph"+(c.wdir!=null?" "+windCompass(c.wdir):""):null,""],["Waves",c.wave," ft"],["Current",c.cur," kt"],
+  ?[["Water temp",c.temp,"°F"],["Wind",windShown(spot,c,true),""],["Waves",c.wave," ft"],["Current",c.cur," kt"],
     ["Temp break",c.sbreak!=null?c.sbreak+" °F/mi":null,""],[c.vis!==undefined?"Visibility":"Water color",c.vis!==undefined?visText(c,q):wcolorHtml,""]]
-  :[["Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?` <span class="note">est.</span>`:""),""],["Wind",c.wind!=null?c.wind+" mph"+(c.wdir!=null?" "+windCompass(c.wdir):""):null,""],nap("tide")?null:["Tide",c.tide!=null?c.tide+(c.trange!=null&&!nap("trange")?` <span class="note">${c.trange} ft swing</span>`:""):null,""],
+  :[["Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?` <span class="note">est.</span>`:""),""],["Wind",windShown(spot,c,true),""],nap("tide")?null:["Tide",c.tide!=null?c.tide+(c.trange!=null&&!nap("trange")?` <span class="note">${c.trange} ft swing</span>`:""):null,""],
     nap("clar")?null:["Clarity",c.vis!==undefined&&c.vis!=null?visText(c,q):clarTxt,""],["Pressure",c.pres,""],nap("sal")?null:["Salinity",c.sal," ppt"]];
  h+=`<h3 class="dh">Right now</h3><div class="grid key">${key.filter(Boolean).filter(x=>x[1]!=null).slice(0,6).map(x=>cell(x[0],x[1],x[2])).join("")}</div>`;
  h+=sec("cond","All conditions",fullGrid,false);
@@ -4714,7 +4721,13 @@ async function friendRequest(name){
  if(!UNAME_RE.test(n)){frMsg("Usernames are 3 to 20 letters, numbers or _.",true);return}
  if(ACCT.profile&&n===ACCT.profile.username){frMsg("That's you.",true);return}
  frMsg("Sending…");
- const {data:p}=await ACCT.sb.from("oc_profiles").select("user_id,username").eq("username",n).maybeSingle();
+ // One exact username at a time through oc_find_user() (limited per day, so nobody can list every username).
+ // Until the site owner re-runs supabase/setup.sql that function doesn't exist yet: then look it up the old way.
+ let p=null;const f=await ACCT.sb.rpc("oc_find_user",{name:n});
+ if(f.error&&/PGRST202|could not find the function|does not exist/i.test(`${f.error.code||""} ${f.error.message||""}`)){
+  const r=await ACCT.sb.from("oc_profiles").select("user_id,username").eq("username",n).maybeSingle();p=r.data||null}
+ else if(f.error){frMsg(/too many/i.test(f.error.message||"")?f.error.message:"Couldn't look that up: "+(f.error.message||"try again"),true);return}
+ else p=(f.data||[])[0]||null;
  if(!p){frMsg(`No one is called ${n}.`,true);return}
  const old=ACCT.links.find(r=>r.requester===p.user_id||r.addressee===p.user_id);
  if(old){frMsg(old.status==="accepted"?`You're already friends with ${n}.`:old.requester===meId()?`You already asked ${n}.`:`${n} already asked you: accept it below.`,true);return}
@@ -4901,7 +4914,8 @@ function wireSignedOut(){
   const ct=capToken(msg);if(ct===false)return;
   msg("Creating your account…");
   const free=await ACCT.sb.rpc("oc_username_free",{name:n});
-  if(free.error){msg("Accounts with usernames aren't set up yet: the site owner needs to run the newest supabase/setup.sql.",true);return}
+  // Past today's limit of name checks the sign-up goes ahead anyway: it refuses a taken name by itself
+  if(free.error&&!/too many/i.test(free.error.message||"")){msg("Accounts with usernames aren't set up yet: the site owner needs to run the newest supabase/setup.sql.",true);return}
   if(free.data===false){msg(`${n} is taken. Try another.`,true);return}
   const {data,error}=await ACCT.sb.auth.signUp({email:loginEmail(n),password:pw,options:{data:{username:n},captchaToken:ct}});capUsed();
   if(error){msg(/registered|exists/i.test(error.message)?`${n} is taken. Try another.`:/password/i.test(error.message)?error.message:"Couldn't create the account: "+error.message,true);return}
