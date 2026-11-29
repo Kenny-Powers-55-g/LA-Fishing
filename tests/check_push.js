@@ -196,6 +196,40 @@ const keys = wp.makeKeys();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
+  // ---- "Biting now" never goes out in the dark, or with under two hours of light left, for a daytime fish ----
+  {
+    const H = 36e5, T = Date.parse("2026-12-05T20:00:00Z");      // 2 PM Louisiana: not quiet hours
+    const spot = { id: "barat", name: "Barataria Bay", zone: "inshore", conditions: {}, alerts: [] };
+    const fake = dark => ({
+      SP: { redfish: { name: "Redfish", night: false }, catfish: { name: "Catfish", night: true } },
+      alertHits: () => [{ kind: "now", rule: { id: "r1", sp: "redfish", where: "barat", quiet: true }, spot, v: 80, ts: T },
+                        { kind: "now", rule: { id: "r2", sp: "catfish", where: "barat", quiet: true }, spot, v: 80, ts: T }],
+      lightNow: (sp, ts) => (dark(ts) ? "Night" : "Daytime"), boatNow: () => null,
+      setTune() {}, setCommOn() {}, resetAlerts() {}, __data: { tropical: null } });
+    const sent = api => push.newFor(api, new Map(), { watch: {}, sent: {} }, new Set(["barat"]), T).items.map(x => x.key.split("|")[0]).join(",");
+    if (sent(fake(() => false)) !== "r1,r2") fail("in daylight both 'now' alerts should go out");
+    if (sent(fake(ts => ts >= T + H)) !== "r2") fail("dark within two hours: only the night fish should be sent");
+    if (sent(fake(() => true)) !== "r2") fail("after dark: only the night fish should be sent");
+  }
+
+  // ---- The run log is public: a push service's answer never prints tokens or addresses ----
+  {
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "oc-push-log-"));
+    try {
+      fs.writeFileSync(path.join(dir2, "latest.json"), JSON.stringify({ generated: new Date().toISOString(), spots: [{ id: "toledo", name: "Toledo Bend", lat: 31.4, lon: -93.7, zone: "inshore", conditions: {}, quality: {} }] }));
+      fs.writeFileSync(path.join(dir2, "forecast.json"), JSON.stringify({ spots: {} }));
+      const secretish = "fcm.googleapis.com/fcm/send/dQw4w9WgXcQ:APA91bHPRgkF3JUikC4ENAHEeMrd41Zxv3hVZjC9KtT8OvPVGJ";
+      const lines = [];
+      await push.run({ env: { SUPABASE_SECRET_KEY: "sb_secret_test", VAPID_PRIVATE_KEY: keys.privateKey }, dir: dir2, log: m => lines.push(m),
+        config: { url: "https://example.supabase.co", pushKey: keys.publicKey },
+        fetchFn: async (url, o = {}) => url.includes("/oc_push_devices") ? new Response(JSON.stringify([{ device_id: "q", ...sub(99), watch: {}, sent: {}, fails: 0 }]), { status: 200 })
+          : url.includes("/rpc/") ? new Response(null, { status: 204 }) : new Response(`Invalid registration ${secretish}`, { status: 400 }) });
+      const out = lines.join("\n");
+      if (!/answered 400/.test(out)) fail("the log should still say what the push service answered");
+      if (/APA91b|dQw4w9WgXcQ|fcm\/send/.test(out)) fail("the public log must not show tokens or push addresses: " + out);
+    } finally { fs.rmSync(dir2, { recursive: true, force: true }); }
+  }
+
   // ---- The saved copy is checked again before use ----
   const st = push.deviceSettings({ rules: new Array(30).fill({}), favs: ["barat", "nope", 5, "../x"], boat: "BOAT!", depth: -3 }, new Set(["barat"]));
   if (JSON.parse(st.get("oc-alerts")).length !== 20 || st.get("la-fish-favs") !== '["barat"]' || st.has("boat") || st.has("la-fish-depth"))

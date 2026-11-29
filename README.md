@@ -155,7 +155,11 @@ How it works:
 - **No repeats:** at most one notification per alert, spot and day (an area alert: one a day for the whole area). A
   warning is sent again only if it's extended. A device gets at most one push per hour; several matches are listed together.
 - **Safety first:** fishing matches only count daylight windows the person's boat can go out in. A "right now" match
-  is skipped while it's a no-go for their boat, and offshore fishing alerts stop while a tropical storm threatens the coast.
+  is skipped while it's a no-go for their boat, and for daytime fish once it's dark or will be within two hours. Offshore
+  fishing alerts stop while a tropical storm threatens the coast. The app says plainly that notifications can be up to an
+  hour late and are no substitute for a VHF or NOAA weather radio on the water.
+- **Public run log:** the repository is public, so anyone can read the Actions logs. The job only prints counts and a
+  short reason from the push service, with anything that looks like a token or address removed.
 - **Quiet hours:** nothing between 9 PM and 6 AM Louisiana time except hurricane, tropical storm and storm surge
   warnings. Anything held back goes out after 6 AM if it still holds.
 - **Cleanup:** a device is removed when someone turns notifications off, when the push service says the address is
