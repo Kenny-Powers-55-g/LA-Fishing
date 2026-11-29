@@ -195,14 +195,17 @@ How it works:
 - Side steps (search pages, trends, community tuning, alerts, phone notifications) never block the update, but a
   failure in any of them turns the run red, so GitHub emails you.
 - A data source that fails six calls in a row is skipped for the rest of that run, and after 20 minutes no
-  new spots are started, so one slow service can't stop every deploy. A spot whose weather fetch fails keeps
+  new spots are started, so one slow service can't stop every deploy. Open-Meteo's weather and marine model are
+  fetched for 20 spots per request (7 requests in all, instead of one per spot): connections from GitHub's runners
+  to Open-Meteo sometimes time out, and once that cost every spot its forecast and held back the update. A spot whose weather fetch fails keeps
   its last forecast for up to 6 hours, so its hour-by-hour view doesn't go blank.
 - The hourly scripts that score spots (`snapshot.js` for the home page card and trends, `pages.js`, `alerts.js`)
   run the page's own scoring code from `map.html` through `scripts/scoring.js`, so they always agree with the app.
 - Worth doing once: create a free check at healthchecks.io (period 1 hour, grace 2 hours) and save its ping
   URL as the `HEALTHCHECK_URL` repository secret; every successful update pings it, and it emails you if the
-  pings stop. Also set the `USGS_API_KEY` repository secret (free at api.waterdata.usgs.gov/signup): the logs show it's empty, and the
-  old USGS service the job falls back on retires in February 2027.
+  pings stop. Also set the `USGS_API_KEY` repository secret (free at api.waterdata.usgs.gov/signup). Without a working
+  key the job falls back to the old USGS service, which is slow (often 20 seconds a request, many timing out) and
+  retires in February 2027. Spaces or line breaks pasted around the key are trimmed.
 
 ## iPhone app (in progress)
 

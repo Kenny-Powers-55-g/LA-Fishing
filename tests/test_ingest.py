@@ -64,6 +64,51 @@ class Conversions(unittest.TestCase):
         self.assertEqual(ingest.stage_at(pts, t0 - timedelta(hours=5, minutes=45))[0], "Slack")
 
 
+class OpenMeteoBatches(unittest.TestCase):
+    """If a batch request fails, each spot still gets its weather by asking on its own."""
+
+    def setUp(self):
+        fakes.install(ingest)
+        ingest._OM_PRE.clear()
+
+    def tearDown(self):
+        fakes.STATE.pop("om_batch_fails", None)
+        ingest._OM_PRE.clear()
+
+    def test_batch_answer_is_shared_out_in_order(self):
+        spots = [s for s in ingest.SPOTS][:3]
+        ingest.prefetch_open_meteo(spots)
+        for s in spots:
+            self.assertIsNotNone(ingest._om_prefetched("wx", s["lat"], s["lon"]), s["id"])
+        self.assertIsNotNone(ingest.weather(spots[0]["lat"], spots[0]["lon"]))
+        self.assertFalse(fakes.CALLS.get("om-wx-single"))
+
+    def test_failed_batch_falls_back_to_one_request_per_spot(self):
+        fakes.STATE["om_batch_fails"] = True
+        spots = ingest.SPOTS[:3]
+        ingest.prefetch_open_meteo(spots)
+        self.assertEqual(fakes.CALLS.get("om-wx-batch-failed"), 1)
+        self.assertIsNone(ingest._om_prefetched("wx", spots[0]["lat"], spots[0]["lon"]))
+        w = ingest.weather(spots[0]["lat"], spots[0]["lon"])
+        self.assertIsNotNone(w)
+        self.assertEqual(fakes.CALLS.get("om-wx-single"), 1)
+
+    def test_usgs_key_with_stray_line_breaks_is_trimmed(self):
+        import importlib, os as _os
+        old = _os.environ.get("USGS_API_KEY")
+        _os.environ["USGS_API_KEY"] = "abc123\n\n"
+        try:
+            fresh = importlib.reload(ingest)
+            self.assertEqual(fresh.USGS_KEY, "abc123")
+        finally:
+            if old is None:
+                _os.environ.pop("USGS_API_KEY", None)
+            else:
+                _os.environ["USGS_API_KEY"] = old
+            importlib.reload(ingest)
+            fakes.install(ingest)
+
+
 class FullRun(unittest.TestCase):
     """Runs the whole pipeline once against canned data and checks what the page will read."""
 
@@ -96,6 +141,16 @@ class FullRun(unittest.TestCase):
         c = self.spots["barat"]["conditions"]
         for k in ("temp", "wind", "pres", "tide", "sal", "clar", "vis"):
             self.assertIsNotNone(c[k], k)
+
+    def test_open_meteo_is_asked_in_batches(self):
+        # A few requests for all spots instead of one each (fewer connections to time out)
+        n_wx = len({(s["lat"], s["lon"]) for s in ingest.SPOTS})
+        n_mar = len({(s["lat"], s["lon"]) for s in ingest.SPOTS if s.get("marine")})
+        self.assertEqual(fakes.CALLS.get("om-wx-batch"), -(-n_wx // ingest.OM_BATCH))
+        self.assertEqual(fakes.CALLS.get("om-mar-batch"), -(-n_mar // ingest.OM_BATCH))
+        self.assertFalse(fakes.CALLS.get("om-wx-single"), "no spot should need its own weather request")
+        self.assertFalse(fakes.CALLS.get("om-mar-single"), "no spot should need its own marine request")
+        self.assertIsNotNone(self.spots["barat"]["conditions"]["wind"])
 
     def test_usgs_uses_new_api_with_key(self):
         self.assertIn("wd:continuous", fakes.CALLS)
