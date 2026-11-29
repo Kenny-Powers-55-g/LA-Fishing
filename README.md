@@ -54,8 +54,12 @@ setting covers new friends and anyone not set individually. To turn this on in a
      made-up username address too, which can never arrive).
    Email-link sign-in keeps working as before.
 
-Usernames are visible to any signed-in person (that's how friends find each other). Nothing else is:
-spots and catches are only readable by accepted friends, and only while sharing is switched on.
+Nobody can list usernames. A signed-in person sees their own profile and those of people they have a friend
+request or friendship with; "Add a friend" finds one exact username at a time through `oc_find_user()`, 30 searches
+a day per account. The sign-up form's "is this name taken?" check allows 40 checks a day per network address
+(past that the sign-up simply goes ahead and refuses a taken name itself). Spots and catches are only readable by
+accepted friends, and only while sharing is switched on. (The app falls back to the old lookup until `setup.sql`
+has been run again, so the order of deploying and running it doesn't matter.)
 
 ### Anonymous community reports (tune the scores from everyone's trips)
 
@@ -86,13 +90,15 @@ phone alerts all apply it, scores that use it say **Community-tuned**, and anyon
 People's own personal tuning still takes priority on their device. Tests: `node tests/check_community.js`.
 
 Abuse limits: 12 reports a day from one network address, 300 a day all together from senders whose address isn't
-known, and 1,500 a day from everyone. The address comes only from Cloudflare's `cf-connecting-ip` header (a sender
+known, and 1,500 a day from everyone, after which only a sender's first 2 reports of the day still get in (so a flood
+from many addresses can't shut real anglers out), up to a hard ceiling of 10,000 a day. The address comes only from Cloudflare's `cf-connecting-ip` header (a sender
 can't fake it; `x-forwarded-for` is ignored because they can), and IPv6 senders are counted by their /64 network,
 because a phone can use a new IPv6 address for every request. It is counted with a one-way code and a secret that's
 thrown away daily, never stored with the report. To see whether Supabase passes that header, run
 `select bucket = 'unknown' as no_address, sum(n) from public.oc_report_limits group by 1;` after a few reports: if
-everything is `no_address`, reports still work but share the 300-a-day limit. The daily totals, the 20/10 minimum and
-the 30% cap are what really limit how far bad reports can push a score. The public totals are worked out at most
+everything is `no_address`, reports still work but share the 300-a-day limit. What really limits how far bad reports
+can push a score: at most 15 reports per fish, area and day count toward the tuning (picked in an order nobody can
+steer, not first come), the 20/10 minimum, and the 30% cap. The public totals are worked out at most
 once an hour and kept in `oc_community_snapshot`, so calling `oc_community_stats()` over and over costs almost nothing. If spam
 ever gets in, delete it in the SQL Editor (for example `delete from public.oc_community_reports where reported_on = '2026-12-01';`).
 To stop taking new reports, run `revoke execute on function public.oc_report_catch(text, text, text, integer, jsonb) from anon, authenticated;`

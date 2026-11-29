@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-sQ8rSwSY4JtLe0VdYqS/9AOrZjze6OIuRL6DZECWwO8=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-BG3TGeQfwCkDxZiat04CkOg5U6b6FnUFWjM27d8JUPE=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -4714,7 +4714,13 @@ async function friendRequest(name){
  if(!UNAME_RE.test(n)){frMsg("Usernames are 3 to 20 letters, numbers or _.",true);return}
  if(ACCT.profile&&n===ACCT.profile.username){frMsg("That's you.",true);return}
  frMsg("Sending…");
- const {data:p}=await ACCT.sb.from("oc_profiles").select("user_id,username").eq("username",n).maybeSingle();
+ // One exact username at a time through oc_find_user() (limited per day, so nobody can list every username).
+ // Until the site owner re-runs supabase/setup.sql that function doesn't exist yet: then look it up the old way.
+ let p=null;const f=await ACCT.sb.rpc("oc_find_user",{name:n});
+ if(f.error&&/PGRST202|could not find the function|does not exist/i.test(`${f.error.code||""} ${f.error.message||""}`)){
+  const r=await ACCT.sb.from("oc_profiles").select("user_id,username").eq("username",n).maybeSingle();p=r.data||null}
+ else if(f.error){frMsg(/too many/i.test(f.error.message||"")?f.error.message:"Couldn't look that up: "+(f.error.message||"try again"),true);return}
+ else p=(f.data||[])[0]||null;
  if(!p){frMsg(`No one is called ${n}.`,true);return}
  const old=ACCT.links.find(r=>r.requester===p.user_id||r.addressee===p.user_id);
  if(old){frMsg(old.status==="accepted"?`You're already friends with ${n}.`:old.requester===meId()?`You already asked ${n}.`:`${n} already asked you: accept it below.`,true);return}
@@ -4901,7 +4907,8 @@ function wireSignedOut(){
   const ct=capToken(msg);if(ct===false)return;
   msg("Creating your account…");
   const free=await ACCT.sb.rpc("oc_username_free",{name:n});
-  if(free.error){msg("Accounts with usernames aren't set up yet: the site owner needs to run the newest supabase/setup.sql.",true);return}
+  // Past today's limit of name checks the sign-up goes ahead anyway: it refuses a taken name by itself
+  if(free.error&&!/too many/i.test(free.error.message||"")){msg("Accounts with usernames aren't set up yet: the site owner needs to run the newest supabase/setup.sql.",true);return}
   if(free.data===false){msg(`${n} is taken. Try another.`,true);return}
   const {data,error}=await ACCT.sb.auth.signUp({email:loginEmail(n),password:pw,options:{data:{username:n},captchaToken:ct}});capUsed();
   if(error){msg(/registered|exists/i.test(error.message)?`${n} is taken. Try another.`:/password/i.test(error.message)?error.message:"Couldn't create the account: "+error.message,true);return}

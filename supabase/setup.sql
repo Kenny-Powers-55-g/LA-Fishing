@@ -55,12 +55,11 @@ create table if not exists public.oc_profiles (
 create unique index if not exists oc_profiles_username on public.oc_profiles (username);
 
 alter table public.oc_profiles enable row level security;
-drop policy if exists "signed-in people see usernames" on public.oc_profiles;
+drop policy if exists "signed-in people see usernames" on public.oc_profiles;   -- the old "anyone signed in sees every username"
+drop policy if exists "see own and linked usernames"   on public.oc_profiles;
 drop policy if exists "add own profile"                on public.oc_profiles;
 drop policy if exists "change own profile"             on public.oc_profiles;
--- Usernames are how people find each other, so any signed-in person can look one up.
--- A profile holds nothing else private: no email, no spots, no catches.
-create policy "signed-in people see usernames" on public.oc_profiles for select to authenticated using (true);
+-- Who can read profiles is set below, after the friends table it depends on ("see own and linked usernames").
 create policy "add own profile"    on public.oc_profiles for insert to authenticated with check ((select auth.uid()) = user_id);
 create policy "change own profile" on public.oc_profiles for update to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
@@ -87,18 +86,103 @@ drop trigger if exists oc_new_user_profile on auth.users;
 create trigger oc_new_user_profile after insert on auth.users
   for each row execute function public.oc_new_user_profile();
 
--- "Is this username free?" for the sign-up form (works before signing in).
-create or replace function public.oc_username_free(name text)
-returns boolean
-language sql
-stable
+-- Daily lookup counts for oc_username_free() and oc_find_user(). A sender is counted by a one-way code of
+-- their network address (or account) mixed with the daily secret in oc_report_salt; yesterday's rows are deleted.
+create table if not exists public.oc_lookup_limits (
+  day    date not null,
+  bucket text not null,
+  n      integer not null default 0,
+  primary key (day, bucket)
+);
+alter table public.oc_lookup_limits enable row level security;
+revoke all on public.oc_lookup_limits from public, anon, authenticated;
+
+-- Counts one lookup against today's limit for `who` (an account id, or null for "this network address").
+-- Gives today's count so far and whether the sender was known; only the functions below call it.
+drop function if exists public.oc_count_lookup(text, uuid);
+create or replace function public.oc_count_lookup(kind text, who uuid, out n integer, out known boolean)
+language plpgsql
 security definer
 set search_path = ''
 as $$
-  select not exists (select 1 from public.oc_profiles where username = lower(name));
+declare
+  hdr json := nullif(current_setting('request.headers', true), '')::json;
+  ip  text;
+  net text;
+  s   text;
+  b   text;
+begin
+  delete from public.oc_lookup_limits where day < current_date;
+  known := true;
+  if who is not null then
+    b := kind || ':' || who::text;
+  else
+    -- Same address rules as oc_report_catch(): only Cloudflare's header, IPv6 counted by its /64 network
+    insert into public.oc_report_salt (day, salt) values (current_date, gen_random_uuid()::text) on conflict (day) do nothing;
+    select rs.salt into s from public.oc_report_salt rs where rs.day = current_date;
+    ip := nullif(trim(coalesce(hdr ->> 'cf-connecting-ip', '')), '');
+    begin
+      net := case when ip is null then null when family(ip::inet) = 6 then network(set_masklen(ip::inet, 64))::text else host(ip::inet) end;
+    exception when others then
+      net := null;
+    end;
+    known := net is not null;
+    b := kind || ':' || case when net is null then 'unknown' else encode(sha256(convert_to(s || '|' || kind || '|' || net, 'UTF8')), 'hex') end;
+  end if;
+  insert into public.oc_lookup_limits as l (day, bucket, n) values (current_date, b, 1)
+    on conflict (day, bucket) do update set n = l.n + 1
+    returning l.n into n;
+end;
+$$;
+revoke all on function public.oc_count_lookup(text, uuid) from public, anon, authenticated;
+
+-- "Is this username free?" for the sign-up form (works before signing in). Limited per network address,
+-- so it can't be used to test name after name; the sign-up itself still refuses a taken name.
+create or replace function public.oc_username_free(name text)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  per_sender  constant integer := 40;    -- checks a day from one network address
+  per_unknown constant integer := 2000;  -- checks a day, all together, whose address isn't known
+  c record;
+begin
+  select * into c from public.oc_count_lookup('free', null);
+  if c.n > (case when c.known then per_sender else per_unknown end) then
+    raise exception 'Too many username checks today. Try again tomorrow.';
+  end if;
+  return not exists (select 1 from public.oc_profiles p where p.username = lower(name));
+end;
 $$;
 revoke all on function public.oc_username_free(text) from public;
 grant execute on function public.oc_username_free(text) to anon, authenticated;
+
+-- Find one person by their exact username (for "Add a friend"). Signed-in only, 30 lookups a day per
+-- account. Answers nothing for a name that doesn't exist, so it can't be used to browse.
+create or replace function public.oc_find_user(name text)
+returns table (user_id uuid, username text)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  per_day constant integer := 30;
+  me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first'; end if;
+  if name is null or lower(name) !~ '^[a-z0-9_]{3,20}$' then return; end if;
+  if (select c.n from public.oc_count_lookup('find', me) c) > per_day then
+    raise exception 'Too many username searches today. Try again tomorrow.';
+  end if;
+  return query select p.user_id, p.username from public.oc_profiles p where p.username = lower(name);
+end;
+$$;
+revoke all on function public.oc_find_user(text) from public, anon;
+grant execute on function public.oc_find_user(text) to authenticated;
 
 -- Friend requests. A request is 'pending' until the other person accepts it.
 -- Either person can delete the row: that declines, cancels or unfriends.
@@ -132,6 +216,16 @@ grant select, insert, update, delete on public.oc_friends to authenticated;
 -- The only change allowed after sending is the status (accepting)
 revoke update on public.oc_friends from authenticated;
 grant update (status) on public.oc_friends to authenticated;
+
+-- A person sees their own profile and those of people they have a friend request or friendship with
+-- (either way round). Finding someone new goes through oc_find_user(): one exact username at a time,
+-- a limited number of times a day, so nobody can list every username.
+-- A profile holds nothing else private: no email, no spots, no catches.
+create policy "see own and linked usernames" on public.oc_profiles for select to authenticated
+  using ((select auth.uid()) = user_id or exists (
+    select 1 from public.oc_friends f
+     where (f.requester = (select auth.uid()) and f.addressee = oc_profiles.user_id)
+        or (f.addressee = (select auth.uid()) and f.requester = oc_profiles.user_id)));
 
 -- Text that should hold JSON, or null if it doesn't (saved data is stored as text).
 create or replace function public.oc_try_jsonb(t text)
@@ -285,7 +379,9 @@ set search_path = ''
 as $$
 declare
   per_sender constant integer := 12;     -- reports a day from one network address
-  per_day    constant integer := 1500;   -- reports a day from everyone together (the backstop)
+  per_day    constant integer := 1500;   -- past this many a day from everyone, only a sender's first 2 still get in
+  first_few  constant integer := 2;      -- ...so a flood from many addresses can't shut real anglers out
+  ceiling    constant integer := 10000;  -- the hard backstop, whoever is sending
   per_unknown constant integer := 300;   -- reports a day, all together, whose sender address isn't known
   hdr  json := nullif(current_setting('request.headers', true), '')::json;
   ip   text;
@@ -332,7 +428,7 @@ begin
   if cnt > (case when b = 'unknown' then per_unknown else per_sender end) then
     raise exception 'Daily limit reached. Thanks for all the reports; try again tomorrow.';
   end if;
-  if (select sum(l.n) from public.oc_report_limits l where l.day = current_date) > per_day then
+  if (select sum(l.n) from public.oc_report_limits l where l.day = current_date) > (case when cnt <= first_few then ceiling else per_day end) then
     raise exception 'Daily limit reached for everyone. Try again tomorrow.';
   end if;
 
@@ -354,10 +450,15 @@ stable
 security definer
 set search_path = ''
 as $$
-  with r as (
-    select c.sp, c.region, c.result = 'caught' as good, c.score, c.factors
+  -- At most 15 reports per fish, area and day count, picked in an order nobody can steer (not first come),
+  -- so a flood of made-up reports on one day can't drag the tuning around
+  with r0 as (
+    select c.*, row_number() over (partition by c.reported_on, c.sp, c.region order by md5(c.id::text)) as k
     from public.oc_community_reports c
     where c.reported_on > current_date - 730
+  ),
+  r as (
+    select r0.sp, r0.region, r0.result = 'caught' as good, r0.score, r0.factors from r0 where r0.k <= 15
   ),
   cells as (
     select r.sp, coalesce(r.region, 'all') as region,
