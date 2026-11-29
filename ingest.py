@@ -40,7 +40,7 @@ non-commercial use).
 import io, json, logging, math, os, re, sqlite3, sys, threading, time, zipfile
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
@@ -69,7 +69,7 @@ def save_station_cache(cache):
     # only persist the discovery keys (sites / buoys), not live readings
     out = {}
     for k, v in cache.items():
-        if isinstance(k, tuple) and k and k[0] in ("sites", "buoys", "depth", "mzone", "cstn", "ngrid"):
+        if isinstance(k, tuple) and k and k[0] in ("sites", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid"):
             # JSON keys must be strings
             out["|".join(str(x) for x in k)] = v
         elif k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open") and v:
@@ -544,16 +544,30 @@ def parse_iso(s):
     t = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
     return t if t.tzinfo else t.replace(tzinfo=UTC)
 
+NO_SITES_RECHECK_D = 7     # an area with no gauge for a reading is asked again after this many days
+
 def near_sites(spot, cache, pcode, radius_mi=50, limit=5):
     """Nearest active USGS sites reporting a parameter (00095 conductance, 00010 water temp)."""
     key = ("sites", spot["id"], pcode)
     if key in cache:
         return cache[key]
+    # "No gauge here" from the new service is remembered for a week (not forever, so a new gauge is found).
+    # Without this, every run asked the old service as well, which is being slowed down before it retires:
+    # it answered "none" too, but often only after a 20-second wait.
+    nokey, today = ("nosites", spot["id"], pcode), datetime.now(UTC).date()
+    try:
+        if (today - date.fromisoformat(str(cache.get(nokey)))).days < NO_SITES_RECHECK_D:
+            return []
+    except ValueError:
+        pass
     d = 0.8  # ~50 mi box
     # New API: newest value of every series in the box. Recent = active.
     feats = wd_items("latest-continuous", dict(
         bbox=f"{spot['lon']-d:.4f},{spot['lat']-d:.4f},{spot['lon']+d:.4f},{spot['lat']+d:.4f}",
         parameter_code=pcode, limit=500))
+    if feats is not None and not feats:            # the new service answered: nothing reports this here
+        cache[nokey] = today.isoformat()
+        return []
     if feats:
         have, found = {sid for k, sid in spot["water"] if k == "usgs"}, {}
         cutoff = datetime.now(UTC) - timedelta(days=3)
