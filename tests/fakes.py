@@ -117,6 +117,8 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
     if "weather.gov" in url: bump("nws"); return {"features":[{"properties":{"event":"Small Craft Advisory","severity":"Minor","ends":None}}]}
     if "api.waterdata.usgs.gov" in url:
         bump("wd:"+url.split("/collections/")[1].split("/")[0]); STATE["usgs_key_sent"] = "X-Api-Key" in (headers or {})
+        if "latest-continuous" in url and STATE.get("wd_empty") and "bbox" in p:
+            return {"type":"FeatureCollection","features":[]}      # no gauge in this area
         if "latest-continuous" in url:
             return {"type":"FeatureCollection","features":[
               {"geometry":{"type":"Point","coordinates":[-91.0,29.9]},"properties":{"monitoring_location_id":"USGS-07381600","parameter_code":p["parameter_code"],"time":(now-timedelta(hours=1)).isoformat(),"value":"5000"}},
@@ -202,6 +204,8 @@ $$
 """
 
 def fake_text(url, params=None, quiet_404=False):
+    if "waterservices.usgs.gov/nwis/site/" in url:
+        bump("legacy-site"); return None              # the old service's "no sites" is a 404
     if "tgftp" in url:
         bump("tgftp")
         return MARINE_TXT if "/coastal/" in url and "gmz550" in url else None

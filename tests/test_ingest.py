@@ -3,6 +3,7 @@
 Run with:  python -m unittest discover -s tests -v
 """
 import json, os, shutil, sys, tempfile, unittest
+from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -107,6 +108,46 @@ class OpenMeteoBatches(unittest.TestCase):
                 _os.environ["USGS_API_KEY"] = old
             importlib.reload(ingest)
             fakes.install(ingest)
+
+
+class NoGaugeNearby(unittest.TestCase):
+    """When the new USGS service says an area has no gauge, the old (retiring, slowed) one isn't asked,
+    and the answer is remembered for a week, not forever, so a new gauge is still found later."""
+
+    def setUp(self):
+        fakes.install(ingest)
+        fakes.STATE["wd_empty"] = True
+        # the spot closest to the made-up gauge in tests/fakes.py (29.9 N, 91.0 W)
+        self.spot = min(ingest.SPOTS, key=lambda s: ingest.miles(s["lat"], s["lon"], 29.9, -91.0))
+
+    def tearDown(self):
+        fakes.STATE.pop("wd_empty", None)
+
+    def test_empty_answer_skips_old_service_and_is_remembered_for_a_week(self):
+        cache = {}
+        self.assertEqual(ingest.near_sites(self.spot, cache, "00010"), [])
+        self.assertFalse(fakes.CALLS.get("legacy-site"), "the old USGS service should not be asked")
+        self.assertEqual(fakes.CALLS.get("wd:latest-continuous"), 1)
+        nokey = ("nosites", self.spot["id"], "00010")
+        self.assertIn(nokey, cache)
+        self.assertNotIn(("sites", self.spot["id"], "00010"), cache, "an empty list must not be kept forever")
+        # Same week: not asked again
+        self.assertEqual(ingest.near_sites(self.spot, cache, "00010"), [])
+        self.assertEqual(fakes.CALLS.get("wd:latest-continuous"), 1)
+        # Saved and read back between runs like the other lookups
+        d = tempfile.mkdtemp(); cwd = os.getcwd(); os.chdir(d)
+        try:
+            ingest.save_station_cache(cache)
+            again = {}
+            ingest.hydrate_station_cache(again, ingest.load_station_cache())
+            self.assertEqual(again.get(nokey), cache[nokey])
+        finally:
+            os.chdir(cwd); shutil.rmtree(d, ignore_errors=True)
+        # A week later: asked again, and a gauge that has appeared is found
+        cache[nokey] = (datetime.now(timezone.utc).date() - timedelta(days=ingest.NO_SITES_RECHECK_D)).isoformat()
+        fakes.STATE.pop("wd_empty")
+        self.assertTrue(ingest.near_sites(self.spot, cache, "00010"))
+        self.assertEqual(fakes.CALLS.get("wd:latest-continuous"), 2)
 
 
 class FullRun(unittest.TestCase):
