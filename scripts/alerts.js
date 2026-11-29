@@ -127,7 +127,7 @@ async function main() {
   const now = Date.now();
   const state = readJSON("alerts_state.json", { sent: {} });
   for (const k of Object.keys(state.sent)) if (now - Date.parse(state.sent[k]) > 8 * 24 * H) delete state.sent[k];
-  const topic = process.env.NTFY_TOPIC, site = (process.env.SITE_URL || "").replace(/\/$/, "");
+  const topic = (process.env.NTFY_TOPIC || "").trim(), site = (process.env.SITE_URL || "").replace(/\/$/, "");
   const recordDry = process.env.ALERTS_RECORD_DRY === "1";
   let sent = 0;
   const deliver = async (keys, m) => {

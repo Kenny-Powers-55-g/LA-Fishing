@@ -13,6 +13,18 @@ STATE = {"kd": "fresh", "usgs_key_sent": None}
 def bump(k):
     CALLS[k] = CALLS.get(k, 0) + 1
 
+def _om_marine():
+    base=now.replace(minute=0); times=[base+timedelta(hours=h) for h in range(-48,192)]
+    n=len(times); return {"hourly":{"time":[t.strftime("%Y-%m-%dT%H:%M") for t in times],"wave_height":[1.0]*n,"wave_period":[5]*n,"sea_surface_temperature":[25.0]*n,"ocean_current_velocity":[1.5]*n}}
+
+def _om_weather():
+    base=now.replace(minute=0); times=[base+timedelta(hours=h) for h in range(-48,169)]
+    n=len(times)
+    return {"current":{"time":base.strftime("%Y-%m-%dT%H:%M"),"wind_speed_10m":11,"wind_direction_10m":200,"cloud_cover":40,"surface_pressure":1012.0,"temperature_2m":64},
+      "hourly":{"time":[t.strftime("%Y-%m-%dT%H:%M") for t in times],"wind_speed_10m":[8+4*math.sin(i/5) for i in range(n)],
+       "wind_direction_10m":[180]*n,"wind_gusts_10m":[14+4*math.sin(i/5) for i in range(n)],"cloud_cover":[50]*n,"surface_pressure":[1016-i*0.02 for i in range(n)],
+       "precipitation":[0.0]*n,"temperature_2m":[65+5*math.sin(i/24*6.28) for i in range(n)]}}
+
 def fake_json(url, params=None, tries=3, timeout=15, headers=None):
     p=dict(params or {})
     if "?" in url: p.update({k:v[0] for k,v in parse_qs(urlparse(url).query).items()})
@@ -52,16 +64,15 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
             for k in range(22):
                 t=start+timedelta(hours=6.21+12.42*k); out.append({"t":f(t),"v":"1.1" if k%2==0 else "0.1","type":"H" if k%2==0 else "L"})
             return {"predictions":out}
-    if "marine-api" in url:
-        base=now.replace(minute=0); times=[base+timedelta(hours=h) for h in range(-48,192)]
-        n=len(times); return {"hourly":{"time":[t.strftime("%Y-%m-%dT%H:%M") for t in times],"wave_height":[1.0]*n,"wave_period":[5]*n,"sea_surface_temperature":[25.0]*n,"ocean_current_velocity":[1.5]*n}}
+    # Open-Meteo answers several comma-separated locations with a list, in the order asked
     if "open-meteo" in url:
-        base=now.replace(minute=0); times=[base+timedelta(hours=h) for h in range(-48,169)]
-        n=len(times)
-        return {"current":{"time":base.strftime("%Y-%m-%dT%H:%M"),"wind_speed_10m":11,"wind_direction_10m":200,"cloud_cover":40,"surface_pressure":1012.0,"temperature_2m":64},
-          "hourly":{"time":[t.strftime("%Y-%m-%dT%H:%M") for t in times],"wind_speed_10m":[8+4*math.sin(i/5) for i in range(n)],
-           "wind_direction_10m":[180]*n,"wind_gusts_10m":[14+4*math.sin(i/5) for i in range(n)],"cloud_cover":[50]*n,"surface_pressure":[1016-i*0.02 for i in range(n)],
-           "precipitation":[0.0]*n,"temperature_2m":[65+5*math.sin(i/24*6.28) for i in range(n)]}}
+        k = "mar" if "marine-api" in url else "wx"
+        lats = str(p.get("latitude", "")).split(",")
+        if STATE.get("om_batch_fails") and len(lats) > 1:
+            bump(f"om-{k}-batch-failed"); return None
+        bump(f"om-{k}-batch" if len(lats) > 1 else f"om-{k}-single")
+        one = _om_marine if k == "mar" else _om_weather
+        return [one() for _ in lats] if len(lats) > 1 else one()
     if "api.weather.gov/points/" in url:
         bump("nws-points"); lat = float(url.split("/points/")[1].split(",")[0])
         if lat < 28.0:                                  # beyond the coastal waters: no grid cell

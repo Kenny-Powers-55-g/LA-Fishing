@@ -2,9 +2,10 @@ name: Update fishing data
 
 on:
   schedule:
-    # Hourly is enough for water and weather, but GitHub often starts scheduled runs 30-60 minutes late.
-    # The :45 slot is a backup: the "fresh" job below skips the update when the live data is under
-    # 25 minutes old, so it only does the work when the :15 run was late or failed.
+    # Hourly is enough for water and weather, but GitHub often starts scheduled runs 15-50 minutes late.
+    # Two slots, and each one updates only when the live data is at least 45 minutes old (the "fresh" job
+    # below), so they cover for each other and the site updates about once an hour (usually 45-90 minutes apart).
+    # (When the :15 slot always ran, the late starts made both slots run: about twice an hour.)
     - cron: "15 * * * *"
     - cron: "45 * * * *"
   workflow_dispatch:
@@ -33,8 +34,8 @@ jobs:
       - name: Is the live data recent enough to skip this run?
         id: age
         run: |
-          # Runs started by hand, or at :15, always update. The :45 backup only updates stale data.
-          if [ "${{ github.event_name }}" != "schedule" ] || [ "${{ github.event.schedule }}" = "15 * * * *" ]; then
+          # Runs started by hand always update. Scheduled runs (either slot) only update data 45+ minutes old.
+          if [ "${{ github.event_name }}" != "schedule" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           owner="${GITHUB_REPOSITORY%%/*}"; repo="${GITHUB_REPOSITORY#*/}"
@@ -42,7 +43,7 @@ jobs:
           gen=$(curl -sfL "$url?t=$(date +%s)" | python3 -c "import json,sys; print(json.load(sys.stdin)['generated'])" 2>/dev/null || true)
           age=$(python3 -c "import sys; from datetime import datetime, timezone as tz; print(int((datetime.now(tz.utc)-datetime.fromisoformat(sys.argv[1])).total_seconds()//60))" "$gen" 2>/dev/null || echo 999)
           echo "Live data is $age minutes old"
-          if [ "$age" -lt 25 ]; then echo "run=false" >> "$GITHUB_OUTPUT"; else echo "run=true" >> "$GITHUB_OUTPUT"; fi
+          if [ "$age" -lt 45 ]; then echo "run=false" >> "$GITHUB_OUTPUT"; else echo "run=true" >> "$GITHUB_OUTPUT"; fi
 
   build-and-deploy:
     needs: fresh
@@ -227,11 +228,12 @@ jobs:
 
       - name: Keep the schedules switched on
         # GitHub switches off scheduled workflows in a public repository after 60 days without a commit,
-        # and deploying doesn't count. Re-enabling them once a day resets that clock. Never blocks a run.
+        # and deploying doesn't count. Re-enabling them daily resets that clock (any run ending 11:00-13:59 UTC;
+        # with about one update an hour, at least one does). Never blocks a run.
         if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ "$(date -u +%H)" = "12" ] || exit 0
+          case "$(date -u +%H)" in 11|12|13) ;; *) exit 0 ;; esac
           for wf in update.yml health.yml; do gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" && echo "$wf: enabled"; done

@@ -52,7 +52,9 @@ STATUS_OUT = "status.json"
 STATION_CACHE = "stations_cache.json"  # persists nearest USGS / buoy discoveries
 STALE_MIN = 180          # readings older than this are treated as missing
 WORKERS = int(os.environ.get("INGEST_WORKERS", "4"))   # spots fetched in parallel
-USGS_KEY = os.environ.get("USGS_API_KEY") or None
+# Trimmed: a key pasted into the GitHub secret with a line break after it was sent as an invalid header,
+# so every request to the new USGS service failed and the job fell back to the retiring one.
+USGS_KEY = (os.environ.get("USGS_API_KEY") or "").strip() or None
 UTC = timezone.utc
 log = logging.getLogger(APP)
 
@@ -675,14 +677,54 @@ def usgs_source_legacy(site):
     return out
 
 # ---------------------------------------------------------------- weather
+# ---------------------------------------------------------------- Open-Meteo, a few requests for all spots
+# Open-Meteo answers many locations in one request (a list, in the order asked). Asking for every spot's weather
+# and marine model in a handful of requests instead of one each means a few connections instead of over a hundred:
+# far fewer chances for the TLS handshake timeouts GitHub's runners keep hitting there (on 28 Nov one run lost every
+# spot's forecast that way and the update was held back), and a shorter run. weather() and marine() use the
+# prefetched answer for their spot when there is one, and otherwise ask for their own spot as before.
+OM_FORECAST = "https://api.open-meteo.com/v1/forecast"
+OM_MARINE = "https://marine-api.open-meteo.com/v1/marine"
+WX_PARAMS = dict(current="wind_speed_10m,wind_direction_10m,cloud_cover,surface_pressure,temperature_2m",
+                 hourly="surface_pressure,temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover",
+                 past_hours=240, forecast_hours=169,
+                 wind_speed_unit="mph", temperature_unit="fahrenheit", precipitation_unit="inch", timezone="GMT")
+MAR_PARAMS = dict(past_days=2, forecast_days=8, timezone="GMT",
+                  hourly="wave_height,wave_period,sea_surface_temperature,ocean_current_velocity")
+OM_BATCH = 20                        # locations per request (about 0.5 MB of weather each)
+_OM_PRE, _OM_LOCK = {}, threading.Lock()
+
+def _om_key(kind, lat, lon):
+    return (kind, round(float(lat), 4), round(float(lon), 4))
+
+def _om_prefetched(kind, lat, lon):
+    with _OM_LOCK:
+        return _OM_PRE.get(_om_key(kind, lat, lon))
+
+def prefetch_open_meteo(spots):
+    """Weather for every spot, and the marine model for spots that use it, in batches of OM_BATCH."""
+    jobs = (("wx", OM_FORECAST, WX_PARAMS, [(s["lat"], s["lon"]) for s in spots]),
+            ("mar", OM_MARINE, MAR_PARAMS, [(s["lat"], s["lon"]) for s in spots if s.get("marine")]))
+    for kind, url, params, pts in jobs:
+        pts = list(dict.fromkeys(pts))
+        got, asks = 0, 0
+        for i in range(0, len(pts), OM_BATCH):
+            chunk = pts[i:i + OM_BATCH]
+            asks += 1
+            j = get_json(url, dict(latitude=",".join(str(p[0]) for p in chunk),
+                                   longitude=",".join(str(p[1]) for p in chunk), **params), timeout=60)
+            rows = j if isinstance(j, list) else [j] if isinstance(j, dict) and len(chunk) == 1 else None
+            if not rows or len(rows) != len(chunk):
+                continue                          # those spots ask on their own later
+            with _OM_LOCK:
+                for p, row in zip(chunk, rows):
+                    if isinstance(row, dict) and isinstance(row.get("hourly"), dict):
+                        _OM_PRE[_om_key(kind, *p)] = row
+                        got += 1
+        log.info("open-meteo %s: %d of %d spots in %d request(s)", kind, got, len(pts), asks)
+
 def weather(lat, lon):
-    j = get_json("https://api.open-meteo.com/v1/forecast", dict(
-        latitude=lat, longitude=lon,
-        current="wind_speed_10m,wind_direction_10m,cloud_cover,surface_pressure,temperature_2m",
-        hourly="surface_pressure,temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover",
-        past_hours=240, forecast_hours=169,
-        wind_speed_unit="mph", temperature_unit="fahrenheit", precipitation_unit="inch",
-        timezone="GMT"))
+    j = _om_prefetched("wx", lat, lon) or get_json(OM_FORECAST, dict(latitude=lat, longitude=lon, **WX_PARAMS))
     try:
         cur = j["current"]
         t = datetime.fromisoformat(cur["time"]).replace(tzinfo=UTC)
@@ -1115,9 +1157,7 @@ def color_label(chl):
 # ---------------------------------------------------------------- offshore + alerts
 def marine(lat, lon, now):
     """Modeled sea surface temp, waves and current (Open-Meteo Marine). A model, not a buoy."""
-    j = get_json("https://marine-api.open-meteo.com/v1/marine", dict(
-        latitude=lat, longitude=lon, past_days=2, forecast_days=8, timezone="GMT",
-        hourly="wave_height,wave_period,sea_surface_temperature,ocean_current_velocity"))
+    j = _om_prefetched("mar", lat, lon) or get_json(OM_MARINE, dict(latitude=lat, longitude=lon, **MAR_PARAMS))
     try:
         H = j["hourly"]
         times = [datetime.fromisoformat(a).replace(tzinfo=UTC) for a in H["time"]]
@@ -2859,6 +2899,10 @@ def run_once():
         except Exception:                       # extras must never stop the run
             log.exception("%s failed", key)
             cache[key] = None
+    try:
+        prefetch_open_meteo(SPOTS)
+    except Exception:                           # each spot then asks for its own weather, as before
+        log.exception("open-meteo batch fetch failed")
     with ThreadPoolExecutor(max_workers=max(1, WORKERS)) as ex:
         for spot, r in zip(SPOTS, ex.map(one, SPOTS)):
             if r is None:

@@ -156,8 +156,8 @@ How it works:
   warning is sent again only if it's extended. A device gets at most one push per hour; several matches are listed together.
 - **Safety first:** fishing matches only count daylight windows the person's boat can go out in. A "right now" match
   is skipped while it's a no-go for their boat, and for daytime fish once it's dark or will be within two hours. Offshore
-  fishing alerts stop while a tropical storm threatens the coast. The app says plainly that notifications can be up to an
-  hour late and are no substitute for a VHF or NOAA weather radio on the water.
+  fishing alerts stop while a tropical storm threatens the coast. The app says plainly that notifications can be an hour
+  or more late and are no substitute for a VHF or NOAA weather radio on the water.
 - **Public run log:** the repository is public, so anyone can read the Actions logs. The job only prints counts and a
   short reason from the push service, with anything that looks like a token or address removed.
 - **Quiet hours:** nothing between 9 PM and 6 AM Louisiana time except hurricane, tropical storm and storm surge
@@ -186,23 +186,28 @@ How it works:
 
 ## Keeping it running
 
-- The hourly update runs at :15, with a backup at :45 that only does the work when the live data is over
-  25 minutes old. Once a day it re-enables both scheduled workflows, because GitHub switches schedules off
-  after 60 days without a commit.
+- The update is scheduled at :15 and :45, and either slot only does the work when the live data is at least
+  45 minutes old (a run started by hand always does). GitHub starts scheduled runs 15-50 minutes late, so the
+  two slots cover for each other and the site updates about once an hour (usually 45 to 90 minutes apart, about
+  22 times a day). Once a day
+  it re-enables both scheduled workflows, because GitHub switches schedules off after 60 days without a commit.
 - It stops (and leaves the live site as it is) if it can't fetch the live history, trends or alert state,
   if far fewer spots than usual came in, if the forecast is missing for most spots, if readings are out of
   physical range, or if the history would shrink by half.
 - Side steps (search pages, trends, community tuning, alerts, phone notifications) never block the update, but a
   failure in any of them turns the run red, so GitHub emails you.
 - A data source that fails six calls in a row is skipped for the rest of that run, and after 20 minutes no
-  new spots are started, so one slow service can't stop every deploy. A spot whose weather fetch fails keeps
+  new spots are started, so one slow service can't stop every deploy. Open-Meteo's weather and marine model are
+  fetched for 20 spots per request (7 requests in all, instead of one per spot): connections from GitHub's runners
+  to Open-Meteo sometimes time out, and once that cost every spot its forecast and held back the update. A spot whose weather fetch fails keeps
   its last forecast for up to 6 hours, so its hour-by-hour view doesn't go blank.
 - The hourly scripts that score spots (`snapshot.js` for the home page card and trends, `pages.js`, `alerts.js`)
   run the page's own scoring code from `map.html` through `scripts/scoring.js`, so they always agree with the app.
 - Worth doing once: create a free check at healthchecks.io (period 1 hour, grace 2 hours) and save its ping
   URL as the `HEALTHCHECK_URL` repository secret; every successful update pings it, and it emails you if the
-  pings stop. Also set the `USGS_API_KEY` repository secret (free at api.waterdata.usgs.gov/signup): the logs show it's empty, and the
-  old USGS service the job falls back on retires in February 2027.
+  pings stop. Also set the `USGS_API_KEY` repository secret (free at api.waterdata.usgs.gov/signup). Without a working
+  key the job falls back to the old USGS service, which is slow (often 20 seconds a request, many timing out) and
+  retires in February 2027. Spaces or line breaks pasted around the key are trimmed.
 
 ## iPhone app (in progress)
 
