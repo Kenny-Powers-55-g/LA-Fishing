@@ -184,7 +184,9 @@ ${Object.keys(byArea).sort().map(a => `<h2>${esc(a)}</h2><p>${byArea[a].sort((x,
 
   // ---- Sitemap: the site's own pages plus these
   const day = new Date(now).toISOString().slice(0, 10);
-  const own = ["", "map.html", "about.html", "contact.html", "terms.html", "privacy.html"];
+  // A page marked noindex (the draft Terms and Privacy) stays out until that line is removed
+  const noindex = f => { try { return /<meta name="robots" content="noindex">/.test(fs.readFileSync(path.join(ROOT, f), "utf8")); } catch (e) { return false; } };
+  const own = ["", "map.html", "about.html", "contact.html", "terms.html", "privacy.html"].filter(f => !f || !noindex(f));
   const urls = [...own.map(p => [T.base + p, "2026-11-24"]), ...written.map(p => [T.base + p, day])];
   fs.writeFileSync(path.join(DIR, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `  <url>\n    <loc>${u}</loc>\n    <lastmod>${d}</lastmod>\n  </url>`).join("\n")}\n</urlset>\n`);
   console.log(`pages: ${spots.length} spot pages, ${fishIds.length} fish pages, directory and sitemap (${urls.length} addresses)`);

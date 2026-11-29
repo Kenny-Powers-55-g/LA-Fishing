@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-w1OFx4tVHNZ97CQ9D1v0nEr4mT8Jw4nk6D/U3vH7lQM=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-sQ8rSwSY4JtLe0VdYqS/9AOrZjze6OIuRL6DZECWwO8=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1675,7 +1675,8 @@ const shrimp=w=>({k:"shrimp",l:"Shrimp migration",w,f:v=>v.s,t:v=>v.txt});
 // Time of year: 12 monthly weights, January first (fish that come and go with the seasons)
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const seas=(w,m)=>({k:"mon",l:"Time of year",w,f:v=>m[v-1]??0,t:v=>MON[v-1]});
-const monthOf=ts=>+new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"numeric"}).format(ts);
+// One formatter, made once: building it on every call (once per scored hour per spot) cost about half a second at start-up
+const MONTH_FMT=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"numeric"}),monthOf=ts=>+MONTH_FMT.format(ts);
 // Preferred depth band [too_shallow, good_low, good_high, too_deep] in feet
 const depth=(w,band)=>({k:"depth",l:"Your depth",w,f:v=>trap(v,band),t:v=>v+" ft (pref "+band[1]+"–"+band[2]+")"});
 // How deep the water is at an offshore spot (from the chart or depth model), for fish that need a depth of water
@@ -2131,7 +2132,7 @@ const SRC={weed:"weed",tcur:"tcur",oxy:"oxy",riv:"riv",wl_anom:"wl_anom",vis:"vi
 // ---- Cold fronts (found by the data update in the hourly forecast: wind swings north, pressure
 // climbs, the daily-average temperature drops). Fish feed ahead of a front and shut down for a day
 // or two after it, while north wind drains the marsh.
-const whenTxt=ts=>new Date(ts).toLocaleString([],{weekday:"short",hour:"numeric"});
+const WHEN_FMT=new Intl.DateTimeFormat([],{weekday:"short",hour:"numeric"}),whenTxt=ts=>WHEN_FMT.format(new Date(ts));
 function frontInfo(spot,ts=Date.now()){
  const fr=spot&&spot.fronts;if(!Array.isArray(fr))return null;
  const H=f=>(ts-Date.parse(f.t))/36e5;
@@ -2573,7 +2574,7 @@ function outlook(){
    const wv=day.filter(h=>!h.dark).map(h=>S.wind[Math.round((h.ts-t0)/36e5)]).filter(v=>v!=null);
    const start=new Date(new Date(d.from).getFullYear(),new Date(d.from).getMonth(),new Date(d.from).getDate()).getTime();
    return`<button type="button" class="o7${i>=4?" dim":""}" data-hsday="${start}"><span class="o7-d">${new Date(d.from).toLocaleDateString([],{weekday:"short"})} ${new Date(d.from).getDate()}</span>${spk}<span class="o7-w">${esc(winTxt(d,false))}${wv.length?`<span class="note"> · wind ${spdRange(wv.map(v=>v))} ${windUnit()}</span>`:""}</span><b class="score" data-s="${SCN(d.v)}">${d.v}</b>${boatChip(d.lv,true)}</button>`}).join("")+
-  `<div class="note" style="margin-top:8px">Best 3-hour window each day that ends before dark and is safe for your boat (when none is, it says so). Wind, rain, pressure and tides are forecasts, and later days are less reliable (faded). ${spot.zone==="offshore"?"Sea temperature, waves and current are model forecasts.":"Water temperature is estimated from the air-temperature forecast; salinity and water level are held at today's values."}</div>`;
+  `<div class="note" style="margin-top:8px">Best 3-hour window each day that ends before dark and stays within the wind and wave limits for your boat (when none does, it says so). Wind, rain, pressure and tides are forecasts, and later days are less reliable (faded). ${spot.zone==="offshore"?"Sea temperature, waves and current are model forecasts.":"Water temperature is estimated from the air-temperature forecast; salinity and water level are held at today's values."}</div>`;
 }
 let MAP=null,MK={};
 // Satellite imagery layers (NASA GIBS). Dates step back a day if the newest tiles are not ready yet.
@@ -3681,13 +3682,17 @@ function bbRank(fish,area,day){
   if(x.user||!inArea(x,area)||(tropNo&&x.zone==="offshore"))continue;
   const mi=A&&x.lat!=null?milesJS(A.lat,A.lon,x.lat,x.lon):null;let o=null;
   if(day==="now"){const q=score(fish,x,Date.now(),ud);if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65))continue;
-   const B=boatNow(x,condFor(x)),w=FC?bestWindowFor(x,fish):null;o={x,v:q.total,reason:q.reason||"",lv:B&&!B.wait?B.lv:null,why:B&&B.why||"",win:w?winTxt(w):""}}
+   const B=boatNow(x,condFor(x)),w=FC?bestWindowFor(x,fish):null;o={x,v:q.total,reason:q.reason||"",lv:B&&!B.wait?B.lv:null,why:B&&B.why||"",win:w?winTxt(w):"",wlv:w&&!w.safe?w.lv:null}}
   else{const f=FC&&FC.spots&&FC.spots[x.id];if(!f)continue;
    const d0=new Date(day).getTime(),hs=fcHours(x,fish,f,d0,d0+864e5-1),w=pickWindow(hs);if(!w)continue;
    o={x,v:w.v,reason:"",lv:w.lv,why:w.safe?"":"wind or waves over your boat's limit all day",win:winTxt(w,false)}}
   o.mi=mi;o.rank=o.v+(mi==null?0:2*(1-Math.min(mi,60)/60));out.push(o)}
  out.sort((a,b)=>b.rank-a.rank);BB_CACHE={k:key,v:out};return out}
-const boatChip=(lv,small)=>lv==null||boat()==="none"?"":`<span class="ww-b l${lv}${small?" sm":""}">${LV_TXT[lv]}</span>`;
+// The boat verdict chip. "now" chips are about this hour only; a window that's rough for the boat gets its own
+// "then" chip next to its time, so a green "Go now" can't be read as covering the best fishing time.
+const boatChip=(lv,small,now)=>lv==null||boat()==="none"?"":`<span class="ww-b l${lv}${small?" sm":""}">${LV_TXT[lv]}${now?" now":""}</span>`;
+const winPlain=t=>String(t||"").replace(/, (no-go|caution) for your boat$/i,"");
+const thenChip=(lv,txt)=>lv==null||boat()==="none"?"":` <span class="ww-b l${lv} sm" title="At that time, for your boat">${LV_TXT[lv]} ${txt||"then"}</span>`;
 // After setup: one tap to be told when this fish turns on in this area (shown in the app; no permission asked).
 // Later, once the person has something worth keeping, an iPhone tip to put the site on the Home Screen
 // (iPhones only allow notifications and keep a site's data reliably for Home Screen apps).
@@ -3722,23 +3727,23 @@ function renderBestBets(){
  $("bbdays").innerHTML=days.length>1?days.map(d=>{const top=bbRank(fish,area,d.k).find(o=>o.lv==null||o.lv>=1);
   return`<button type="button" class="bb-day${d.k===BBDAY?" on":""}" data-day="${esc(d.k)}" aria-pressed="${d.k===BBDAY}"><span>${esc(d.n)}</span>${top?`<b class="score" data-s="${SCN(top.v)}">${top.v}</b>`:`<b class="note">–</b>`}</button>`}).join(""):"";
  const ok=all.filter(o=>o.lv==null||o.lv>=1),rough=all.filter(o=>o.lv===0);
- const pick=ok.find(o=>o.lv==null||o.lv===2)||ok[0];
+ const goNow=o=>o.lv==null||o.lv===2,pick=ok.find(o=>goNow(o)&&o.wlv==null)||ok.find(goNow)||ok[0];
  // The answer, in one line
  const ans=$("bbanswer");
  if(pick){const dn=BBDAY==="now"?"Right now":day.n==="Today"?"Today":new Date(day.t).toLocaleDateString([],{weekday:"long"});
   ans.hidden=false;ans.dataset.s=SCN(pick.v);
   ans.innerHTML=`<p class="bb-kick">${esc(dn)} · ${esc(SP[fish].name)}${a?` near ${esc(a.n)}`:""}</p>
    <button type="button" class="bb-ans" data-id="${esc(pick.x.id)}" data-k="${esc(fish)}"><b class="bb-hl">${lab(pick.v)}. Try ${esc(pick.x.name)}${pick.win&&BBDAY!=="now"?`, ${esc(pick.win)}`:""}.</b>
-   <span class="bb-meta"><span class="score" data-s="${SCN(pick.v)}">${pick.v} ${lab(pick.v)}</span>${boatChip(pick.lv)}${pick.lv!=null&&boat()!=="none"?`<span class="note">for a ${esc(BOAT_SHORT[boat()]||"boat")}</span>`:""}${pick.mi!=null?`<span class="note">· ${Math.round(pick.mi)} mi</span>`:""}</span>
-   ${BBDAY==="now"&&pick.win?`<span class="note">Best window: ${esc(pick.win)}</span>`:""}</button>`}
+   <span class="bb-meta"><span class="score" data-s="${SCN(pick.v)}">${pick.v} ${lab(pick.v)}</span>${boatChip(pick.lv,false,BBDAY==="now")}${pick.lv!=null&&boat()!=="none"?`<span class="note">for a ${esc(BOAT_SHORT[boat()]||"boat")}</span>`:""}${pick.mi!=null?`<span class="note">· ${Math.round(pick.mi)} mi</span>`:""}</span>
+   ${BBDAY==="now"&&pick.win?`<span class="note">Best window: ${esc(winPlain(pick.win))}${thenChip(pick.wlv)}</span>`:""}</button>`}
  else ans.hidden=true;
  $("bbtitle").textContent=BBDAY==="now"?"Best spots now":`Best spots ${day.n==="Today"?"today":new Date(day.t).toLocaleDateString([],{weekday:"long"})}`;
  $("bbsub").textContent=`${SP[fish].name} · ${a?a.n:"all launch areas"}${BBDAY==="now"?"":" · each spot's best 3 hours that day"}`;
  const row=o=>{const d=BBDAY==="now"?trendOf(o.x,fish,o.v):null;
   return`<li><button type="button" class="bb-row" data-id="${esc(o.x.id)}" data-k="${esc(fish)}">
    <span class="score bb-sc" data-s="${SCN(o.v)}">${o.v}</span>
-   <span class="bb-t"><b>${esc(o.x.name)}</b><span class="note">${esc(BBDAY==="now"?(o.reason||lab(o.v)):lab(o.v))}${o.win?` · best ${esc(o.win)}`:""}${o.mi!=null?` · ${Math.round(o.mi)} mi`:""}</span>${o.lv===0&&o.why?`<span class="note bb-why">${esc(o.why)}</span>`:""}${d!=null&&d!==0?`<span class="bb-tr ${d>0?"up":"dn"}">${d>0?"▲":"▼"} ${Math.abs(d)} vs yesterday</span>`:""}</span>
-   ${boatChip(o.lv,true)}</button></li>`};
+   <span class="bb-t"><b>${esc(o.x.name)}</b><span class="note">${esc(BBDAY==="now"?(o.reason||lab(o.v)):lab(o.v))}${o.win?` · best ${esc(BBDAY==="now"?winPlain(o.win):o.win)}${BBDAY==="now"?thenChip(o.wlv):""}`:""}${o.mi!=null?` · ${Math.round(o.mi)} mi`:""}</span>${o.lv===0&&o.why?`<span class="note bb-why">${esc(o.why)}</span>`:""}${d!=null&&d!==0?`<span class="bb-tr ${d>0?"up":"dn"}">${d>0?"▲":"▼"} ${Math.abs(d)} vs yesterday</span>`:""}</span>
+   ${boatChip(o.lv,true,BBDAY==="now")}</button></li>`};
  const shown=BBALL?ok.slice(0,40):ok.slice(0,5);
  $("bblist").innerHTML=shown.map(row).join("");
  const more=$("bbmore");more.hidden=ok.length<=5;more.textContent=BBALL?"Show fewer":`Show all ${ok.length}`;
@@ -3844,11 +3849,13 @@ function render(){
  const spot=DATA.spots.find(s=>s.id===sel),r=score(sp,spot),mi=moonInfo(spot),c={...spot.conditions,zone:spot.zone,alerts:(spot.alerts||[]).map(a=>a.event).join("|"),light:lightNow(spot),moon:mi,mon:monthOf(Date.now())},q=spot.quality||{},p=SP[sp];
  addCtx(c,spot,Date.now());
  writeHash();
+ const BW=!r.gate&&FC&&FC.spots&&FC.spots[sel]?bestWindowFor(spot,sp,36):null;
  let h=`<div class="big"><div class="dial" style="--p:${r.gate?0:r.total};--c:${r.gate?"var(--mu)":col(r.total)}"><span style="color:var(--c)">${r.gate?"—":r.total}</span></div><div>
   <div style="font-size:17px;font-weight:600">${p.name} at ${esc(spot.name)} <button class="fav ${favs.includes(spot.id)?"on":""}" data-fav="${spot.id}" title="Pin spot" aria-label="Pin ${esc(spot.name)}" aria-pressed="${favs.includes(spot.id)}">★</button></div>
   ${(W=>W?`<div class="gorow"><span class="ww-b l${W.lv}">${W.label}</span> <span class="note">${esc(W.txt)}</span></div>`:"")(waterAccess(spot))}
   ${spot.launch&&spot.launch.name?`<div class="gorow note">Nearest launch: ${esc(spot.launch.name)}, ${spot.launch.mi} mi${spot.launch.note?" ("+esc(spot.launch.note)+")":""} <span class="nowrap">· <a href="https://www.google.com/maps/dir/?api=1&destination=${(+spot.launch.lat).toFixed(5)},${(+spot.launch.lon).toFixed(5)}" target="_blank" rel="noopener">Directions</a></span></div>`:""}
-  ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${LV_TXT[B.lv]} · ${B.boat} now: ${esc(B.why)}. Open wind and waves">${LV_TXT[B.lv]} · ${B.boat}</button> <span class="note">now${B.why?": "+esc(B.why):""}</span></div>`:"")(boatNow(spot,c))}
+  ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${LV_TXT[B.lv]} now for a ${B.boat}: ${esc(B.why)}. Open wind and waves">${LV_TXT[B.lv]} now · ${B.boat}</button> <span class="note">${B.why?esc(B.why):""}</span></div>`:"")(boatNow(spot,c))}
+  ${BW&&!BW.safe&&BW.lv!=null&&boat()!=="none"?`<div class="gorow"><span class="ww-b l${BW.lv}">${LV_TXT[BW.lv]} at best time</span> <span class="note">${esc(winPlain(winTxt(BW)))}, when fishing scores highest</span></div>`:""}
   ${r.gate?`<span class="pill" style="background:var(--surface-2);color:var(--ink-2);border:var(--bw) solid var(--line-strong)">Not applicable</span> <span class="note">${esc(r.gate)}</span>`
   :`<span class="pill" data-s="${SCN(r.total)}">${lab(r.total)}</span>
      <span class="conf ${confClass(r.coverage)}${(scoreAge(r,q)||0)>180?" stale":""}" title="How many of the readings this score uses are available, and how old they are"><span class="dot"></span>${confLabel(r.coverage)}${scoreAge(r,q)!=null?` · ${ageTxt(scoreAge(r,q))}`:""}</span>
@@ -3857,7 +3864,7 @@ function render(){
  // Best 3-hour daylight window in the next 36 hours, from the forecast
  let bestToday="";
  if(!r.gate&&FC&&FC.spots&&FC.spots[sel]){
-  const best=bestWindowFor(spot,sp,36),now=Date.now();
+  const best=BW,now=Date.now();
   if(best){
    const dk=ts=>new Date(ts).toDateString(),today=dk(now),tmw=dk(now+864e5);
    const when=dk(best.from)===today?"today":dk(best.from)===tmw?"tomorrow":new Date(best.from).toLocaleDateString([],{weekday:"long"});
