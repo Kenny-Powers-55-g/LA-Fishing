@@ -26,6 +26,8 @@ for (const f of PAGES) {
   }
   if (!h.includes("Scores are estimates, not guarantees. Not for navigation or safety decisions.")) fail(`${f}: footer disclaimer missing`);
   if (/terms|privacy/.test(f) && !/DRAFT &ndash; needs legal review|DRAFT – needs legal review/.test(h)) fail(`${f}: DRAFT banner missing`);
+  // A draft must stay out of search results (and the sitemap) until it's final
+  if (/DRAFT &ndash; needs legal review|DRAFT – needs legal review/.test(h) && !/<meta name="robots" content="noindex">/.test(h)) fail(`${f}: a DRAFT page needs <meta name="robots" content="noindex">`);
   if (!/<script src="site\.js">/.test(h)) fail(`${f}: site.js missing`);
   if (f === "index.html" && h.indexOf("forward.js") > h.indexOf("site.js")) fail("index.html: forward.js must load before site.js");
   heads.add(block(h, /<header class="bar">[\s\S]*?<\/header>/));
@@ -80,7 +82,12 @@ for (const f of [...PAGES, "map.html"]) {
     if (!h.includes(tag)) fail(`${f}: missing ${tag}`);
 }
 const sm = read("sitemap.xml");
-for (const p of ["", "map.html", ...PAGES.slice(1)]) if (!sm.includes(`<loc>${BASE}${p}</loc>`)) fail(`sitemap.xml lacks ${BASE}${p}`);
+const noindex = f => /<meta name="robots" content="noindex">/.test(read(f));
+for (const p of ["", "map.html", ...PAGES.slice(1)]) {
+  const listed = sm.includes(`<loc>${BASE}${p}</loc>`), hidden = p && noindex(p);
+  if (!listed && !hidden) fail(`sitemap.xml lacks ${BASE}${p}`);
+  if (listed && hidden) fail(`sitemap.xml lists ${p}, which is marked noindex`);
+}
 if (!/^Sitemap: https:\/\/.+\/sitemap\.xml$/m.test(read("robots.txt"))) fail("robots.txt needs a Sitemap line");
 if (!fs.existsSync(path.join(ROOT, "og-image.png"))) fail("og-image.png missing");
 
