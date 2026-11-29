@@ -156,8 +156,8 @@ How it works:
   warning is sent again only if it's extended. A device gets at most one push per hour; several matches are listed together.
 - **Safety first:** fishing matches only count daylight windows the person's boat can go out in. A "right now" match
   is skipped while it's a no-go for their boat, and for daytime fish once it's dark or will be within two hours. Offshore
-  fishing alerts stop while a tropical storm threatens the coast. The app says plainly that notifications can be up to an
-  hour late and are no substitute for a VHF or NOAA weather radio on the water.
+  fishing alerts stop while a tropical storm threatens the coast. The app says plainly that notifications can be an hour
+  or more late and are no substitute for a VHF or NOAA weather radio on the water.
 - **Public run log:** the repository is public, so anyone can read the Actions logs. The job only prints counts and a
   short reason from the push service, with anything that looks like a token or address removed.
 - **Quiet hours:** nothing between 9 PM and 6 AM Louisiana time except hurricane, tropical storm and storm surge
@@ -186,9 +186,11 @@ How it works:
 
 ## Keeping it running
 
-- The hourly update runs at :15, with a backup at :45 that only does the work when the live data is over
-  25 minutes old. Once a day it re-enables both scheduled workflows, because GitHub switches schedules off
-  after 60 days without a commit.
+- The update is scheduled at :15 and :45, and either slot only does the work when the live data is at least
+  45 minutes old (a run started by hand always does). GitHub starts scheduled runs 15-50 minutes late, so the
+  two slots cover for each other and the site updates about once an hour (usually 45 to 90 minutes apart, about
+  22 times a day). Once a day
+  it re-enables both scheduled workflows, because GitHub switches schedules off after 60 days without a commit.
 - It stops (and leaves the live site as it is) if it can't fetch the live history, trends or alert state,
   if far fewer spots than usual came in, if the forecast is missing for most spots, if readings are out of
   physical range, or if the history would shrink by half.
