@@ -18,7 +18,7 @@ window.OC_CONFIG = {
   // Phone notifications (optional): the PUBLIC half of the key pair from `node scripts/webpush.js keys`.
   // The private half goes in the VAPID_PRIVATE_KEY repository secret, never here. Steps are in README.md
   // under "Phone notifications". Leave empty and alerts only show in the app, as before.
-  pushKey: "",
+  pushKey: "BPVPh7C7Nesd6dHSwrhOawVi3Y-T2KBbHcQ842yOwVhc5gZQNmKF7e_VcLTPwE78rxd7bqSimLPQ5UqwFLSLcPs",
 
   // Where the iPhone app loads the hourly data files (latest.json, forecast.json and the map layers).
   // The website ignores this and always loads its own copy, exactly as before. Must end with "/".
