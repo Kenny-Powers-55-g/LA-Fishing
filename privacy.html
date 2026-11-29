@@ -6,7 +6,7 @@
 <!-- Draft: kept out of search results until it's final. Remove this line (and the DRAFT banner) once reviewed;
      the sitemap then includes the page again by itself. -->
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://qpbqepzdxkadmulkmfbj.supabase.co; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
 <title>OceanCast Privacy Policy (draft)</title>
 <meta name="description" content="Draft privacy policy for OceanCast: what is stored, what stays on your device, and what friends can see.">
 <meta property="og:title" content="OceanCast Privacy Policy (draft)">
@@ -27,6 +27,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script src="site.js"></script>
+<script src="config.js" defer></script>
+<script src="count.js" defer></script>
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -46,13 +48,15 @@
 <p>This explains what OceanCast keeps, where it goes and who can see it. The operator is OceanCast.</p>
 <h2>The short version</h2>
 <ul>
-<li>No ads, no analytics and no tracking cookies.</li>
+<li>No ads and no tracking cookies. Visits are only counted as anonymous daily totals, with no way to tell who visited.</li>
 <li>You can use the map without an account.</li>
 <li>Your catch logs and saved pins are private. Friends only see what you choose to share with them.</li>
 <li>You can choose to share a catch anonymously to improve the scores. It names only a large area, never a spot, and isn&rsquo;t tied to you.</li>
 <li>Phone notifications are optional. Turning them on stores your alert choices with an address for your phone, not linked to your name or account. Turning them off deletes both.</li>
 <li>You can delete your account and its data in the app.</li>
 </ul>
+<h2>Visit counts</h2>
+<p>To know how the site is used, OceanCast counts visits as plain daily totals in its Supabase database: how many times each page was viewed; how many devices visited each day, week and month; how many visits there were and which kind of site they came from (for example "Google", "Facebook" or "typed the address"; never the address of the page you came from); and, in the app, which fish, spots and parts of the app a visit looked at, counted once per visit. Nothing in these totals says who visited: no cookies, no network address, no account, no device id, no location. To be counted only once a day, week and month, your device remembers in its own storage the last day, week and month it was counted. If your browser sends &ldquo;Do Not Track&rdquo; or Global Privacy Control, nothing is counted. Only the site owner can see the totals.</p>
 <h2>What stays on your device</h2>
 <p>Settings (theme, units, boat mode), saved pins, your catch log and catch photos are stored in your browser or phone. Photos never leave your device and are not removed when you sign out. Clearing your browser data erases them.</p>
 <h2>Accounts and synced data</h2>
@@ -70,7 +74,7 @@
 <h2>Location</h2>
 <p>OceanCast uses your GPS position only when you tap Locate. Coordinates you tap or save, your GPS position, and the selected spot's coordinates are sent to public services to get results: NOAA for depth lookups, the National Weather Service for radar, and Open-Meteo for forecasts at your own pins. OceanCast has no server of its own that receives or stores these coordinates.</p>
 <h2>Third parties that see your IP address</h2>
-<p>Like any website, the services that deliver the page and its parts can see your IP address and browser details: GitHub Pages (hosting), Supabase (accounts and notification settings), the push service your browser or phone uses (if you turn on notifications), Cloudflare (the bot check on the sign-in forms, when it is switched on), map tile providers, font and code library hosts, and the public data services above. Each follows its own privacy policy.</p>
+<p>Like any website, the services that deliver the page and its parts can see your IP address and browser details: GitHub Pages (hosting), Supabase (accounts, notification settings and visit counts), the push service your browser or phone uses (if you turn on notifications), Cloudflare (the bot check on the sign-in forms, when it is switched on), map tile providers, font and code library hosts, and the public data services above. Each follows its own privacy policy.</p>
 <h2>Deleting your data</h2>
 <p>Delete your account in the app to remove your synced data. Turn off notifications under My alerts to remove that device&rsquo;s notification settings. Anonymous community reports aren&rsquo;t linked to an account, so they stay. Data only on your device is removed by clearing your browser or app storage. You can also <a href="contact.html">contact me</a> to ask for deletion.</p>
 <h2>Children</h2>

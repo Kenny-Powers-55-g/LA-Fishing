@@ -66,6 +66,8 @@ function page(T, rel, title, desc, body) {
 <meta name="theme-color" content="#081017">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <script src="../site.js"></script>
+<script src="../config.js" defer></script>
+<script src="../count.js" defer></script>
 <link rel="stylesheet" href="../site.css">
 </head>
 <body>

@@ -711,3 +711,118 @@ end;
 $$;
 revoke all on function public.oc_push_mark(jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.oc_push_mark(jsonb, jsonb) to service_role;
+
+-- =====================================================================================
+-- Anonymous visit counts. Safe to run again.
+-- The site counts page views, visits, and how many devices come by each day, week and month, plus which fish,
+-- spots and parts of the app were looked at and where visitors came from (Google, Facebook, direct...). Only
+-- plain daily totals are stored: no cookies, no network address, no account, no id. A device remembers in
+-- its own storage the last day/week/month it was counted, so it's counted once in each. Browsers set to
+-- "do not track" (or Global Privacy Control) aren't counted at all. Only accounts listed in oc_admins can
+-- read the totals, through oc_site_stats().
+-- =====================================================================================
+
+create table if not exists public.oc_stats (
+  day  date not null,                                   -- Louisiana date
+  kind text not null check (kind in ('view', 'visitor', 'event', 'ref')),
+  name text not null check (name ~ '^[a-z0-9:_./-]{1,60}$'),
+  n    integer not null default 0,
+  primary key (day, kind, name)
+);
+alter table public.oc_stats enable row level security;
+revoke all on public.oc_stats from public, anon, authenticated;
+
+-- Who can see the totals: add your own account once (README, "Visit counts").
+create table if not exists public.oc_admins (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+alter table public.oc_admins enable row level security;
+revoke all on public.oc_admins from public, anon, authenticated;
+
+-- Count a small batch from one page: {"v": [views], "u": [visitor kinds], "e": [events], "r": "referrer"}.
+-- The app calls it without the person's sign-in. Limited per network address, so nobody can inflate the counts
+-- much, and capped in how many different names a day can hold, so it can't fill the database.
+create or replace function public.oc_count(p jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  per_sender  constant integer := 600;     -- batches a day from one network address
+  per_unknown constant integer := 30000;   -- batches a day, all together, whose address isn't known
+  max_names   constant integer := 3000;    -- different names a day (beyond this, only known names still count)
+  max_items   constant integer := 25;      -- items in one batch
+  today date := (now() at time zone 'America/Chicago')::date;
+  c record;
+  item record;
+  n_items integer := 0;
+begin
+  if p is null or jsonb_typeof(p) <> 'object' or octet_length(p::text) > 4000 then raise exception 'Bad count'; end if;
+  select * into c from public.oc_count_lookup('count', null);
+  if c.n > (case when c.known then per_sender else per_unknown end) then
+    return;                                        -- over today's limit: quietly not counted
+  end if;
+  for item in
+    select 'view' as kind, v.value #>> '{}' as name from jsonb_array_elements(case when jsonb_typeof(p -> 'v') = 'array' then p -> 'v' else '[]' end) v
+    union all
+    select 'visitor', v.value #>> '{}' from jsonb_array_elements(case when jsonb_typeof(p -> 'u') = 'array' then p -> 'u' else '[]' end) v
+    union all
+    select 'event', v.value #>> '{}' from jsonb_array_elements(case when jsonb_typeof(p -> 'e') = 'array' then p -> 'e' else '[]' end) v
+    union all
+    select 'ref', p ->> 'r' where jsonb_typeof(p -> 'r') = 'string'
+  loop
+    n_items := n_items + 1;
+    exit when n_items > max_items;
+    continue when item.name is null or item.name !~ '^[a-z0-9:_./-]{1,60}$';
+    continue when item.kind = 'visitor' and item.name not in ('day', 'week', 'month', 'visit');
+    if exists (select 1 from public.oc_stats s where s.day = today and s.kind = item.kind and s.name = item.name)
+       or (select count(*) from public.oc_stats s where s.day = today) < max_names then
+      insert into public.oc_stats as s (day, kind, name, n) values (today, item.kind, item.name, 1)
+        on conflict (day, kind, name) do update set n = s.n + 1;
+    end if;
+  end loop;
+end;
+$$;
+revoke all on function public.oc_count(jsonb) from public, anon, authenticated;
+grant execute on function public.oc_count(jsonb) to anon, authenticated;
+
+-- Is the signed-in person the site owner? (Shows the "Site stats" button.)
+create or replace function public.oc_am_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.oc_admins a where a.user_id = (select auth.uid()));
+$$;
+revoke all on function public.oc_am_admin() from public, anon;
+grant execute on function public.oc_am_admin() to authenticated;
+
+-- The totals for the owner: every row of the last `days` days (at most a year), newest first.
+-- Visitors this week / month are the sums of the "week" / "month" rows since the week / month began,
+-- because each device is counted once in each.
+create or replace function public.oc_site_stats(days integer default 30)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  today date := (now() at time zone 'America/Chicago')::date;
+  since date;
+begin
+  if not exists (select 1 from public.oc_admins a where a.user_id = (select auth.uid())) then
+    raise exception 'Only the site owner can see the visit counts';
+  end if;
+  since := today - greatest(1, least(coalesce(days, 30), 366)) + 1;
+  return jsonb_build_object(
+    'today', today,
+    'rows', coalesce((select jsonb_agg(jsonb_build_array(s.day, s.kind, s.name, s.n) order by s.day desc, s.n desc)
+                      from public.oc_stats s where s.day >= least(since, date_trunc('month', today - 31)::date)), '[]'::jsonb));
+end;
+$$;
+revoke all on function public.oc_site_stats(integer) from public, anon;
+grant execute on function public.oc_site_stats(integer) to authenticated;

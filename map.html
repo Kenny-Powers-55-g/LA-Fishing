@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-ZPp/D3P1OHVFfb33BTcH6+xye3pqNpoLd7JUNBGUGrY=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-Cg6LlyoGUNTcXEPrsj71cWq7S+xSkAS1FhDHepo18Kw=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -29,6 +29,7 @@
 <meta name="apple-mobile-web-app-title" content="OceanCast"><meta name="application-name" content="OceanCast">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css?oc=2" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
 <script src="config.js"></script>
+<script src="count.js"></script>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b1014">
 <script>try{if(self!==top){document.documentElement.style.display="none";top.location=self.location}}catch(e){}
 try{var t=localStorage.getItem("oc-theme");if(t==="auto"){}else document.documentElement.dataset.theme=(t==="dark"?"dark":"light");if(localStorage.getItem("oc-boatmode")==="1")document.documentElement.classList.add("boat")}catch(e){}
@@ -938,6 +939,23 @@ select option,select optgroup{background-color:var(--card);color:var(--tx)}
 #pushmsg{margin:6px 0 4px}#pushmsg:empty{display:none}
 .al-push-safe{margin:8px 2px 0}
 .al-bell{font-size:var(--fs-body-s);vertical-align:1px}
+/* Site stats (owner only) */
+#statsdlg{border:0;border-radius:14px;padding:18px 20px;background:var(--card);color:var(--tx);width:min(640px,94vw);max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+#statsdlg::backdrop{background:rgba(5,10,14,.55)}
+#statsbody h4{margin:18px 0 8px;font-size:var(--fs-body);font-weight:600}
+.st-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.st-tile{display:grid;gap:2px;background:var(--s2);border-radius:12px;padding:12px}
+.st-tile b{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.st-chart{width:100%;height:auto;display:block}
+.st-chart .st-bar path{fill:var(--accent,var(--ac));opacity:.85}.st-chart .st-bar:hover path{opacity:1}
+.st-chart .st-base{stroke:var(--line,var(--bd));stroke-width:1}.st-chart .st-ax{fill:var(--mu);font-size:8px}
+.st-tab{margin:6px 0 0;font-size:var(--fs-caption)}.st-tab summary{cursor:pointer;color:var(--accent,var(--ac))}
+.st-tab table{border-collapse:collapse;margin-top:6px;width:100%}.st-tab th,.st-tab td{text-align:right;padding:3px 6px;border-bottom:.5px solid var(--hair,var(--bd));font-variant-numeric:tabular-nums}.st-tab th:first-child,.st-tab td:first-child{text-align:left}
+.st-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px}
+.st-list ol{list-style:none;margin:0;padding:0}.st-list li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:.5px solid var(--hair,var(--bd));font-size:var(--fs-body-s)}
+.st-list li b{font-variant-numeric:tabular-nums}.st-list .note{margin:4px 0 0}
+.st-off{display:flex;gap:8px;align-items:center;margin-top:14px;font-size:var(--fs-body-s)}
+@media(max-width:600px){#statsdlg{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:14px 14px 0 0}.st-tiles{grid-template-columns:1fr 1fr 1fr;gap:6px}.st-tile{padding:10px 8px}.st-tile b{font-size:22px}.st-lists{grid-template-columns:1fr}}
 #alertcard .al-pushoffer{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:8px 16px;min-height:40px;border:0;border-radius:999px;background:linear-gradient(135deg,#0f6fd1,#067b95);color:#fff;font-weight:600;text-decoration:none;box-shadow:0 6px 16px -8px rgba(8,82,160,.7)}
 @media(max-width:600px){#alertdlg{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:14px 14px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}}
 /* first-visit setup, best bets, sign-up */
@@ -2445,6 +2463,8 @@ const dataPath=f=>DATA_URL+f;
 function deepClean(o){if(Array.isArray(o)){for(let i=0;i<o.length;i++){const v=o[i];if(typeof v==="string")o[i]=v.replace(/[<>`]/g,"").replace(/"/g,"'");else if(v&&typeof v==="object")deepClean(v)}}
  else if(o&&typeof o==="object"){for(const k in o){const v=o[k];if(typeof v==="string")o[k]=v.replace(/[<>`]/g,"").replace(/"/g,"'");else if(v&&typeof v==="object")deepClean(v)}}return o}
 let DATA=null,FC=null,sp="redfish",sel=null;
+// Anonymous visit counts (count.js): which parts of the app a visit looked at, once per visit each
+const ocEvent=n=>{try{if(window.ocCount)window.ocCount.event(n)}catch(e){}};
 const $=id=>document.getElementById(id);
 
 function userDepth(){
@@ -3431,7 +3451,7 @@ addEventListener("popstate",()=>{
  if(OVL_SKIP>0)OVL_SKIP--;
  else{const top=OVL.pop();if(top)top.close()}
  writeHash()});
-function setMapFull(on,fromBack){
+function setMapFull(on,fromBack){if(on)ocEvent("tab:map");
  const b=document.body;if(on===b.classList.contains("mapfull"))return;
  if(on&&b.classList.contains("nomap"))setMapHidden(false);
  b.classList.toggle("mapfull",on);
@@ -3459,7 +3479,7 @@ function pinPreview(){
  el.querySelector(".pp-go").onclick=()=>{if(isPhoneLayout()){document.querySelectorAll(".panel-tabs [data-panel],#bnav [data-panel]").forEach(b=>b.classList.toggle("on",b.dataset.panel==="fish"));for(const p of ["fish","log","friends"])$("panel-"+p).hidden=p!=="fish";openSheet();return}
   setMapFull(false);showPanel("fish");setTimeout(()=>$("detail").scrollIntoView({behavior:"smooth",block:"start"}),360)};
 }
-function pick(noSheet){countView();render();
+function pick(noSheet){countView();if(sel)ocEvent("spot:"+sel);render();
  const s=DATA&&DATA.spots.find(x=>x.id===sel);
  if(MAP&&s&&s.lat!=null&&!MAP.getBounds().pad(-.1).contains([s.lat,s.lon]))MAP.panTo([s.lat,s.lon]);
  if(innerWidth<900&&!noSheet)openSheet()}
@@ -3786,6 +3806,7 @@ function openSetup(){
 // go: save the choices. chosen: a spot tapped in the "Top spots today" list, which opens that spot's page
 // (on phones); without one, the map opens on the new area.
 function finishSetup(go,chosen){
+ ocEvent("setup:"+(go?"done":"skipped"));if(go&&SU.area)ocEvent("area:"+SU.area);
  try{localStorage.setItem(SETUP_KEY,"1");localStorage.setItem("oc-myfish-asked","1");localStorage.setItem("oc-welcomed","1")}catch(e){}
  const d=$("setupdlg");if(d&&d.open)d.close();
  if(!go)return;
@@ -4085,7 +4106,7 @@ function renderAlerts(){
   (pa==="off"?`<button type="button" class="linkbtn al-pushoffer" data-alerts>🔔 Get these as phone notifications</button>`:"");
  el.onclick=e=>{const r=e.target.closest("[data-al-spot]");if(r){if(SP[r.dataset.alSp])sp=r.dataset.alSp;sel=r.dataset.alSpot;showPanel("fish");pick()}};
 }
-function openAlerts(pre){
+function openAlerts(pre){ocEvent("open:alerts");
  const d=$("alertdlg"),draw=()=>{const rules=getAlerts(),P=pre||{},mine=alertSpots({where:"mine"}).length;
   $("alertbody").innerHTML=`${pushHTML()}${rules.length?rules.map(r=>`<div class="al-rule"><span>${esc(alertTxt(r))}</span><button type="button" class="t" data-al-del="${esc(r.id)}">Remove</button></div>`).join(""):`<p class="note">No alerts yet. Create your first one below.</p>`}
    <h4>New alert</h4>
@@ -4173,7 +4194,7 @@ async function pushEnable(){
  const perm=Notification.permission==="granted"?"granted":await Notification.requestPermission();
  if(perm!=="granted")throw new Error(perm==="denied"?"blocked":"declined");
  const st=pushState()||{id:crypto.randomUUID?crypto.randomUUID():rndUUID(),key:rndB64u(32)};
- await pushSave(await pushSubscription(),st);PUSH_JUST=true}
+ await pushSave(await pushSubscription(),st);PUSH_JUST=true;ocEvent("notifications:on")}
 async function pushDisable(){const st=pushState();setPushState(null);PUSH_JUST=false;
  try{const sub=await(await swReady()).pushManager.getSubscription();if(sub)await sub.unsubscribe()}catch(e){}
  // if this can't reach the server, the push service now refuses the address and the hourly job removes it
@@ -4198,6 +4219,66 @@ function pushHTML(){const a=pushAvail();if(!a)return"";
  if(a==="app")return box("info","Notifications","Notifications in the iPhone app are coming. For now, alerts show here whenever the app is open.");
  if(a==="blocked")return box("info","Notifications are blocked","Notifications for this site are switched off in your browser or phone settings. Allow them there, then come back here.");
  return box("info","Notifications",isIOS()?"Update your iPhone to iOS 16.4 or later to get notifications.":"This browser can't show notifications. Chrome, Edge, Firefox and Safari can.")}
+// ---- Site stats (owner only): the anonymous visit counts from count.js, read through oc_site_stats() ----
+const ST_REF={direct:"Typed the address or a bookmark",google:"Google",bing:"Bing",duckduckgo:"DuckDuckGo",yahoo:"Yahoo",facebook:"Facebook",
+ instagram:"Instagram",x:"X (Twitter)",reddit:"Reddit",youtube:"YouTube",tiktok:"TikTok"};
+const ST_EV={"tab:map":"Opened the map","tab:log":"Opened My catches","tab:friends":"Opened Friends","open:alerts":"Opened My alerts",
+ "notifications:on":"Turned on phone notifications","catch:logged":"Logged a catch","setup:done":"Finished setup","setup:skipped":"Skipped setup"};
+function statsName(n){
+ const spotN=id=>((DATA&&DATA.spots.find(x=>x.id===id))||{}).name||id,fishN=k=>SP[k]?SP[k].name:k;
+ if(n.startsWith("page:")){const p=n.slice(5),m=/^(spots|fish)\/(.+)$/.exec(p);
+  if(p==="index")return"Home page";if(p==="map")return"The app";
+  if(m)return m[2]==="index"?"Spot and fish directory":`Search page: ${m[1]==="spots"?spotN(m[2]):fishN(m[2])}`;
+  return p[0].toUpperCase()+p.slice(1)+" page"}
+ if(n.startsWith("spot:"))return spotN(n.slice(5));
+ if(n.startsWith("fish:"))return fishN(n.slice(5));
+ if(n.startsWith("area:"))return"Chose area: "+(((AREAS.find(a=>a.k===n.slice(5))||{}).n)||n.slice(5));
+ if(n.startsWith("other:"))return n.slice(6);
+ return ST_REF[n]||ST_EV[n]||n}
+async function openStats(){
+ const d=$("statsdlg"),b=$("statsbody");if(!d)return;
+ $("statsclose").onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()};if(!d.open){if(d.showModal)d.showModal();else d.setAttribute("open","")}
+ if(!ACCT.sb||!ACCT.user){b.innerHTML=`<p>Sign in with the site owner's account to see visit counts.</p>`;return}
+ b.innerHTML=`<p class="note">Loading…</p>`;
+ const {data,error}=await ACCT.sb.rpc("oc_site_stats",{days:30});
+ if(error){const m=error.message||"";b.innerHTML=`<p class="msg err">${esc(/owner/i.test(m)?"This account isn't listed as the site owner. See README, “Visit counts”.":/could not find|PGRST202/i.test(m+(error.code||""))?"Visit counts aren't set up yet: run the newest supabase/setup.sql.":"Couldn't load the counts: "+m)}</p>`;return}
+ b.innerHTML=statsHTML(data||{});
+ const t=$("stnocount");if(t)t.onchange=()=>{if(window.ocCount)ocCount.setOff(t.checked)};
+}
+function statsHTML(D){
+ const rows=(D.rows||[]).map(r=>({day:String(r[0]),kind:r[1],name:String(r[2]),n:+r[3]||0})),today=String(D.today||"");
+ const shift=(d,k)=>{const t=new Date(d+"T12:00:00Z");t.setUTCDate(t.getUTCDate()+k);return t.toISOString().slice(0,10)};
+ const mon=(()=>{const t=new Date(today+"T12:00:00Z");t.setUTCDate(t.getUTCDate()-((t.getUTCDay()+6)%7));return t.toISOString().slice(0,10)})();
+ const m0=today.slice(0,7)+"-01",lm0=(()=>{const t=new Date(m0+"T12:00:00Z");t.setUTCMonth(t.getUTCMonth()-1);return t.toISOString().slice(0,10)})();
+ const sum=f=>rows.reduce((a,r)=>a+(f(r)?r.n:0),0),vis=(k,a,z)=>sum(r=>r.kind==="visitor"&&r.name===k&&r.day>=a&&r.day<=z);
+ const days=[...Array(30)].map((_,i)=>shift(today,i-29));
+ const ser=days.map(d=>({d,v:vis("day",d,d),visits:vis("visit",d,d),views:sum(r=>r.kind==="view"&&r.day===d)}));
+ const nice=d=>new Date(d+"T12:00:00Z").toLocaleDateString([],{month:"short",day:"numeric",timeZone:"UTC"});
+ const tile=(l,v,sub)=>`<div class="st-tile"><span class="note">${l}</span><b>${v}</b><span class="note">${sub}</span></div>`;
+ // Daily visitors, last 30 days: one series, accent bars rounded at the top only, 2px gaps, hover for the numbers
+ const W=300,H=96,gap=2,bw=(W-gap*29)/30,max=Math.max(1,...ser.map(x=>x.v));
+ const bar=(x,i)=>{const h=x.v?Math.max(2,x.v/max*(H-14)):0,X=i*(bw+gap),Y=H-h,r=Math.min(3,bw/2,h);
+  return`<g class="st-bar"><title>${nice(x.d)}: ${x.v} visitor${x.v===1?"":"s"}, ${x.visits} visit${x.visits===1?"":"s"}, ${x.views} page view${x.views===1?"":"s"}</title>
+   <rect x="${X.toFixed(1)}" y="0" width="${(bw+gap).toFixed(1)}" height="${H}" fill="transparent"/>${h?`<path d="M${X.toFixed(1)},${H}V${(Y+r).toFixed(1)}a${r},${r} 0 0 1 ${r},-${r}h${(bw-2*r).toFixed(1)}a${r},${r} 0 0 1 ${r},${r}V${H}Z"/>`:""}</g>`};
+ const chart=`<svg class="st-chart" viewBox="0 0 ${W} ${H+14}" role="img" aria-label="Visitors per day over the last 30 days, ${ser.reduce((a,x)=>a+x.v,0)} in all, at most ${max} in a day">
+  <line x1="0" x2="${W}" y1="${H+.5}" y2="${H+.5}" class="st-base"/>${ser.map(bar).join("")}
+  <text x="0" y="${H+12}" class="st-ax">${nice(days[0])}</text><text x="${W}" y="${H+12}" class="st-ax" text-anchor="end">Today</text>
+  <text x="0" y="8" class="st-ax">Most: ${max} a day</text></svg>`;
+ const table=`<details class="st-tab"><summary>Show as a table</summary><table><tr><th>Day</th><th>Visitors</th><th>Visits</th><th>Page views</th></tr>
+  ${ser.slice().reverse().map(x=>`<tr><td>${nice(x.d)}</td><td>${x.v}</td><td>${x.visits}</td><td>${x.views}</td></tr>`).join("")}</table></details>`;
+ const top=(f,k=8)=>{const t={};for(const r of rows)if(r.day>=days[0]&&f(r))t[r.name]=(t[r.name]||0)+r.n;return Object.entries(t).sort((a,b)=>b[1]-a[1]).slice(0,k)};
+ const list=(title,items,unit)=>`<div class="st-list"><h4>${title}</h4>${items.length?`<ol>${items.map(([n,v])=>`<li><span>${esc(statsName(n))}</span><b>${v}</b></li>`).join("")}</ol>`:`<p class="note">Nothing yet.</p>`}${unit?`<p class="note">${unit}</p>`:""}</div>`;
+ const off=!!(window.ocCount&&ocCount.isOff());
+ return`<div class="st-tiles">${tile("Visitors today",vis("day",today,today),`${vis("visit",today,today)} visits · ${sum(r=>r.kind==="view"&&r.day===today)} page views`)}
+   ${tile("This week",vis("week",mon,today),`Last week ${vis("week",shift(mon,-7),shift(mon,-1))}`)}${tile("This month",vis("month",m0,today),`Last month ${vis("month",lm0,shift(m0,-1))}`)}</div>
+  <h4>Visitors per day, last 30 days</h4>${chart}${table}
+  <div class="st-lists">${list("Most viewed pages",top(r=>r.kind==="view"),"Page views, last 30 days")}
+   ${list("Spots opened in the app",top(r=>r.kind==="event"&&r.name.startsWith("spot:")),"Visits that opened each spot")}
+   ${list("Fish picked",top(r=>r.kind==="event"&&r.name.startsWith("fish:")),"Visits that picked each fish")}
+   ${list("In the app",top(r=>r.kind==="event"&&!/^(spot|fish):/.test(r.name),10),"Visits that did each")}
+   ${list("Where visitors came from",top(r=>r.kind==="ref"),"New visits, last 30 days")}</div>
+  <p class="note">Anonymous daily totals: no cookies, no addresses, no ids. A visitor is a device, counted once a day, week and month; a visit is one browser session. Browsers set to “do not track” aren't counted.</p>
+  <label class="st-off"><input type="checkbox" id="stnocount"${off?" checked":""}> Don't count my own visits on this device</label>`}
 const pushErr=e=>e&&e.message==="blocked"?"Notifications are blocked for this site. Allow them in your browser or phone settings, then try again.":e&&e.message==="declined"?"Notifications weren't allowed, so alerts will show in the app only.":"Couldn't turn on notifications ("+((e&&e.message)||"unknown problem")+"). Try again in a moment.";
 // ---- Catch photos: kept on this device only (IndexedDB), shrunk to 1280 px. Re-drawing the picture
 // onto a canvas and saving a new JPEG drops the camera's hidden metadata, including GPS location.
@@ -4468,7 +4549,7 @@ function myFishCard(show){const c=$("myfishcard");if(!c)return;
 function countView(){let n=0,asked=false;try{asked=localStorage.getItem("oc-myfish-asked")==="1"||getMyFish().length>0;n=+(sessionStorage.getItem("oc-views")||0)+1;sessionStorage.setItem("oc-views",n)}catch(e){return}
  if(!asked&&n===3)myFishCard(true)}
 function getRecent(){try{return JSON.parse(localStorage.getItem("oc-recent-sp")||"[]").filter(k=>SP[k])}catch(e){return[]}}
-function setSpecies(k){if(!SP[k])return;sp=k;
+function setSpecies(k){if(!SP[k])return;sp=k;ocEvent("fish:"+k);
  {const cur=DATA&&DATA.spots.find(x=>x.id===sel);if(cur&&(SP[k].zone||"inshore")!==(cur.zone||"inshore"))sel=bestSpotId(k)}   // offshore fish at an inshore spot (or the reverse)
  try{localStorage.setItem("oc-recent-sp",JSON.stringify([k,...getRecent().filter(x=>x!==k)].slice(0,6)))}catch(e){}render()}
 // The spot to open on when nothing says which: the best score for this fish, in the launch area picked at
@@ -4826,7 +4907,7 @@ function wireFriends(el){
   delete ACCT.shares[o];await loadSocial()});
 }
 function showPanel(k){
- closeSheet();
+ closeSheet();if(k!=="fish")ocEvent("tab:"+k);
  document.querySelectorAll(".panel-tabs [data-panel],#bnav [data-panel]").forEach(b=>b.classList.toggle("on",b.dataset.panel===k));
  for(const p of ["fish","log","friends"])$("panel-"+p).hidden=p!==k;
  if(k==="log"){renderLog();const a=$("logSp"),b=$("logSpot");if(a&&!a.dataset.touched&&SP[sp])a.value=sp;if(b&&!b.dataset.touched&&sel)b.value=sel}
@@ -4943,11 +5024,16 @@ function renderAcct(){
   <p>${ACCT.state==="err"?`<span style="color:var(--r)">${esc(ACCT.msg)}</span>`:ACCT.state==="busy"?"Saving…":when?`Everything is saved to your account (last saved ${when}).`:"Everything is saved to your account."}</p>
   ${socialHTML()}${signinOptsHTML(u)}
   <p class="note">Saved spots, your own pins, the catch log and settings sync automatically. If two devices change the same thing at once, the last one saved wins.</p>
+  <button class="t" type="button" id="acctstats" hidden>Site stats</button>
   <div class="row3"><button class="t" type="button" id="acctsync">Sync now</button><button class="t" type="button" id="acctout">Sign out</button><button class="t danger" type="button" id="acctdel">Delete account</button></div>
   <div class="msg">Signing out removes your spots and catches from this device. They stay in your account.</div>`;
  wireSignedIn();
+ // The site owner (listed in oc_admins) gets a Site stats button
+ const sb=$("acctstats");if(sb){sb.onclick=openStats;
+  if(ACCT.admin===true)sb.hidden=false;
+  else if(ACCT.admin===undefined){ACCT.admin=null;ACCT.sb.rpc("oc_am_admin").then(r=>{ACCT.admin=r.data===true;const b=$("acctstats");if(b&&ACCT.admin)b.hidden=false},()=>{ACCT.admin=false})}}
  $("acctsync").onclick=async()=>{await acctPush();await acctPull();await loadSocial();renderAcct()};
- $("acctout").onclick=async()=>{clearTimeout(ACCT.timer);if(ACCT.state==="busy")await acctPush();await ACCT.sb.auth.signOut();ACCT.user=null;clearSocial();applyBlob({},PERSONAL_KEYS);acctUI();renderAcct()};
+ $("acctout").onclick=async()=>{clearTimeout(ACCT.timer);ACCT.admin=undefined;if(ACCT.state==="busy")await acctPush();await ACCT.sb.auth.signOut();ACCT.user=null;clearSocial();applyBlob({},PERSONAL_KEYS);acctUI();renderAcct()};
  $("acctdel").onclick=async e=>{const b=e.currentTarget;
   if(!b.classList.contains("confirm")){b.classList.add("confirm");b.textContent="Delete everything?";setTimeout(()=>{if(b.isConnected){b.classList.remove("confirm");b.textContent="Delete account"}},5000);return}
   b.disabled=true;const {error}=await ACCT.sb.rpc("oc_delete_me");
@@ -5070,7 +5156,7 @@ async function load(isRefresh){
   $("logExport").onclick=()=>{exportLogs();try{localStorage.setItem("oc-lastbackup",String(Date.now()))}catch(e){}backupNote()};backupNote();
   $("logImportBtn").onclick=()=>$("logImport").click();
   $("logImport").onchange=e=>{const f=e.target.files[0];if(f)importLogs(f);e.target.value=""};
-  addEventListener("hashchange",()=>{if(location.hash==="#tropical")showTropical();else if(readHash())render()});
+  addEventListener("hashchange",()=>{if(location.hash==="#tropical")showTropical();else if(location.hash==="#stats")openStats();else if(readHash())render()});
   $("detail").onclick=e=>{const favBtn=e.target.closest("[data-fav]");if(favBtn){e.stopPropagation();toggleFav(favBtn.dataset.fav)}};
   $("refresh").onclick=()=>load(true);
   // Panel switch: Today, My catches, Friends
@@ -5105,7 +5191,7 @@ async function load(isRefresh){
   addEventListener("online",()=>flushReports());
   setTimeout(()=>flushReports(),4000);       // anything saved while there was no signal
   $("logForm").onsubmit=e=>{
-   e.preventDefault();
+   e.preventDefault();ocEvent("catch:logged");
    const spv=$("logSp").value, spotId=$("logSpot").value;
    const spot=DATA.spots.find(s=>s.id===spotId);
    const depthV=$("logDepth").value===""?null:+$("logDepth").value;
@@ -5158,6 +5244,7 @@ async function load(isRefresh){
  // A link to one spot (home page card, search pages, shared scores) opens its page straight away on phones
  const viaLink=!isRefresh&&/^#[a-z]+\/[A-Za-z0-9_-]+$/.test(location.hash||""),linkOK=viaLink&&readHash();
  if(viaLink&&!linkOK){const n=$("linknote");if(n){n.hidden=false;setTimeout(()=>{n.hidden=true},8000)}}   // old or mistyped link
+ if(!isRefresh&&location.hash==="#stats")setTimeout(openStats,2000);    // after the sign-in has been restored
  if(!isRefresh&&location.hash==="#tropical")setTimeout(showTropical,300);
  else if(!isRefresh&&!linkOK){          // no link to follow: pick up where you left off, or start with your fish
   const last=getLast(),mine=getMyFish();
@@ -5222,6 +5309,10 @@ $("install").onclick=()=>{if(ip){ip.prompt();ip=null;$("install").hidden=true}};
   <button type="button" class="t" id="suskip">Skip for now</button>
   <span class="su-btns"><button type="button" class="t" id="suback" hidden>Back</button><button type="button" class="t on" id="sunext">Next</button><button type="button" class="t on" id="sugo" hidden>Show my best spots</button></span>
  </footer>
+</dialog>
+<dialog id="statsdlg" aria-labelledby="statst">
+ <div class="sph"><h3 id="statst">Site stats</h3><button type="button" class="t" id="statsclose" aria-label="Close">✕</button></div>
+ <div id="statsbody"></div>
 </dialog>
 <dialog id="alertdlg" aria-labelledby="alertt">
  <div class="sph"><h3 id="alertt">My alerts</h3><button type="button" class="t" id="alertclose" aria-label="Close">✕</button></div>
