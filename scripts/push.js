@@ -9,8 +9,9 @@
 //   - at most one notification per alert, spot and day (an area alert: one a day for the whole area), and at
 //     most one push per device per run (several new matches are listed together);
 //   - fishing matches only for daylight windows the person's boat can go out in (alertHits already checks the
-//     coming days; a "right now" match is skipped while it's a no-go for their boat, and offshore fishing
-//     matches are skipped while a tropical storm threatens the coast);
+//     coming days; a "right now" match is skipped while it's a no-go for their boat, or when it's dark or will
+//     be within two hours for a daytime fish, and offshore fishing matches are skipped while a tropical storm
+//     threatens the coast);
 //   - nothing between 9 PM and 6 AM Louisiana time except hurricane, tropical storm and storm surge warnings.
 //     Anything held back goes out at the first run after 6 AM if it still holds;
 //   - a one-time "Notifications are on" message on the first run after a device turns them on, so people
@@ -35,7 +36,7 @@ const QUIET_FROM = 21, QUIET_TO = 6;
 const NIGHT_OK = /Hurricane|Tropical Storm|Storm Surge|Extreme Wind/i;   // worth waking someone for
 const URGENT = /Warning|Hurricane|Storm Surge|Extreme Wind/i;
 const SEVERE = /Warning|Hurricane|Tropical Storm/i;
-const NAMES = ["SP", "alertHits", "boatNow", "setCommunity", "setFC", "setDATA", "setTune", "setCommOn", "resetAlerts"];
+const NAMES = ["SP", "alertHits", "boatNow", "lightNow", "setCommunity", "setFC", "setDATA", "setTune", "setCommOn", "resetAlerts"];
 
 const fmt = (ts, o) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...o }).format(ts);
 const dayKey = ts => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(ts);
@@ -135,6 +136,8 @@ function newFor(api, store, dev, spotIds, now) {
       if (!api.SP[h.rule.sp]) continue;
       if (h.spot.zone === "offshore" && tr && tr.rank >= 4) continue;            // a fishing alert during a storm threat would be bad advice
       if (h.kind === "now") {
+        // "Biting now" is a nudge to go: not after dark, nor so close to dark that there's no time to fish
+        if (!api.SP[h.rule.sp].night && [0, 2 * H].some(dt => api.lightNow(h.spot, h.ts + dt) === "Night")) continue;
         const b = api.boatNow(h.spot, { ...h.spot.conditions, zone: h.spot.zone, alerts: events(h.spot).join("|") });
         if (b && b.lv === 0) continue;                                         // no-go for their boat right now
         h.lv = b ? b.lv : null;
@@ -249,7 +252,7 @@ async function run({ env = process.env, dir = env.PUSH_DIR || process.cwd(), fet
     } else if (res.gone) gone.push({ device_id: t.dev.device_id, endpoint: t.dev.endpoint });
     else {
       failed++;
-      if (!why.has(res.status)) why.set(res.status, res.why || "");
+      if (!why.has(res.status)) why.set(res.status, String(res.why || "").replace(/[A-Za-z0-9_\-:.%\/+=]{24,}/g, "…").slice(0, 120));
       const fails = res.retry ? t.dev.fails || 0 : (t.dev.fails || 0) + 1;
       if (fails >= MAX_FAILS) gone.push({ device_id: t.dev.device_id, endpoint: t.dev.endpoint });
       else marks.push({ device_id: t.dev.device_id, sent: t.sent, fails, ok: false });
@@ -259,6 +262,7 @@ async function run({ env = process.env, dir = env.PUSH_DIR || process.cwd(), fet
   const left = devices.length - checked - bad - broken;
   log(`push: ${devices.length} device(s), ${checked} checked${left > 0 ? ` (${left} left for the next run)` : ""}; ` +
       `${ok} notification(s) sent, ${failed} failed, ${gone.length} device(s) removed${held ? `, ${held} held for quiet hours` : ""}${broken ? `, ${broken} couldn't be checked` : ""}.`);
+  // (the run log is public: only the status and a short reason, with anything token-like removed above)
   for (const [s, w] of why) log(`push: the push service answered ${s || "nothing"}${w ? `: ${w}` : ""}`);
   // A run where every send was refused points at a key problem, not at one phone: make it visible
   if (failed && !ok && failed >= 3) throw new Error(`every notification was refused (${[...why.keys()].join(", ")}); check the VAPID keys`);
