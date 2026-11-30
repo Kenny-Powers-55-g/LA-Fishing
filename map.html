@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-lOPNnWcvj1QGbhntSiiYQGOVGQnzNAYxgfYB68OshmU=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-wjf7+WZo7jvu/XXAwPocCw3pW8Z0hY98HP5XsIAiVlg=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2758,7 +2758,7 @@ async function depthAt(ll){
  const lake=near&&near.d<=6?near.s.name:null;
  if(m==null)el.textContent=`${pos} · depth lookup isn't available right now; switch the map to Nautical chart to read depths.`;
  else if(ok)el.textContent=`${pos} · about ${ft.toLocaleString()} ft deep (${DEPTH_SRC}; check your depth finder)`;
- else if(lake||m<0)el.textContent=`${pos} · depth not known here: NOAA's depth model doesn't map the bottom of ${lake||"lakes and marsh"}. Check a lake map or your depth finder.`;
+ else if(lake||m<0)el.textContent=`${pos} · depth not known here: NOAA's depth model doesn't map the bottom of ${lake||"lakes and marsh"}. ${near.d<=6&&/^lake average/.test(near.s.depth_src||"")&&near.s.depth_ft?`${lake} averages about ${near.s.depth_ft} ft (published survey). `:""}Check a lake map or your depth finder.`;
  else el.textContent=`${pos} · land, marsh, or a lake the depth model doesn't cover`;
  saveMySpotForm(ll,ft);
 }
@@ -4015,9 +4015,11 @@ function render(){
  if(offshore)h+=`<section class="ww" id="windwaves" aria-labelledby="wwt"></section>`;
  if(!r.gate)h+=driversHTML(r);
  // ---- 3. The readings that matter most for this kind of water; everything else one tap away
- const depthTxt=spot.depth_ft!=null?`${spot.depth_ft.toLocaleString()} ft <span class="note">(${spot.depth_src==="published"?"published":"model"})</span>`:null;
+ const lakeAvg=/^lake average/.test(spot.depth_src||"");
+ const depthTxt=spot.depth_ft!=null?(lakeAvg?`about ${spot.depth_ft} ft average <span class="note">(${/LDWF/.test(spot.depth_src)?"LDWF survey":"published"}; deeper in channels and holes)</span>`
+  :`${spot.depth_ft.toLocaleString()} ft <span class="note">(${spot.depth_src==="published"?"published":"model"})</span>`):null;
  const ln=spot.launch,launchTxt=ln?`${esc(ln.name)} <span class="note">${ln.mi} mi${ln.note?" · "+esc(ln.note):""} · <a href="https://www.google.com/maps/dir/?api=1&destination=${(+ln.lat).toFixed(5)},${(+ln.lon).toFixed(5)}" target="_blank" rel="noopener">Directions</a></span>`:null;
- const fullGrid=`<div class="grid">${launchTxt?cell("Nearest launch",launchTxt):""}${depthTxt?cell("Depth here",depthTxt):""}${cell("Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?" (est.)":""))}${cell("Wind",windShown(spot,c))}${cell("Wind dir",wdirTxt)}${cell("Pressure",c.pres)}
+ const fullGrid=`<div class="grid">${launchTxt?cell("Nearest launch",launchTxt):""}${depthTxt?cell(lakeAvg?"Typical depth":"Depth here",depthTxt):""}${cell("Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?" (est.)":""))}${cell("Wind",windShown(spot,c))}${cell("Wind dir",wdirTxt)}${cell("Pressure",c.pres)}
   ${(q.not_applicable||[]).includes("tide")?"":cell("Tide",c.tide)}${(q.not_applicable||[]).includes("sal")?"":cell("Salinity",c.sal," ppt")}
   ${(q.not_applicable||[]).includes("clar")?"":cell("Clarity",clarTxt)}
   ${c.vis!==undefined?cell("Visibility",visText(c,q)):cell("Water color",wcolorHtml)}${c.sbreak!=null?cell("Temp break",c.sbreak+" °F/mi")+cell("Satellite SST",c.ssat,"°F"):""}${cell("Clouds",c.cloud,"%")}
