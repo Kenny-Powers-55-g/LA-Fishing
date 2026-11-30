@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-EMXMh9OvGenpa4hCgnS+DYmkRbA5rB7lT2ETKxwfgpw=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-79bfbf1OUs8tGO2V+gYyaTjyjxAMoq20IjKDOneJ6HU=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1010,7 +1010,7 @@ select option,select optgroup{background-color:var(--card);color:var(--tx)}
 .bb-ans{display:grid;gap:8px;width:100%;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .bb-hl{font-size:var(--fs-title);line-height:1.2;letter-spacing:var(--tracking-tight)}
 .bb-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.bb-meta .score{padding:4px 10px;font-size:var(--fs-body)}
-.bb-days{display:flex;gap:8px;overflow-x:auto;margin:0 -4px 14px;padding:2px 4px 4px;scrollbar-width:none}.bb-days::-webkit-scrollbar{display:none}
+.bb-days{display:flex;gap:8px;overflow-x:auto;margin:0 -4px 14px;padding:2px 4px 4px;scrollbar-width:none}.bb-days.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}.bb-days.more-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px);mask-image:linear-gradient(90deg,transparent,#000 48px)}.bb-days.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent)}.bb-day .ww-b.sm{font-size:var(--fs-caption)}.bb-days::-webkit-scrollbar{display:none}
 .bb-day{flex:none;display:grid;justify-items:center;gap:4px;min-width:64px;min-height:58px;padding:6px 10px;border-radius:var(--r-md);border:var(--bw) solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-label);font-weight:600;cursor:pointer}
 .bb-day b.score{padding:0 8px;font-size:var(--fs-label)}
 .bb-day.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
@@ -1034,7 +1034,7 @@ select option,select optgroup{background-color:var(--card);color:var(--tx)}
 #rerunsetup{width:100%;margin:8px 0}
 /* tap targets: at least 44px for the buttons people press most */
 #bestbets .t,#bestbets .linkbtn,#myfishcard .t,#spbar .t,#tabs .t{min-height:44px}
-#bestbets .linkbtn{display:inline-flex;align-items:center}
+#bestbets .linkbtn{display:inline-flex;align-items:center}#bestbets .linkbtn[hidden]{display:none}
 .appbar .brand{min-height:44px;align-items:center}
 @media(max-width:600px){#detail .t,#detail .linkbtn,#panel-fish .t,#panel-log .t,#panel-friends .t,.fnav .aboutlink,.mapbar .t,#alertdlg .t,#howdlg .t,#detail .share-row .t,.fnav a{min-height:44px}
  #detail a,#detail .linkbtn,.marinefc a,.fnav a{display:inline-block;padding:8px 0;margin:-8px 0}}
@@ -1458,7 +1458,7 @@ html.boat .rank,html.boat .drv,html.boat .dsec>summary,html.boat button{min-heig
 @media(max-width:899px) and (max-height:700px){:root{--maph:24vh}}
 /* Header on phones: labelled Settings and Sign in; the Map tab and automatic refresh replace the other icons */
 @media(max-width:899px){#maptoggle,#refresh{display:none}}
-@media(min-width:430px){#themebtn::after{content:"Settings";font-size:var(--fs-caption);font-weight:600;margin-left:6px}}
+@media(min-width:430px){#themebtn::after{content:"Settings";font-size:var(--fs-caption);font-weight:600;margin-left:6px}#themebtn{width:auto;min-width:44px;padding:0 12px;border-radius:var(--r-pill)}}
 /* The header already shows how old the data is; the map's copy only shows when it's old */
 @media(max-width:899px){#agechip:not(.old){display:none}}
 .bb-h{align-items:baseline}.bb-h .linkbtn{min-height:44px}
@@ -1517,7 +1517,7 @@ svg.hs .hs-l{font-size:13px;font-weight:700;fill:var(--ink-2)}svg.hs .hs-t{font-
   <div id="agechip" hidden role="status"></div>
   <div id="mfchip" hidden><span id="mfchiptx"></span><button type="button" id="mfclear">Show all</button></div>
   <div class="note mapbar" id="mapbar"><div class="lp-head"><b>Map layers</b><button type="button" class="t" id="layersclose" aria-label="Close layers">✕</button></div>
-   <label>Map <select id="basesel"><option value="street">Street map</option><option value="chart">Nautical chart (depths)</option><option value="shade">Depth shading</option></select></label>
+   <label>Map <select id="basesel"><option value="street">Street map</option><option value="chart">Nautical chart (depths)</option><option value="shade">Depth shading (drop-offs)</option></select></label>
    <div class="mfilt" id="mfilt" role="group" aria-label="Which spots to show on the map">
     <div class="mf-row"><span class="mf-l">Show spots scoring</span><span class="seg seg-wrap" data-mf="min"><button type="button" data-v="0">All</button><button type="button" data-v="55">Good or better (55+)</button><button type="button" data-v="75">Excellent only (75+)</button><button type="button" data-v="90">Top scores (90+)</button></span></div>
     <div class="mf-row"><span class="mf-l">Water</span><span class="seg" data-mf="water"><button type="button" data-v="all">All</button><button type="button" data-v="inshore">Inshore</button><button type="button" data-v="offshore">Offshore</button></span></div>
@@ -1527,7 +1527,7 @@ svg.hs .hs-l{font-size:13px;font-weight:700;fill:var(--ink-2)}svg.hs .hs-t{font-
    <button type="button" class="morebtn" id="morebtn" aria-expanded="false" aria-controls="overlays"><span id="moretx">More layers</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
    <div class="overlays" id="overlays" hidden>
     <label class="lyr-f" hidden><input type="checkbox" data-ov="friends"> Friends' spots</label>
-    <div class="lyr-g" role="group" aria-labelledby="lyg-water"><h4 id="lyg-water">Water</h4><div class="lyr"><label><input type="checkbox" data-sat="sst"> Sea temperature</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-sst" aria-label="What is Sea temperature?">i</button><p class="lyr-x" id="lyx-sst" hidden>Satellite map of surface water temperature; many fish follow their favorite temperature.</p></div><div class="lyr"><label><input type="checkbox" data-sat="chl"> Chlorophyll (water color)</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-chl" aria-label="What is Chlorophyll (water color)?">i</button><p class="lyr-x" id="lyx-chl" hidden>Shows green, plankton-rich water versus clear blue water; bait gathers where they meet.</p></div><div class="lyr"><label><input type="checkbox" id="depthcb"> Depth shading</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-depth" aria-label="What is Depth shading?">i</button><p class="lyr-x" id="lyx-depth" hidden>Colors the bottom by depth so drop-offs and channels stand out.</p></div><div class="lyr"><label><input type="checkbox" data-ov="breaks"> Temp breaks</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-breaks" aria-label="What is Temp breaks?">i</button><p class="lyr-x" id="lyx-breaks" hidden>Lines where warm and cool water meet. Bait and predators stack up along them.</p></div><div class="lyr"><label><input type="checkbox" data-ov="color"> Color lines</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-color" aria-label="What is Color lines?">i</button><p class="lyr-x" id="lyx-color" hidden>Edges between green and blue water, another place bait and predators gather.</p></div><div class="lyr"><label><input type="checkbox" data-ov="ssh"> Loop Current &amp; eddies</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-ssh" aria-label="What is Loop Current and eddies?">i</button><p class="lyr-x" id="lyx-ssh" hidden>The big warm current from the Caribbean and the swirls it sheds, which pull offshore fish closer.</p></div></div>
+    <div class="lyr-g" role="group" aria-labelledby="lyg-water"><h4 id="lyg-water">Water</h4><div class="lyr"><label><input type="checkbox" data-sat="sst"> Sea temperature</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-sst" aria-label="What is Sea temperature?">i</button><p class="lyr-x" id="lyx-sst" hidden>Satellite map of surface water temperature; many fish follow their favorite temperature.</p></div><div class="lyr"><label><input type="checkbox" data-sat="chl"> Chlorophyll (water color)</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-chl" aria-label="What is Chlorophyll (water color)?">i</button><p class="lyr-x" id="lyx-chl" hidden>Shows green, plankton-rich water versus clear blue water; bait gathers where they meet.</p></div><div class="lyr"><label><input type="checkbox" data-ov="breaks"> Temp breaks</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-breaks" aria-label="What is Temp breaks?">i</button><p class="lyr-x" id="lyx-breaks" hidden>Lines where warm and cool water meet. Bait and predators stack up along them.</p></div><div class="lyr"><label><input type="checkbox" data-ov="color"> Color lines</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-color" aria-label="What is Color lines?">i</button><p class="lyr-x" id="lyx-color" hidden>Edges between green and blue water, another place bait and predators gather.</p></div><div class="lyr"><label><input type="checkbox" data-ov="ssh"> Loop Current &amp; eddies</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-ssh" aria-label="What is Loop Current and eddies?">i</button><p class="lyr-x" id="lyx-ssh" hidden>The big warm current from the Caribbean and the swirls it sheds, which pull offshore fish closer.</p></div></div>
     <div class="lyr-g" role="group" aria-labelledby="lyg-structure"><h4 id="lyg-structure">Structure</h4><div class="lyr"><label><input type="checkbox" data-ov="rigs"> Rigs</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-rigs" aria-label="What is Rigs?">i</button><p class="lyr-x" id="lyx-rigs" hidden>Oil and gas platforms; their legs act like reefs and hold fish all year.</p></div><div class="lyr"><label><input type="checkbox" data-ov="reefs"> Reefs</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-reefs" aria-label="What is Reefs?">i</button><p class="lyr-x" id="lyx-reefs" hidden>Artificial reefs and wrecks, permitted sites where fish gather.</p></div><div class="lyr"><label><input type="checkbox" data-ov="launches"> Boat launches</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-launches" aria-label="What is Boat launches?">i</button><p class="lyr-x" id="lyx-launches" hidden>Public boat ramps mapped by volunteers in OpenStreetMap. Some may be missing or out of date, so check before you tow.</p></div><div class="lyr"><label><input type="checkbox" data-ov="weeds"> Weedlines</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-weeds" aria-label="What is Weedlines?">i</button><p class="lyr-x" id="lyx-weeds" hidden>Floating sargassum lines that hold mahi, tripletail and bait.</p></div></div>
     <div class="lyr-g" role="group" aria-labelledby="lyg-weather"><h4 id="lyg-weather">Weather</h4><div class="lyr"><label><input type="checkbox" data-ov="wind"> Wind forecast</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-wind" aria-label="What is Wind forecast?">i</button><p class="lyr-x" id="lyx-wind" hidden>Forecast wind at each spot. Arrows point the way the wind blows; the number is its speed. Use the time bar to look ahead.</p></div><div class="lyr"><label><input type="checkbox" data-ov="radar"> Radar (live)</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-radar" aria-label="What is Radar (live)?">i</button><p class="lyr-x" id="lyx-radar" hidden>Rain and storms happening now, from the National Weather Service.</p></div><div class="lyr"><label><input type="checkbox" data-ov="tropical"> Tropical storms</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-tropical" aria-label="What is Tropical storms?">i</button><p class="lyr-x" id="lyx-tropical" hidden>Active storms and the hurricane center's forecast cone.</p></div><div class="lyr"><label><input type="checkbox" data-ov="deadzone"> Dead zone</label><button type="button" class="lyr-i" aria-expanded="false" aria-controls="lyx-deadzone" aria-label="What is Dead zone?">i</button><p class="lyr-x" id="lyx-deadzone" hidden>Low-oxygen water near the bottom each summer, where fish move out.</p></div></div>
    </div>
@@ -1560,10 +1560,10 @@ svg.hs .hs-l{font-size:13px;font-weight:700;fill:var(--ink-2)}svg.hs .hs-t{font-
  <div class="bb-answer" id="bbanswer" hidden></div>
  <div class="bb-days" id="bbdays" role="group" aria-label="Day"></div>
  <div class="bb-h"><div><h3 id="bbtitle">Best spots now</h3><p class="note" id="bbsub"></p></div><button type="button" class="linkbtn" id="bbedit">Change fish or area</button></div>
+ <p class="note" id="bbnone" hidden></p>
  <ol class="bb-list" id="bblist"></ol>
  <button type="button" class="linkbtn bb-more" id="bbmore" hidden></button>
  <details class="bb-nogo" id="bbnogo" hidden><summary></summary><ol class="bb-list"></ol></details>
- <p class="note" id="bbnone" hidden></p>
 </section>
  <section class="card" id="savedcard" style="grid-column:1/-1">
  <h3>Saved spots</h3>
@@ -2939,12 +2939,6 @@ function initLayerPanel(){
   try{if(k)localStorage.setItem(SAT_KEY,k);else localStorage.removeItem(SAT_KEY)}catch(e){}
   setSat(k);moreCount()}});
  if(sat)setSat(sat);
- const dc=$("depthcb"),bs=$("basesel");
- if(dc&&bs){dc.checked=bs.value==="shade";
-  dc.onchange=()=>{let prev="chart";try{prev=localStorage.getItem("oc-prevbase")||"chart"}catch(e){}
-   const k=dc.checked?"shade":(prev==="shade"?"chart":prev);if(dc.checked)try{localStorage.setItem("oc-prevbase",bs.value)}catch(e){}
-   bs.value=k;setBase(k);moreCount()};
-  bs.onchange=e=>{const v=e.target.value;if(v!=="shade")try{localStorage.setItem("oc-prevbase",v)}catch(x){}setBase(v);dc.checked=v==="shade";moreCount()}}
  const box=$("overlays");
  if(box)box.addEventListener("click",e=>{const b=e.target.closest(".lyr-i");if(!b)return;const x=$(b.getAttribute("aria-controls"));if(!x)return;
   const open=x.hidden;x.hidden=!open;b.setAttribute("aria-expanded",open)});
@@ -3341,8 +3335,11 @@ function boatNow(spot,c){
  const al=c.alerts||"",tr=DATA&&DATA.tropical;
  if(/Gale|Storm|Hurricane|Tropical|Hazardous Seas/i.test(al)||(spot.zone==="offshore"&&tr&&tr.rank>=4)){lv=0;why="marine warning or storm"}
  else if(/Small Craft/i.test(al)&&lv!=null){lv=Math.min(lv,1);why="small craft advisory"+(why?", "+why:"")}
- if(!f&&lv!=null&&why)why+=", gusts unknown";
- return lv==null?null:{lv,why,boat:BOAT_SHORT[boat()]||"boat"}}
+ let old=false;
+ if(!f&&lv!=null){const ws=spot.quality&&spot.quality.sources&&spot.quality.sources.wind_mph,gen=DATA&&DATA.generated?Math.max(0,(Date.now()-new Date(DATA.generated))/6e4):0,
+   age=ws&&ws.age_min!=null?ws.age_min+gen:gen;old=age>=90;
+  if(why)why+=(old&&!/marine warning|small craft/.test(why)?` (${ageTxt(age).replace(/ old$/," ago")})`:"")+", gusts unknown"}
+ return lv==null?null:{lv,why,old,boat:BOAT_SHORT[boat()]||"boat"}}
 const ftTxt=v=>v==null?"":v<1?"under 1 ft":Math.round(v)+" ft";
 function ftRange(a){const v=a.filter(x=>x!=null);if(!v.length)return"";const lo=Math.round(Math.min(...v)),hi=Math.round(Math.max(...v));
  return hi<1?"under 1 ft":lo===hi?hi+" ft":`${lo<1?0:lo}–${hi} ft`}
@@ -3568,6 +3565,7 @@ function hourStrip(){
  let g="";
  // dark hours shaded behind everything
  for(const h of hs)if(h.dark)g+=`<rect x="${X(hrOf(h.ts))}" y="8" width="${cw}" height="${Ys.rib+Ys.rh-8}" fill="var(--surface-3)" opacity=".7"/>`;
+ if(w){const x=X(hrOf(w.from)),wd=3*cw;g+=`<rect x="${x}" y="2" width="${wd}" height="${Ys.rib+Ys.rh+4}" rx="6" fill="var(--accent)" opacity=".16"/>`}
  // score bars: differences show (40 = empty bar, 100 = full)
  g+=`<text x="2" y="${Ys.score-8}" class="hs-l">Fishing score</text>`;
  for(const h of hs){const x=X(hrOf(h.ts))+cw*.15,bw=cw*.7;
@@ -3581,21 +3579,19 @@ function hourStrip(){
   g+=`<text x="2" y="${Ys.tide-8}" class="hs-l">Tide</text>`;
   if(pts.length>1)g+=`<polyline points="${pts.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>`;
   for(const e of tex){const hr=(e.t-d0)/36e5;if(hr<h0||hr>h1+1)continue;const x=(hr-h0)*cw,y=Y(e.v);
-   g+=`<circle cx="${x}" cy="${y}" r="3.5" fill="var(--accent)"/><text x="${Math.min(W-4,Math.max(4,x))}" y="${e.type==="H"?y-6:y+15}" class="hs-t" text-anchor="${x<40?"start":x>W-40?"end":"middle"}">${e.type==="H"?"High":"Low"} ${new Date(e.t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</text>`}}
+   g+=`<circle cx="${x}" cy="${y}" r="3.5" fill="var(--accent)"/><text x="${Math.min(W-4,Math.max(4,x))}" y="${e.type==="H"&&x>=70?y-6:y+15}" class="hs-t" text-anchor="${x<40?"start":x>W-40?"end":"middle"}">${e.type==="H"?"High":"Low"} ${new Date(e.t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</text>`}}
  // wind bars with gust ticks, and the boat's limit
  const wv=hs.map(h=>S.wind[ix(h.ts)]),gv=hs.map(h=>S.gust[ix(h.ts)]),wmax=Math.max(25,...gv.filter(v=>v!=null),...wv.filter(v=>v!=null)),WY=v=>Ys.wind+Ys.wh-(v/wmax)*Ys.wh;
  g+=`<text x="2" y="${Ys.wind-8}" class="hs-l">Wind ${windUnit()} · gusts</text>`;
  hs.forEach((h,i)=>{const x=X(hrOf(h.ts))+cw*.2,bw=cw*.6;if(wv[i]!=null)g+=`<rect x="${x}" y="${WY(wv[i])}" width="${bw}" height="${Ys.wind+Ys.wh-WY(wv[i])}" rx="2" fill="var(--ink-3)"/>`;
   if(gv[i]!=null)g+=`<rect x="${x}" y="${WY(gv[i])-1}" width="${bw}" height="2.5" fill="var(--ink)"/>`});
- if(B){const ly=WY(B.go[1]);g+=`<line x1="0" x2="${W}" y1="${ly}" y2="${ly}" stroke="var(--caution)" stroke-width="2" stroke-dasharray="5 4"/><text x="${W-2}" y="${ly-4}" class="hs-t" text-anchor="end">${esc(BOAT_SHORT[boat()]||"boat")} limit ${wspd(B.go[1])}</text>`}
+ if(B){const ly=WY(B.go[1]);g+=`<line x1="0" x2="${W}" y1="${ly}" y2="${ly}" stroke="var(--caution)" stroke-width="2" stroke-dasharray="5 4"/><text x="${W-2}" y="${Ys.wind-8}" class="hs-t" text-anchor="end">${esc(BOAT_SHORT[boat()]||"boat")} limit ${wspd(B.go[1])}</text>`}
  // go / caution / no-go ribbon, with the word on each stretch
  if(B){g+=`<text x="2" y="${Ys.rib-6}" class="hs-l">Boat</text>`;
   const LVC=["var(--nogo)","var(--caution)","var(--go)"];let run=null;const runs=[];
   for(const h of hs){const lv=h.lv;if(!run||run.lv!==lv){run={lv,a:hrOf(h.ts),b:hrOf(h.ts)};runs.push(run)}else run.b=hrOf(h.ts)}
   for(const r of runs){const x=X(r.a),wd=(r.b-r.a+1)*cw;g+=`<rect x="${x}" y="${Ys.rib}" width="${wd}" height="${Ys.rh}" fill="${r.lv==null?"var(--unknown-bg)":LVC[r.lv]}"/>`;
    if(wd>=56)g+=`<text x="${x+wd/2}" y="${Ys.rib+14}" class="hs-r" text-anchor="middle" fill="${r.lv==null?"var(--ink-2)":r.lv===1?"#1c1200":"#fff"}">${r.lv==null?"unknown":LV_TXT[r.lv]}</text>`}}
- // best window outline
- if(w){const x=X(hrOf(w.from)),wd=3*cw;g+=`<rect x="${x+1}" y="8" width="${wd-2}" height="${Ys.rib+Ys.rh-6}" rx="6" fill="none" stroke="var(--ink)" stroke-width="2.5"/>`}
  // time axis and sunrise / sunset
  for(let hr=h0;hr<=h1;hr+=3)g+=`<text x="${X(hr)+cw/2}" y="${Ys.axis-6}" class="hs-t" text-anchor="middle">${new Date(d0+hr*36e5).toLocaleTimeString([],{hour:"numeric"}).replace(":00","").replace(" ","").toLowerCase()}</text>`;
  if(spot.lat!=null){const dd=new Date(d0),m=sunMins(spot.lat,spot.lon,Date.UTC(dd.getFullYear(),dd.getMonth(),dd.getDate()));
@@ -3611,7 +3607,7 @@ function hourStrip(){
  el.innerHTML=`<h3 class="dh">Hour by hour</h3><div class="hs-days" role="group" aria-label="Day">${tabs}</div>
   <p class="hs-head">${esc(head)}</p>
   <svg class="hs" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(head)} The table below has the same numbers.">${g}</svg>
-  <p class="note hs-key">Outlined: the best 3 hours. Shaded: dark. Dashed bars: not scored after dark.${B?" Dashed line: the wind limit for your boat.":""}</p>
+  <p class="note hs-key">Highlighted: the best 3 hours. Shaded: dark. Dashed bars: not scored after dark.${B?" Dashed line: the wind limit for your boat.":""}</p>
   <details class="hs-table"><summary>Show as a table</summary><table><thead><tr><th>Time</th><th>Score</th><th>Tide</th><th>Wind (gust)</th><th>Boat</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
 document.addEventListener("click",e=>{const b=e.target.closest("[data-hsday]");if(!b)return;HSDAY=+b.dataset.hsday;hourStrip();
@@ -3729,7 +3725,7 @@ function offerHTML(fish,area){let st=null,a2=null;try{st=localStorage.getItem("o
   <div class="bb-offer-b"><button type="button" class="t on" data-offer="yes">Turn on alert</button><button type="button" class="t" data-offer="no">No thanks</button></div>`;
  const ios=/iP(hone|ad|od)/.test(navigator.userAgent),standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
  let days=0;try{days=(JSON.parse(localStorage.getItem("oc-days")||"[]")||[]).length}catch(e){}
- if(ios&&!standalone&&Date.now()>a2&&(getFavs().length||getAlerts().length||days>=2))
+ if(ios&&!standalone&&Date.now()>a2&&(days>=3||getLogs().length>0))
   return`<p><b>Put OceanCast on your Home Screen.</b> It opens like an app, keeps your catch log safe, and can show alerts.</p>
   <details class="a2hs"><summary>Show me how</summary><ol><li>Tap the Share button <span aria-hidden="true">(the square with an arrow)</span>. Don't see it? Tap ••• first, then Share.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol></details>
   <div class="bb-offer-b"><button type="button" class="t" data-a2hs="later">Not now</button></div>`;
@@ -3751,8 +3747,11 @@ function renderBestBets(){
  if(!days.some(d=>d.k===BBDAY))BBDAY="now";
  const day=days.find(d=>d.k===BBDAY),all=bbRank(fish,area,BBDAY);
  // Day chips, each with that day's best score near you
- $("bbdays").innerHTML=days.length>1?days.map(d=>{const top=bbRank(fish,area,d.k).find(o=>o.lv==null||o.lv>=1);
-  return`<button type="button" class="bb-day${d.k===BBDAY?" on":""}" data-day="${esc(d.k)}" aria-pressed="${d.k===BBDAY}"><span>${esc(d.n)}</span>${top?`<b class="score" data-s="${SCN(top.v)}">${top.v}</b>`:`<b class="note">–</b>`}</button>`}).join(""):"";
+ const dayTop={};
+ const dd=$("bbdays");dd.innerHTML=days.length>1?days.map(d=>{const r=bbRank(fish,area,d.k),top=r.find(o=>o.lv==null||o.lv>=1);dayTop[d.k]=top||null;
+  const lbl=top?`${d.n}: best ${top.v}`:r.length?`${d.n}: too rough for your ${BOAT_SHORT[boat()]||"boat"}`:`${d.n}: no scores`;
+  return`<button type="button" class="bb-day${d.k===BBDAY?" on":""}" data-day="${esc(d.k)}" aria-pressed="${d.k===BBDAY}" aria-label="${esc(lbl)}"><span>${esc(d.n)}</span>${top?`<b class="score" data-s="${SCN(top.v)}">${top.v}</b>`:r.length?`<b class="ww-b l0 sm">No-go</b>`:`<b class="note">–</b>`}</button>`}).join(""):"";
+ bbDaysEdges(dd,true);
  const ok=all.filter(o=>o.lv==null||o.lv>=1),rough=all.filter(o=>o.lv===0);
  const goNow=o=>o.lv==null||o.lv===2,pick=ok.find(o=>goNow(o)&&o.wlv==null)||ok.find(goNow)||ok[0];
  // The answer, in one line
@@ -3774,11 +3773,30 @@ function renderBestBets(){
  const shown=BBALL?ok.slice(0,40):ok.slice(0,5);
  $("bblist").innerHTML=shown.map(row).join("");
  const more=$("bbmore");more.hidden=ok.length<=5;more.textContent=BBALL?"Show fewer":`Show all ${ok.length}`;
- const ng=$("bbnogo");ng.hidden=!rough.length||boat()==="none";
+ const ng=$("bbnogo");ng.hidden=!rough.length||boat()==="none"
  if(rough.length){ng.querySelector("summary").textContent=`Too rough for your ${BOAT_SHORT[boat()]||"boat"} (${rough.length})`;ng.querySelector("ol").innerHTML=rough.slice(0,20).map(row).join("")}
- const none=$("bbnone");none.hidden=all.length>0;
- none.textContent=all.length?"":"No spots have enough data for this fish and area right now. Try another fish or area.";
+ const none=$("bbnone");none.hidden=ok.length>0;none.innerHTML=ok.length?"":bbEmptyHTML(fish,area,a,all,days,dayTop);
 }
+// Nothing to try for this fish, area and day: the reason in words and the next best thing to tap
+function bbEmptyHTML(fish,area,a,all,days,dayTop){
+ const when=BBDAY==="now"?"right now":"that day",bn=BOAT_SHORT[boat()]||"boat";
+ const ahead=days.filter(d=>d.k!=="now"&&d.k!==BBDAY&&dayTop[d.k]).sort((x,y)=>dayTop[y.k].v-dayTop[x.k].v)[0];
+ const dayBtn=ahead?` <button type="button" class="linkbtn" data-bbday="${esc(ahead.k)}">See ${esc(ahead.n==="Today"?"today":ahead.n)} (best ${dayTop[ahead.k].v})</button>`:"";
+ const off=a&&a.zone==="offshore";
+ if(all.length)return`Every ${off?"offshore spot":`spot${a?` near ${esc(a.n)}`:""}`} is too rough for your ${esc(bn)} ${when}; they're in the list below.${dayBtn}`;
+ // No scores at all: the fish doesn't live in these waters, is closed, or the readings are missing
+ const zone=SP[fish].zone||"inshore",wrong=a&&DATA.spots.some(x=>!x.user&&inArea(x,area))&&DATA.spots.filter(x=>!x.user&&inArea(x,area)).every(x=>(x.zone||"inshore")!==zone);
+ // Other fish that score here now, the area's own kind first (offshore fish for Offshore)
+ const fits=k=>off?SP[k].zone==="offshore":SP[k].zone!=="offshore";
+ const alt=Object.keys(SP).filter(k=>k!==fish).map(k=>{const t=bestCandidates(k,area,1)[0];return t?{k,v:t.v,f:fits(k)}:null}).filter(Boolean).sort((x,y)=>(y.f-x.f)||(y.v-x.v)).slice(0,3);
+ const why=wrong?`${esc(SP[fish].name)} ${zone==="offshore"?"are caught offshore":"live inshore"}, but ${off?"the Offshore area":esc(a.n)} only has ${zone==="offshore"?"inshore":"offshore"} spots.`
+  :`No spots have enough data for ${esc(SP[fish].name.toLowerCase())}${a?` near ${esc(a.n)}`:""} ${when}.`;
+ const fishBtns=alt.length?` Try: ${alt.map(o=>`<button type="button" class="t bb-alt" data-bbfish="${esc(o.k)}">${esc(SP[o.k].name)} <b class="score" data-s="${SCN(o.v)}">${o.v}</b></button>`).join(" ")}`:"";
+ return why+(fishBtns||" Try another fish or area.")+(wrong?"":dayBtn)}
+// The day chips scroll sideways on phones: fade whichever edge has more days past it
+function bbDaysEdges(dd,toSel){if(!dd)return;
+ if(toSel){const on=dd.querySelector(".bb-day.on");if(on&&(on.offsetLeft<dd.scrollLeft||on.offsetLeft+on.offsetWidth>dd.scrollLeft+dd.clientWidth))dd.scrollLeft=on.offsetLeft-8}
+ const more=dd.scrollWidth>dd.clientWidth+2;dd.classList.toggle("more-l",more&&dd.scrollLeft>2);dd.classList.toggle("more-r",more&&dd.scrollLeft+dd.clientWidth<dd.scrollWidth-2)}
 function drawSetup(){
  const d=$("setupdlg");if(!d)return;
  document.querySelectorAll("#setupdlg .su-step").forEach(x=>x.hidden=+x.dataset.step!==SU.step);
@@ -3830,6 +3848,11 @@ function wireSetup(){
   $("bblist").onclick=$("bbnogo").onclick=e=>{const b=e.target.closest("[data-id]");if(!b)return;sp=b.dataset.k;sel=b.dataset.id;pick()};
   $("bbedit").onclick=()=>openSetup();
   $("bbdays").onclick=e=>{const b=e.target.closest("[data-day]");if(!b)return;BBDAY=b.dataset.day;BBALL=false;renderBestBets()};
+  $("bbdays").addEventListener("scroll",()=>bbDaysEdges($("bbdays")),{passive:true});
+  addEventListener("resize",()=>bbDaysEdges($("bbdays")));
+  $("bbnone").onclick=e=>{const d=e.target.closest("[data-bbday]"),f=e.target.closest("[data-bbfish]");
+   if(d){BBDAY=d.dataset.bbday;BBALL=false;renderBestBets();return}
+   if(f&&SP[f.dataset.bbfish]){const k=f.dataset.bbfish;setMyFish([k,...getMyFish().filter(x=>x!==k)]);BBDAY="now";BBALL=false;setSpecies(k);renderBestBets()}};
   $("bbmore").onclick=()=>{BBALL=!BBALL;renderBestBets()};
   $("sufish").onclick=e=>{const b=e.target.closest("[data-fish]");if(!b)return;SU.fish=b.dataset.fish;drawSetup()};
   $("sumore").onclick=()=>{SU.more=!SU.more;drawSetup()};
@@ -3882,7 +3905,7 @@ function render(){
   <div style="font-size:17px;font-weight:600">${p.name} at ${esc(spot.name)} <button class="fav ${favs.includes(spot.id)?"on":""}" data-fav="${spot.id}" title="Pin spot" aria-label="Pin ${esc(spot.name)}" aria-pressed="${favs.includes(spot.id)}">★</button></div>
   ${(W=>W?`<div class="gorow"><span class="ww-b l${W.lv}">${W.label}</span> <span class="note">${esc(W.txt)}</span></div>`:"")(waterAccess(spot))}
   ${spot.launch&&spot.launch.name?`<div class="gorow note">Nearest launch: ${esc(spot.launch.name)}, ${spot.launch.mi} mi${spot.launch.note?" ("+esc(spot.launch.note)+")":""} <span class="nowrap">· <a href="https://www.google.com/maps/dir/?api=1&destination=${(+spot.launch.lat).toFixed(5)},${(+spot.launch.lon).toFixed(5)}" target="_blank" rel="noopener">Directions</a></span></div>`:""}
-  ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${LV_TXT[B.lv]} now for a ${B.boat}: ${esc(B.why)}. Open wind and waves">${LV_TXT[B.lv]} now · ${B.boat}</button> <span class="note">${B.why?esc(B.why):""}</span></div>`:"")(boatNow(spot,c))}
+  ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${LV_TXT[B.lv]}${B.old?"":" now"} for a ${B.boat}: ${esc(B.why)}. Open wind and waves">${LV_TXT[B.lv]}${B.old?"":" now"} · ${B.boat}</button> <span class="note">${B.why?esc(B.why):""}</span></div>`:"")(boatNow(spot,c))}
   ${BW&&!BW.safe&&BW.lv!=null&&boat()!=="none"?`<div class="gorow"><span class="ww-b l${BW.lv}">${LV_TXT[BW.lv]} at best time</span> <span class="note">${esc(winPlain(winTxt(BW)))}, when fishing scores highest</span></div>`:""}
   ${r.gate?`<span class="pill" style="background:var(--surface-2);color:var(--ink-2);border:var(--bw) solid var(--line-strong)">Not applicable</span> <span class="note">${esc(r.gate)}</span>`
   :`<span class="pill" data-s="${SCN(r.total)}">${lab(r.total)}</span>
@@ -5077,7 +5100,13 @@ function initTheme(){
  if(window.matchMedia)try{matchMedia("(prefers-color-scheme: light)").addEventListener("change",()=>{if(themePref()==="auto")applyTheme("auto")})}catch(e){}
 }
 initTheme();
-function setOffline(on){const el=$("offline");if(el)el.hidden=!on}
+let OFF_STATE=false,OFF_T=0;
+function setOffline(on){const el=$("offline");if(!el)return;
+ if(!on){clearTimeout(OFF_T);el.hidden=true;OFF_STATE=false;showAge();return}
+ if(OFF_STATE)return;      // already said so (a later reload while offline doesn't bring it back)
+ OFF_STATE=true;el.hidden=false;showAge();
+ el.onclick=()=>{el.hidden=true};
+ if(innerWidth<900)OFF_T=setTimeout(()=>{el.hidden=true},6000)}
 // ---- Instant start: the last good latest.json is kept on the device. On the next visit the page shows it
 // straight away (labelled as saved), then swaps in fresh data. Also how the iPhone app works offline.
 const LATEST_KEY="oc-latest-saved";
@@ -5088,8 +5117,9 @@ const LOAD_TIMEOUT=20000;let REFRESH_FAILED=false;
 // "Updated 12 min ago" in the header pill and on the map; refreshed every minute so it never goes stale.
 function showAge(){
  if(!DATA)return;const age=(Date.now()-new Date(DATA.generated))/3600000,old=age>3;
- $("status").innerHTML=(FROM_SAVED?`Saved ${ago(DATA.generated)} · updating…`:`<span class="st-long">Updated </span>${ago(DATA.generated)}`)+(old?` · <span style="color:var(--r)">over 3 hours old</span>`:"")
-  +(REFRESH_FAILED?` · <span style="color:var(--o)">couldn't refresh</span>`:"")+(navigator.onLine?"":` · offline`);
+ const off=navigator.onLine===false;
+ $("status").innerHTML=(off?`<b>Offline</b> · `:"")+(FROM_SAVED?`Saved ${ago(DATA.generated)}${off?"":" · updating…"}`:`<span class="st-long">Updated </span>${ago(DATA.generated)}`)+(old?` · <span style="color:var(--r)">over 3 hours old</span>`:"")
+  +(REFRESH_FAILED&&!off?` · <span style="color:var(--o)">couldn't refresh</span>`:"");
  const c=$("agechip");if(c){c.hidden=false;c.classList.toggle("old",old);c.textContent=old?`Scores are ${Math.round(age)} h old`:`Updated ${ago(DATA.generated)}`}
 }
 setInterval(showAge,60000);
@@ -5257,7 +5287,7 @@ async function load(isRefresh){
  render();
  if(linkOK&&innerWidth<900)openSheet();
  if(MAP)setTimeout(()=>MAP.invalidateSize(),200);
- fcP.then(()=>{if(!FC)return;for(const x of DATA.spots)if(x.user&&FC.spots&&FC.spots[x.base])FC.spots[x.id]=FC.spots[x.base];   // your own pins use the nearest spot's forecast
+ fcP.then(()=>{if(!FC){if(DATA&&sel)render();return}      // no forecast (offline): stop "Checking wind…", judge on the last readingfor(const x of DATA.spots)if(x.user&&FC.spots&&FC.spots[x.base])FC.spots[x.id]=FC.spots[x.base];   // your own pins use the nearest spot's forecast
   if(DATA&&sel)render()});
 }
 let LAST_LOAD=0,FC_WAIT=false;
