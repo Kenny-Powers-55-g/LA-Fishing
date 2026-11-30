@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-79bfbf1OUs8tGO2V+gYyaTjyjxAMoq20IjKDOneJ6HU=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-x9SUHodeQQ5MyodJwRRi6X35oSIWvXy4w4lHugclMtc=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1034,7 +1034,7 @@ select option,select optgroup{background-color:var(--card);color:var(--tx)}
 #rerunsetup{width:100%;margin:8px 0}
 /* tap targets: at least 44px for the buttons people press most */
 #bestbets .t,#bestbets .linkbtn,#myfishcard .t,#spbar .t,#tabs .t{min-height:44px}
-#bestbets .linkbtn{display:inline-flex;align-items:center}#bestbets .linkbtn[hidden]{display:none}
+#bestbets .linkbtn{display:inline-flex;align-items:center}#bestbets .linkbtn[hidden]{display:none}main[data-panel="log"] :is(#bestbets,#savedcard,#alertcard,#myfishcard),main[data-panel="friends"] :is(#bestbets,#savedcard,#alertcard,#myfishcard){display:none!important}
 .appbar .brand{min-height:44px;align-items:center}
 @media(max-width:600px){#detail .t,#detail .linkbtn,#panel-fish .t,#panel-log .t,#panel-friends .t,.fnav .aboutlink,.mapbar .t,#alertdlg .t,#howdlg .t,#detail .share-row .t,.fnav a{min-height:44px}
  #detail a,#detail .linkbtn,.marinefc a,.fnav a{display:inline-block;padding:8px 0;margin:-8px 0}}
@@ -4933,6 +4933,7 @@ function showPanel(k){
  closeSheet();if(k!=="fish")ocEvent("tab:"+k);
  document.querySelectorAll(".panel-tabs [data-panel],#bnav [data-panel]").forEach(b=>b.classList.toggle("on",b.dataset.panel===k));
  for(const p of ["fish","log","friends"])$("panel-"+p).hidden=p!==k;
+ {const m=$("main");if(m)m.dataset.panel=k}      // Today's cards (best bets, saved spots, alerts) only on Today
  if(k==="log"){renderLog();const a=$("logSp"),b=$("logSpot");if(a&&!a.dataset.touched&&SP[sp])a.value=sp;if(b&&!b.dataset.touched&&sel)b.value=sel}
  else if(k==="friends"){renderFriends();if(ACCT.user&&ACCT.social!=="busy")loadSocial()}
  else render();      // scores may have changed with personal tuning
