@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-x9SUHodeQQ5MyodJwRRi6X35oSIWvXy4w4lHugclMtc=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-87dTCtzj2Vc7BsQmBjThzdB+LFFYOv6x7yLIrES0UbY=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1208,6 +1208,55 @@ select:not(#basesel){appearance:none;-webkit-appearance:none;padding-right:34px!
 .empty-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px}
 .empty-cta h3{margin:0 0 2px}
 .empty-cta .t{min-height:44px;padding:0 16px}
+/* My catches: history first, the form on demand */
+.lg-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}.lg-head h3{margin:0}
+.lg-head .t{min-height:44px;padding:0 16px;font-weight:700}
+.lg-msg:empty{display:none}.lg-msg{margin:4px 0 8px;color:var(--g)}
+.lg-wrap{border:1.5px solid var(--hair,var(--bd));border-radius:14px;padding:12px 14px;margin:8px 0 14px}
+.lg-wrap[hidden],.lg-sum[hidden],.lg-filter[hidden],.lg-remind[hidden]{display:none}
+.lg-q{margin:0;font-weight:700;font-size:var(--fs-body)}
+.lg-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 6px}
+.lg-stats div{background:var(--s2);border-radius:12px;padding:10px 8px;display:grid;justify-items:center}
+.lg-stats b{font-size:var(--fs-title);font-weight:800;line-height:1.1}.lg-stats span{font-size:var(--fs-caption);color:var(--mu)}
+.lg-best{margin:0 0 10px}
+.lg-remind{background:color-mix(in srgb,var(--y) 16%,var(--s2));border:1px solid color-mix(in srgb,var(--y) 45%,var(--bd));border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:var(--fs-label)}
+.lg-remind p{margin:0 0 8px}
+.lg-filter{display:flex;gap:8px;margin:0 0 10px}.lg-filter label{flex:1;min-width:0;display:grid;gap:2px;font-size:var(--fs-caption);color:var(--mu)}
+.lg-filter select{min-height:40px;width:100%}
+.log-list{display:grid;gap:8px}
+.log-txt{flex:1;min-width:0}
+.lg-top{display:flex;align-items:center;gap:8px}.lg-top b{font-size:var(--fs-body)}.lg-top .note{margin-left:auto}
+.lg-res{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px}
+.lg-res .res{font-weight:700;font-size:var(--fs-caption);padding:2px 10px;border-radius:999px;background:var(--s3,var(--bd))}
+.lg-res .res.caught{background:color-mix(in srgb,var(--g) 22%,var(--s2));color:var(--tx)}.lg-res .res.slow{background:color-mix(in srgb,var(--y) 25%,var(--s2));color:var(--tx)}
+.lg-res .score{font-size:var(--fs-caption);padding:1px 8px}
+.lg-res .shared{font-size:var(--fs-caption);color:var(--mu)}
+.lg-notes{white-space:pre-wrap}
+.lg-menu{position:relative;flex:none}.lg-menu>summary{list-style:none;cursor:pointer;min-width:44px;min-height:36px;display:grid;place-items:center;border-radius:10px;color:var(--mu);font-weight:800;letter-spacing:1px}
+.lg-menu>summary::-webkit-details-marker{display:none}
+.lg-pop{position:absolute;right:0;top:100%;z-index:5;display:grid;gap:6px;background:var(--card,var(--surface));border:1px solid var(--bd);border-radius:12px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);min-width:170px}
+.lg-pop .t{width:100%;justify-content:flex-start;min-height:40px}
+.lg-pop .t.confirm{background:var(--r);color:#fff;border-color:var(--r)}
+#tripdlg{border:0;border-radius:14px;padding:18px 20px;background:var(--card);color:var(--tx);width:min(480px,94vw);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+#tripdlg::backdrop{background:rgba(5,10,14,.55)}#tripdlg h3{margin:0 0 8px}
+#tripdlg label{display:grid;gap:4px;margin:0 0 10px;font-size:var(--fs-label)}#tripdlg select,#tripdlg input{min-height:44px;width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--bd);background:var(--s2);color:var(--tx);font:inherit}
+#tripdlg .row3{display:flex;gap:8px;flex-wrap:wrap}#tripdlg .msg{font-size:var(--fs-caption);color:var(--mu);margin-top:8px}#tripdlg .msg.err{color:var(--r)}
+@media(max-width:600px){#tripdlg{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:14px 14px 0 0}}
+#friendsbody .finv{background:color-mix(in srgb,var(--ac) 12%,var(--s2));border:1px solid color-mix(in srgb,var(--ac) 40%,var(--bd));border-radius:12px;padding:10px 12px;margin:0 0 12px}
+#friendsbody .finv p{margin:0 0 8px}
+#friendsbody .fprev{border:1.5px dashed var(--bd);border-radius:14px;padding:12px 14px;margin:0 0 14px;display:grid;gap:6px;font-size:var(--fs-label)}
+#friendsbody .fprev .fhead{margin:0}#friendsbody .fex{font-size:var(--fs-caption);color:var(--mu);border:1px solid var(--bd);border-radius:999px;padding:1px 8px}
+#friendsbody .ffeed{display:grid;gap:2px}
+#friendsbody .fact{padding:6px 0;border-bottom:1px solid var(--bd);font-size:var(--fs-label)}#friendsbody .ffeed .fact .note{display:block}
+#friendsbody .res,#friendsbody .ftrip{font-weight:700;font-size:var(--fs-caption);padding:1px 8px;border-radius:999px;background:var(--s3,var(--bd));margin-right:2px}
+#friendsbody .res.caught{background:color-mix(in srgb,var(--g) 22%,var(--s2))}#friendsbody .res.slow{background:color-mix(in srgb,var(--y) 25%,var(--s2))}
+#friendsbody .ftrip{background:color-mix(in srgb,var(--ac) 18%,var(--s2))}
+#friendsbody .ftrip-card{border-radius:14px;padding:12px 14px;margin-bottom:10px;background:var(--s2);display:grid;gap:4px;font-size:var(--fs-label)}
+#friendsbody .ftrip-card .fhead{margin:0}#friendsbody .ftrip-card .row3{margin-top:6px}
+#friendsbody .fmapall{margin:0 0 10px;min-height:44px}
+#friendsbody .finvite{margin:0 0 8px}
+#friendsbody .t.danger.confirm{background:var(--r);color:#fff}
+.lg-how{margin-top:12px;border-top:1px solid var(--bd);padding-top:10px}.lg-how>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #loaderr h3{margin:0 0 6px}#loaderr .t{margin-top:10px;min-height:44px;padding:0 18px}
 .fnav a,.fnav .aboutlink{display:inline-flex;align-items:center;min-height:44px;font-size:var(--fs-label)}
 html{scroll-padding-top:72px;scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom))}
@@ -1604,9 +1653,18 @@ svg.hs .hs-l{font-size:13px;font-weight:700;fill:var(--ink-2)}svg.hs .hs-t{font-
  </div>
  <div id="panel-log" hidden>
   <section class="card">
-   <h3>Log a catch</h3>
-   <p class="priv" id="privtop">Stored only on this device. Other visitors never see your catches, counts, or locations. Use this to see how the score matched days you actually caught fish.</p>
+   <div class="lg-head"><h3>My catches</h3><button class="t on" type="button" id="lognew" aria-expanded="false" aria-controls="logwrap">+ Log a catch</button></div>
+   <p class="note lg-msg" id="logMsg" role="status"></p>
+   <div class="lg-wrap" id="logwrap" hidden>
+   <p class="priv" id="privtop">Stored only on this device. Other visitors never see your catches, counts, or locations.</p>
    <form class="log-form" id="logForm">
+    <p class="lg-q" id="lgq">How did it go?</p>
+    <div class="resbtns" role="radiogroup" aria-labelledby="lgq">
+     <button type="button" role="radio" data-res="caught" aria-checked="true" class="on">Caught</button>
+     <button type="button" role="radio" data-res="slow" aria-checked="false">Slow / few</button>
+     <button type="button" role="radio" data-res="none" aria-checked="false">Nothing</button>
+    </div>
+    <input type="hidden" id="logResult" value="caught">
     <div class="row2">
      <label>Species<select id="logSp" required></select></label>
      <label>Spot<select id="logSpot" required></select></label>
@@ -1615,12 +1673,6 @@ svg.hs .hs-l{font-size:13px;font-weight:700;fill:var(--ink-2)}svg.hs .hs-t{font-
      <label>Date<input id="logDate" type="date" required></label>
      <label>Depth (ft)<input id="logDepth" type="number" min="0" max="2000" step="1" placeholder="optional"></label>
     </div>
-    <div class="resbtns" role="radiogroup" aria-label="How did it go?">
-     <button type="button" role="radio" data-res="caught" aria-checked="true" class="on">Caught</button>
-     <button type="button" role="radio" data-res="slow" aria-checked="false">Slow / few</button>
-     <button type="button" role="radio" data-res="none" aria-checked="false">Nothing</button>
-    </div>
-    <input type="hidden" id="logResult" value="caught">
     <div class="anonshare" id="anonShare" hidden>
      <label class="sw"><input type="checkbox" id="logShare"> <b>Also share anonymously to improve the scores</b></label>
      <p class="note" id="logShareWhat" aria-live="polite"></p>
@@ -1635,28 +1687,35 @@ svg.hs .hs-l{font-size:13px;font-weight:700;fill:var(--ink-2)}svg.hs .hs-t{font-
       <label>Kept<input id="logKept" type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="0"></label>
       <label>Released<input id="logRel" type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="0"></label>
      </div>
-     <label>Bait or lure<input id="logBait" type="text" maxlength="60" placeholder="e.g. live shrimp under a popping cork" autocomplete="off"></label>
+     <label>Bait or lure<input id="logBait" type="text" maxlength="60" placeholder="e.g. live shrimp under a popping cork" autocomplete="off" list="baitlist"><datalist id="baitlist"></datalist></label>
      <label class="photopick">Photo <span class="note">(stays on this device)</span><input id="logPhoto" type="file" accept="image/*"><span id="logPhotoPrev"></span></label>
      <label>Notes<textarea id="logNotes" maxlength="240" placeholder="Tide stage, where they were, anything useful…"></textarea></label>
     </details>
     <div class="log-actions">
-     <button class="t on" type="submit">Save to this device</button>
-     <span class="note" id="logMsg" role="status"></span>
+     <button class="t on" type="submit" id="logSave">Save catch</button>
+     <button class="t" type="button" id="logCancel">Cancel</button>
     </div>
    </form>
-   <div class="log-assess" id="logAssess"></div>
-   <div class="log-assess" id="tuneBox"></div>
-   <div class="log-assess" id="commBox" hidden></div>
-   <div class="log-assess" id="logPatterns" hidden></div>
-   <h3 style="margin-top:18px">Your private history</h3>
-   <div class="log-list" id="logList"></div>
-   <div class="log-actions" style="margin-top:12px">
-    <button class="t" type="button" id="logExport">Download backup</button>
-    <button class="t" type="button" id="logImportBtn">Restore from backup</button>
-    <input type="file" id="logImport" accept=".json,application/json" hidden>
-    <span class="note" id="logBackupMsg" role="status"></span>
    </div>
-   <p class="priv" id="privbackup">Clearing browser data for this site will erase the log, so download a backup now and then. Nothing is uploaded, except anonymous reports you choose to share.</p>
+   <div class="lg-sum" id="logSum"></div>
+   <div class="lg-remind" id="logRemind" hidden></div>
+   <div class="lg-filter" id="logFilter" hidden></div>
+   <div class="log-list" id="logList"></div>
+   <div class="log-assess" id="logPatterns" hidden></div>
+   <details class="lg-how" id="logHow"><summary><b>How your catches improve the scores</b> <span class="note" id="logHowSum"></span></summary>
+    <div class="log-assess" id="logAssess"></div>
+    <div class="log-assess" id="tuneBox"></div>
+    <div class="log-assess" id="commBox" hidden></div>
+   </details>
+   <details class="lg-how" id="logBackup"><summary><b>Backup file</b> <span class="note" id="logBackupSum"></span></summary>
+    <div class="log-actions" style="margin-top:8px">
+     <button class="t" type="button" id="logExport">Download backup</button>
+     <button class="t" type="button" id="logImportBtn">Restore from backup</button>
+     <input type="file" id="logImport" accept=".json,application/json" hidden>
+     <span class="note" id="logBackupMsg" role="status"></span>
+    </div>
+    <p class="priv" id="privbackup">Clearing browser data for this site will erase the log, so download a backup now and then. Nothing is uploaded, except anonymous reports you choose to share.</p>
+   </details>
   </section>
  </div>
  <div id="panel-friends" hidden>
@@ -3999,7 +4058,7 @@ function render(){
    grp("Working for you",by.filter(x=>x.v>=.7))+grp("So-so",by.filter(x=>x.v>.4&&x.v<.7))+grp("Working against you",by.filter(x=>x.v<=.4))+
    (r.missing.length&&r.coverage>=0.7?`<div class="note" style="margin-top:8px">Not included (no data): ${esc(r.missing.join(", "))}.</div>`:""),false);
  }
- if(!r.gate)h+=`<div class="share-row"><button type="button" class="t on" id="quickLogBtn">Log a catch here</button><button type="button" class="t" data-alerts="${esc(spot.id)}" data-al-sp0="${esc(sp)}">Alert me</button><button type="button" class="t" id="shareBtn">Share this score</button><span class="note" id="shareMsg" role="status" style="align-self:center"></span></div>`;
+ if(!r.gate)h+=`<div class="share-row"><button type="button" class="t on" id="quickLogBtn">Log a catch here</button><button type="button" class="t" data-alerts="${esc(spot.id)}" data-al-sp0="${esc(sp)}">Alert me</button>${ACCT.user&&ACCT.profile&&!ACCT.noTrips?`<button type="button" class="t" data-plantrip="${esc(spot.id)}">Plan a trip</button>`:""}<button type="button" class="t" id="shareBtn">Share this score</button><span class="note" id="shareMsg" role="status" style="align-self:center"></span></div>`;
  $("detail").innerHTML=h;
  $("detail").querySelectorAll("details.dsec").forEach(d=>d.ontoggle=()=>{const st=secState();st[d.dataset.sec]=d.open;try{localStorage.setItem("oc-secs",JSON.stringify(st))}catch(e){}});
  {const wd=$("detail").querySelector('details.dsec[data-sec="wind"]');if(wd)wd.addEventListener("toggle",()=>{if(wd.open)seaState()})}
@@ -4160,7 +4219,7 @@ function openAlerts(pre){ocEvent("open:alerts");
 document.addEventListener("click",e=>{
  if(e.target.closest("[data-findmap]")){if(document.body.classList.contains("nomap"))setMapHidden(false);
   if(isPhoneLayout())setMapFull(true);else{const m=$("mapcard");if(m&&m.scrollIntoView)m.scrollIntoView({behavior:"smooth",block:"start"})}return}
- if(e.target.closest("[data-firstcatch]")){const fm=$("logForm");if(fm){if(fm.closest("details"))fm.closest("details").open=true;fm.scrollIntoView({behavior:"smooth",block:"start"});const x=$("logSp");if(x)setTimeout(()=>x.focus({preventScroll:true}),350)}return}
+ if(e.target.closest("[data-firstcatch]")){logFormOpen(true);const fm=$("logForm");if(fm){if(fm.closest("details"))fm.closest("details").open=true;fm.scrollIntoView({behavior:"smooth",block:"start"});const x=$("logSp");if(x)setTimeout(()=>x.focus({preventScroll:true}),350)}return}
  if(e.target.closest("[data-addfriend]")){const x=$("frin");if(x){x.scrollIntoView({behavior:"smooth",block:"center"});setTimeout(()=>x.focus({preventScroll:true}),300)}return}
 });
 document.addEventListener("click",e=>{const b=e.target.closest("[data-alerts]");if(b){e.preventDefault();openAlerts(b.dataset.alerts?{sp:b.dataset.alSp0,where:b.dataset.alerts}:null)}});
@@ -4327,7 +4386,7 @@ async function showLogPhotos(root){for(const el of root.querySelectorAll("[data-
 function rescore(L){if(!L.cond||!SP[L.sp])return null;const was=TUNE_ON;TUNE_ON=false;COMM_PLAIN=true;
  try{const r=scoreC(L.sp,L.cond,{not_applicable:L.na||[]},Date.parse(L.savedAt)||Date.now());return r.gate?null:r.total}catch(e){return null}finally{TUNE_ON=was;COMM_PLAIN=false}}
 // Open the catch form already filled in for this fish and spot
-function quickLog(spId,spotId){setMapFull(false);showPanel("log");
+function quickLog(spId,spotId){setMapFull(false);showPanel("log");logFormOpen(true);
  setTimeout(()=>{const a=$("logSp"),b=$("logSpot");if(SP[spId])a.value=spId;if(DATA.spots.some(x=>x.id===spotId))b.value=spotId;$("logDate").value=localDate();sharePreview();renderCommunity();
   $("logForm").scrollIntoView({behavior:"smooth",block:"start"});const c=$("logForm").querySelector(".resbtns .on");if(c)c.focus({preventScroll:true})},60)}
 const LOG_KEY="la-fish-catches-v1";
@@ -4424,6 +4483,15 @@ function renderCommunity(){
  const t=$("commOn");if(t)t.onchange=()=>{COMM_ON=t.checked;try{localStorage.setItem("oc-commtune",t.checked?"on":"off")}catch(e){}render();renderCommunity()};
 }
 document.addEventListener("click",e=>{if(e.target.closest("[data-commpriv]")){const d=document.querySelector("#commBox .commpriv");if(d){d.open=true;d.scrollIntoView({behavior:"smooth",block:"center"})}}});
+let LOGF={sp:"",spot:""};
+const niceDate=d=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(d||"");if(!m)return d||"";const t=new Date(+m[1],+m[2]-1,+m[3]);
+ return t.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric",...(t.getFullYear()!==new Date().getFullYear()?{year:"numeric"}:{})})};
+// The bait box suggests what you used last time for this fish
+function baitHint(){const b=$("logBait"),k=$("logSp")&&$("logSp").value;if(!b)return;
+ const last=getLogs().slice().reverse().find(L=>L.sp===k&&L.bait);b.placeholder=last?`Last time: ${last.bait}`:"e.g. live shrimp under a popping cork"}
+// The catch form opens on demand ("+ Log a catch"), so your history comes first
+function logFormOpen(open){const w=$("logwrap"),b=$("lognew");if(!w)return;w.hidden=!open;if(b){b.hidden=open;b.setAttribute("aria-expanded",open)}
+ if(open){const m=$("logMsg");if(m)m.textContent=""}}
 function renderLog(){
  if(!DATA)return;
  computeTune();renderTune();
@@ -4439,28 +4507,59 @@ function renderLog(){
  }
  const dateEl=$("logDate");if(dateEl&&!dateEl.value)dateEl.value=localDate();
  sharePreview();renderCommunity();
- const logs=getLogs().slice().reverse();
- const list=$("logList");
- if(!logs.length){list.innerHTML=`<div class="empty-cta"><span class="note">No catches yet. Logging them shows which conditions work for you.</span><button type="button" class="t on" data-firstcatch>Log your first catch</button></div>`}
+ const allLogs=getLogs(),logs=allLogs.map((L,i)=>[L,i]).sort((a,b)=>String(b[0].date).localeCompare(String(a[0].date))||b[1]-a[1]).map(x=>x[0]);   // newest trip first
+ const list=$("logList"),spotNm=id=>DATA.spots.find(s=>s.id===id)?.name||id,spNm=k=>SP[k]?.name||k;
+ // At a glance: trips, how many with fish, the biggest, and this month
+ const sum=$("logSum");
+ if(sum){const n=allLogs.length,c=allLogs.filter(L=>L.result==="caught").length,mon=localDate().slice(0,7),m=allLogs.filter(L=>String(L.date).startsWith(mon)).length;
+  const big=allLogs.filter(L=>L.lenIn!=null).sort((x,y)=>y.lenIn-x.lenIn)[0];
+  sum.hidden=!n;sum.innerHTML=n?`<div class="lg-stats"><div><b>${n}</b><span>trip${n===1?"":"s"}</span></div><div><b>${c}</b><span>with fish</span></div><div><b>${m}</b><span>this month</span></div></div>
+   ${big?`<p class="note lg-best">Biggest: <b>${esc(spNm(big.sp))} ${esc(big.lenIn)} in</b> at ${esc(spotNm(big.spot))} · ${esc(niceDate(big.date))}</p>`:""}`:""}
+ // Past baits to pick from (the most recent first)
+ {const bl=$("baitlist");if(bl){const seen=[];for(const L of logs){const v=(L.bait||"").trim();if(v&&!seen.some(x=>x.toLowerCase()===v.toLowerCase()))seen.push(v)}
+  bl.innerHTML=seen.slice(0,12).map(v=>`<option value="${esc(v)}">`).join("");baitHint()}}
+ // Filter by fish or spot once there's enough to sift
+ const filt=$("logFilter"),fishes=[...new Set(allLogs.map(L=>L.sp))],spots=[...new Set(allLogs.map(L=>L.spot))];
+ if(!fishes.includes(LOGF.sp))LOGF.sp="";if(!spots.includes(LOGF.spot))LOGF.spot="";
+ if(filt){filt.hidden=allLogs.length<4;
+  filt.innerHTML=`<label>Fish<select id="lgfsp"><option value="">All fish</option>${fishes.map(k=>`<option value="${esc(k)}"${k===LOGF.sp?" selected":""}>${esc(spNm(k))}</option>`).join("")}</select></label>
+   <label>Spot<select id="lgfspot"><option value="">All spots</option>${spots.map(k=>`<option value="${esc(k)}"${k===LOGF.spot?" selected":""}>${esc(spotNm(k))}</option>`).join("")}</select></label>`;
+  filt.onchange=e=>{if(e.target.id==="lgfsp")LOGF.sp=e.target.value;if(e.target.id==="lgfspot")LOGF.spot=e.target.value;renderLog()}}
+ const shown=logs.filter(L=>(!LOGF.sp||L.sp===LOGF.sp)&&(!LOGF.spot||L.spot===LOGF.spot));
+ if(!logs.length){list.innerHTML=`<div class="empty-cta"><span class="note">No catches yet. Log each trip, even the slow ones, and this page learns which conditions work for you.</span><button type="button" class="t on" data-firstcatch>Log your first catch</button></div>`}
+ else if(!shown.length){list.innerHTML=`<p class="note">No catches match. <button type="button" class="linkbtn" data-lgclear>Show all</button></p>`}
  else{
-  list.innerHTML=logs.map((L,i)=>{
-   const sp=SP[L.sp]?.name||L.sp, spot=DATA.spots.find(s=>s.id===L.spot)?.name||L.spot;
+  list.innerHTML=shown.map(L=>{
    const res=L.result==="caught"?"Caught":L.result==="slow"?"Slow":"Nothing";
-   const sc=L.scoreAtLog!=null?` · model was <b style="color:${col(L.scoreAtLog)}">${L.scoreAtLog}</b>`:"";
-   const S=L.snap||{},snap=[S.temp!=null?S.temp+"°F":"",S.tide||"",S.wind!=null?S.wind+" mph":"",S.pres?"pressure "+S.pres.toLowerCase():"",S.clar||""].filter(Boolean).join(", ");
+   const S=L.snap||{},cond=[S.temp!=null?`${S.temp}°F water`:"",S.tide?`${S.tide.toLowerCase()} tide`:"",S.wind!=null?`wind ${S.wind} mph`:"",S.pres?"pressure "+S.pres.toLowerCase():"",S.clar?S.clar.toLowerCase()+" water":""].filter(Boolean).join(" · ");
    const fish=[L.lenIn!=null?`biggest ${L.lenIn} in`:"",L.lbs!=null?`${L.lbs} lb`:"",L.kept!=null?`${L.kept} kept`:"",L.released!=null?`${L.released} released`:"",L.amount||""].filter(Boolean).join(" · ");
-   const now=rescore(L),rs=now!=null&&L.scoreAtLog!=null&&now!==L.scoreAtLog?` · <span title="What today's scoring says about this trip">today's model: <b style="color:${col(now)}">${now}</b></span>`:"";
-   return`<div class="log-item">${L.photo?`<span class="log-photo" data-photo="${esc(L.id)}"></span>`:""}<div class="log-txt"><b>${esc(sp)}</b> @ ${esc(spot)} · ${esc(L.date)}${L.depth!=null?` · ${esc(L.depth)} ft`:""}<br>
-    <span class="note"><b class="res ${L.result}">${res}</b>${sc}${rs}${snap?` · ${esc(snap)}`:""}${L.shared?` · <span class="shared" title="Sent without your name, spot or location">Shared anonymously (${esc(areaName(L.shared))})</span>`:""}</span>
-    ${fish?`<div class="note">${esc(fish)}</div>`:""}${L.bait?`<div class="note">Bait: ${esc(L.bait)}</div>`:""}${L.notes?`<div class="note">${esc(L.notes.slice(0,120))}</div>`:""}
-    <div style="margin-top:6px"><button type="button" class="t" data-del="${esc(L.id)}" style="padding:4px 10px">Delete</button></div></div></div>`;
+   const now=rescore(L),rs=now!=null&&L.scoreAtLog!=null&&now!==L.scoreAtLog?` <span class="note" title="What today's scoring says about this trip">(today's model: ${now})</span>`:"";
+   return`<div class="log-item">${L.photo?`<span class="log-photo" data-photo="${esc(L.id)}"></span>`:""}<div class="log-txt">
+    <div class="lg-top"><b>${esc(spNm(L.sp))}</b><span class="note">${esc(niceDate(L.date))}</span>
+     <details class="lg-menu"><summary aria-label="More for this catch">•••</summary><div class="lg-pop"><button type="button" class="t" data-logagain="${esc(L.id)}">Log again here</button><button type="button" class="t" data-del="${esc(L.id)}">Delete</button></div></details></div>
+    <div class="note">${esc(spotNm(L.spot))}${L.depth!=null?` · ${esc(L.depth)} ft`:""}</div>
+    <div class="lg-res"><span class="res ${L.result}">${res}</span>${L.scoreAtLog!=null?`<span class="score" data-s="${SCN(L.scoreAtLog)}" title="The model's score that day">${L.scoreAtLog}</span>`:""}${rs}${L.shared?`<span class="shared" title="Sent without your name, spot or location">Shared anonymously</span>`:""}</div>
+    ${cond?`<div class="note lg-cond">${esc(cond)}</div>`:""}
+    ${fish?`<div class="note">${esc(fish)}</div>`:""}${L.bait?`<div class="note">Bait: ${esc(L.bait)}</div>`:""}${L.notes?`<div class="note lg-notes">${esc(L.notes.slice(0,240))}</div>`:""}</div></div>`;
   }).join("");
   showLogPhotos(list);
-  list.onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;
-   if(!b.classList.contains("confirm")){b.classList.add("confirm");b.textContent="Delete this catch?";setTimeout(()=>{if(b.isConnected){b.classList.remove("confirm");b.textContent="Delete"}},4000);return}
-   delPhoto(b.dataset.del);if(PHOTO_URLS[b.dataset.del]){URL.revokeObjectURL(PHOTO_URLS[b.dataset.del]);delete PHOTO_URLS[b.dataset.del]}
-   saveLogs(getLogs().filter(L=>String(L.id)!==b.dataset.del));renderLog()};
  }
+ list.onclick=e=>{
+  if(e.target.closest("[data-lgclear]")){LOGF.sp="";LOGF.spot="";renderLog();return}
+  const ag=e.target.closest("[data-logagain]");if(ag){const L=getLogs().find(x=>String(x.id)===ag.dataset.logagain);if(L)quickLog(L.sp,L.spot);return}
+  const b=e.target.closest("[data-del]");if(!b)return;
+  if(!b.classList.contains("confirm")){b.classList.add("confirm");b.textContent="Delete this catch?";setTimeout(()=>{if(b.isConnected){b.classList.remove("confirm");b.textContent="Delete"}},4000);return}
+  delPhoto(b.dataset.del);if(PHOTO_URLS[b.dataset.del]){URL.revokeObjectURL(PHOTO_URLS[b.dataset.del]);delete PHOTO_URLS[b.dataset.del]}
+  saveLogs(getLogs().filter(L=>String(L.id)!==b.dataset.del));renderLog()};
+ // Backup: automatic when signed in; otherwise a nudge once there's something worth keeping
+ {let t=null;try{t=+localStorage.getItem("oc-lastbackup")||null}catch(e){}
+  const bs=$("logBackupSum");if(bs)bs.textContent=ACCT.user?"(your log is saved to your account)":t?`(last ${new Date(t).toLocaleDateString([],{month:"short",day:"numeric"})})`:"(never)";
+  const rm=$("logRemind"),old=!t||Date.now()-t>30*864e5,snooze=(()=>{try{return +localStorage.getItem("oc-backupnag")||0}catch(e){return 0}})();
+  if(rm){const show=!ACCT.user&&allLogs.length>=5&&old&&Date.now()>snooze;rm.hidden=!show;
+   if(show)rm.innerHTML=`<p><b>Your ${allLogs.length} catches are only on this ${/iP(hone|ad|od)|Android/.test(navigator.userAgent)?"phone":"device"}.</b> Sign in to keep them safe, or download a backup file.</p>
+    <div class="log-actions">${acctCfg()?`<button type="button" class="t on" data-lgsignin>Sign in</button>`:""}<button type="button" class="t" data-lgbackup>Download backup</button><button type="button" class="t" data-lgsnooze>Not now</button></div>`;
+   rm.onclick=e=>{if(e.target.closest("[data-lgsignin]"))openAcct();else if(e.target.closest("[data-lgbackup]")){$("logExport").click();renderLog()}
+    else if(e.target.closest("[data-lgsnooze]")){try{localStorage.setItem("oc-backupnag",String(Date.now()+14*864e5))}catch(x){}renderLog()}}}}
  // Assessment: does the model score separate good days from bad ones?
  const all=getLogs().filter(L=>L.scoreAtLog!=null),avgOf=a=>a.length?Math.round(a.reduce((s,L)=>s+L.scoreAtLog,0)/a.length):null;
  const caught=all.filter(L=>L.result==="caught"),none=all.filter(L=>L.result!=="caught");
@@ -4478,34 +4577,43 @@ function renderLog(){
    <div class="bigish" style="color:${col(avg)}">${avg}${avgN!=null?` <span class="note" style="font-size:14px;font-weight:400">vs ${avgN} on slow days</span>`:""}</div>
    <div class="note">Average model score on days you logged a catch. ${high} were Good or Excellent (55+), ${low} were Poor (under 35).${verdict} Amounts and notes stay private to you.</div>`+accuracyReport(all);
  }
+ {const hs=$("logHowSum");if(hs){const avg=avgOf(caught),avgN=avgOf(none);hs.textContent=avg!=null?`(score on your good days: ${avg}${avgN!=null?`, slow days: ${avgN}`:""})`:"(after a few trips logged on the day)"}}
 }
 // How well the scores matched your trips: catch rate by score band, by species, and which factors
 // the model liked on days you came home empty (the ones that may be over-weighted for you).
 // ---- Patterns: what your good days had in common, per fish (needs 3+ "caught" logs with readings) ----
 function patternsFor(logs){
  const q=(a,p)=>{const v=[...a].sort((x,y)=>x-y),i=(v.length-1)*p,lo=Math.floor(i);return v[lo]+(v[Math.ceil(i)]-v[lo])*(i-lo)};
- const mode=a=>{const m={};for(const x of a)m[x]=(m[x]||0)+1;const e=Object.entries(m).sort((x,y)=>y[1]-x[1])[0];return e&&e[1]/a.length>=0.6?e[0]:null};
- const by={};for(const L of logs){const S=L.snap;if(!S||!SP[L.sp])continue;(by[L.sp]=by[L.sp]||{good:[],slow:[]})[L.result==="caught"?"good":"slow"].push(S)}
+ const mode=a=>{const m={};for(const x of a)m[x]=(m[x]||0)+1;const e=Object.entries(m).sort((x,y)=>y[1]-x[1])[0];return e&&e[1]>=2&&e[1]/a.length>=0.6?e[0]:null};
+ const by={};for(const L of logs){if(!SP[L.sp])continue;const g=by[L.sp]=by[L.sp]||{good:[],slow:[],gl:[],all:[]};g.all.push(L);
+  if(L.result==="caught")g.gl.push(L);if(L.snap)g[L.result==="caught"?"good":"slow"].push(L.snap)}
  const out=[];
- for(const [k,g] of Object.entries(by)){if(g.good.length<3)continue;const bits=[];
+ for(const [k,g0] of Object.entries(by)){const g=g0;
+  // Bait and spot: what most of your good trips had in common (at least 2 of them)
+  const top=(a,f)=>{const m={};for(const L of a){const v=f(L);if(v)m[v]=(m[v]||0)+1}const e=Object.entries(m).sort((x,y)=>y[1]-x[1])[0];return e&&e[1]>=2?{v:e[0],n:e[1]}:null};
+  const bait=top(g.gl,L=>(L.bait||"").trim().toLowerCase()),spotT=top(g.gl,L=>L.spot);
+  const rateAt=id=>{const a=g.all.filter(L=>L.spot===id);return a.length?Math.round(100*a.filter(L=>L.result==="caught").length/a.length):null};
+  const extra=[bait?`Best bait: ${bait.v} (${bait.n} good trips).`:"",spotT?`Best spot: ${DATA.spots.find(x=>x.id===spotT.v)?.name||spotT.v} (fish on ${rateAt(spotT.v)}% of trips there).`:""].filter(Boolean).join(" ");
+  if(g.good.length<3){if(extra&&g.gl.length>=3)out.push({k,n:g.gl.length,txt:"",vs:"",extra});continue}
+  const bits=[];
   const t=g.good.map(x=>x.temp).filter(v=>v!=null);
   if(t.length>=3){const lo=Math.round(q(t,.25)),hi=Math.round(q(t,.75));bits.push(lo===hi?`water about ${lo}°F`:`water ${lo}–${hi}°F`)}
   const tide=mode(g.good.map(x=>x.tide).filter(Boolean));if(tide)bits.push(`${tide.toLowerCase()} tide`);
   const w=g.good.map(x=>x.wind).filter(v=>v!=null);if(w.length>=3){const hi=Math.round(q(w,.75));bits.push(`wind under ${Math.max(hi,1)} mph`)}
   const pr=mode(g.good.map(x=>x.pres).filter(Boolean));if(pr)bits.push(`pressure ${pr.toLowerCase()}`);
   const cl=mode(g.good.map(x=>x.clar).filter(Boolean));if(cl)bits.push(`${cl.toLowerCase()} water`);
-  if(!bits.length)continue;
+  if(!bits.length&&!extra)continue;
   let vs="";const st=g.slow.map(x=>x.temp).filter(v=>v!=null),gt=t;
   if(st.length>=2&&gt.length>=3){const d=Math.round(st.reduce((a,b)=>a+b,0)/st.length-gt.reduce((a,b)=>a+b,0)/gt.length);
    if(Math.abs(d)>=3)vs=`Your slow days averaged ${Math.abs(d)}°F ${d>0?"warmer":"cooler"}.`}
-  out.push({k,n:g.good.length,txt:bits.join(", "),vs})}
+  out.push({k,n:g.gl.length,txt:bits.join(", "),vs,extra})}
  return out.sort((a,b)=>b.n-a.n)}
 function renderPatterns(){
  const el=$("logPatterns");if(!el)return;const P=patternsFor(getLogs());
  if(!P.length){el.hidden=true;return}
  el.hidden=false;
- el.innerHTML=`<h3 style="margin:0 0 6px">Your patterns</h3>`+P.map(x=>`<div class="pat"><b>${esc(SP[x.k].name)}</b> <span class="note">${x.n} good day${x.n>1?"s":""}</span>
-  <div>Your best days had ${esc(x.txt)}.${x.vs?` ${esc(x.vs)}`:""}</div></div>`).join("")+
+ el.innerHTML=`<h3 style="margin:0 0 6px">What worked for you</h3>`+P.map(x=>`<div class="pat"><b>${esc(SP[x.k].name)}</b> <span class="note">${x.n} good day${x.n>1?"s":""}</span>
+  ${x.txt?`<div>Your best days had ${esc(x.txt)}.${x.vs?` ${esc(x.vs)}`:""}</div>`:""}${x.extra?`<div>${esc(x.extra)}</div>`:""}</div>`).join("")+
   `<p class="note" style="margin:8px 0 0">Worked out from the readings saved with each catch logged on the day. The more you log, the more reliable this gets.</p>`}
 function accuracyReport(all){
  if(all.length<4)return`<div class="note" style="margin-top:8px">The full accuracy report appears after 4 trips logged on the day you fished.</div>`;
@@ -4784,10 +4892,11 @@ async function loadSocial(){
  if(ids.length){const r=await ACCT.sb.from("oc_profiles").select("user_id,username").in("user_id",ids);
   for(const x of r.data||[])ACCT.names[x.user_id]=x.username}
  for(const x of ACCT.fdata)ACCT.names[x.user_id]=x.username;
+ await loadTrips();
  ACCT.social="ok";ACCT.smsg="";
  refreshFriendLayer();acctUI();renderFriends();
 }
-function clearSocial(){ACCT.profile=null;ACCT.links=[];ACCT.fdata=[];ACCT.shares={};ACCT.names={};ACCT.social="idle";refreshFriendLayer();renderFriends()}
+function clearSocial(){ACCT.profile=null;ACCT.links=[];ACCT.fdata=[];ACCT.trips=[];ACCT.going=[];ACCT.shares={};ACCT.names={};ACCT.social="idle";refreshFriendLayer();renderFriends()}
 // Friends' shared spots on the map (read-only; tap one to copy it to your own spots)
 function friendSpots(){const out=[];for(const f of ACCT.fdata)for(const m of Array.isArray(f.spots)?f.spots:[])
  if(m&&isFinite(m.lat)&&isFinite(m.lon))out.push({...m,who:f.username});return out}
@@ -4812,9 +4921,11 @@ function refreshFriendLayer(){
 }
 // Zoom the map to one friend's shared spots
 function showFriendOnMap(id){
- const f=ACCT.fdata.find(x=>x.user_id===id),pts=(Array.isArray(f&&f.spots)?f.spots:[]).filter(m=>m&&isFinite(m.lat)&&isFinite(m.lon));
+ const pts=(id?[ACCT.fdata.find(x=>x.user_id===id)]:ACCT.fdata).flatMap(f=>Array.isArray(f&&f.spots)?f.spots:[]).filter(m=>m&&isFinite(m.lat)&&isFinite(m.lon));
  if(!MAP||!pts.length)return;
  if(document.body.classList.contains("nomap"))setMapHidden(false);
+ if(isPhoneLayout()){const cb=document.querySelector('#overlays [data-ov="friends"]');if(cb&&!cb.checked){cb.checked=true;setOverlay("friends",true)}setMapFull(true);
+  setTimeout(()=>{MAP.invalidateSize();if(pts.length===1)MAP.setView([pts[0].lat,pts[0].lon],11);else MAP.fitBounds(pts.map(m=>[m.lat,m.lon]),{padding:[40,40],maxZoom:12})},350);return}
  const cb=document.querySelector('#overlays [data-ov="friends"]');if(cb&&!cb.checked){cb.checked=true;try{localStorage.setItem("oc-friendlayer","1")}catch(e){}setOverlay("friends",true)}
  $("mapcard").scrollIntoView({behavior:"smooth",block:"start"});
  setTimeout(()=>{MAP.invalidateSize();if(pts.length===1)MAP.setView([pts[0].lat,pts[0].lon],11);else MAP.fitBounds(pts.map(m=>[m.lat,m.lon]),{padding:[40,40],maxZoom:12})},350);
@@ -4844,8 +4955,13 @@ async function friendRequest(name){
 const myShare=id=>{const o=ACCT.shares[id],P=ACCT.profile||{};return o?{spots:o.spots,catches:o.catches,custom:true}:{spots:!!P.share_spots,catches:!!P.share_catches,custom:false}};
 function friendsHTML(){
  if(!acctCfg())return`<p class="note">Friends need accounts, which aren't set up on this site.</p>`;
- if(!ACCT.user)return`<p>Add friends to see the spots and catches they choose to share with you, and to share yours with them. You choose what each friend sees.</p>
-  <button class="t primary" type="button" id="frsignin">Sign in or create an account</button>`;
+ if(!ACCT.user){const inv=pendingInvite();return`${inv?`<div class="finv"><b>${esc(inv)}</b> invited you to be friends on OceanCast. Sign in or create a free account, then tap <b>Send friend request</b>.</div>`:""}
+  <p>See where your friends are fishing and what they're catching, and plan trips together. You choose exactly what each friend sees.</p>
+  <div class="fprev" aria-label="Example of a friend's card"><div class="fhead"><b>jake_fishes</b><span class="fex">Example</span></div>
+   <div class="fact"><span class="res caught">Caught</span> Redfish at Cocodrie · yesterday · score 81</div>
+   <div class="fact"><span class="ftrip">Trip</span> Sat 6–9 AM at Grand Isle · 2 going</div>
+   <div class="note">Shares 3 spots with you · <u>Show on map</u></div></div>
+  <button class="t primary" type="button" id="frsignin">Sign in or create an account</button>`}
  if(ACCT.social==="err")return`<p class="msg err">${esc(ACCT.smsg)}</p>`;
  if(ACCT.social!=="ok")return`<p class="msg">Loading your friends…</p>`;
  if(!ACCT.profile)return`<h4>Choose a username</h4><p class="note">Friends find you by your username. It's the only thing other people see.</p>
@@ -4871,18 +4987,112 @@ function friendsHTML(){
      <label class="sw"><input type="checkbox" data-share="${id}" data-what="spots" ${S.spots?"checked":""}> My spots</label>
      <label class="sw"><input type="checkbox" data-share="${id}" data-what="catches" ${S.catches?"checked":""}> My catch log</label>
      <div class="note">${S.custom?`Set just for ${n}. <button class="linkbtn" type="button" data-reset="${id}">Use my defaults</button>`:"Following your defaults."}</div></div></div></div>`};
- return`<form id="frform" class="inline"><input id="frin" autocomplete="off" autocapitalize="none" maxlength="21" placeholder="Friend's username" aria-label="Friend's username" required><button class="t" type="submit">Add friend</button></form>
-  <div class="msg" id="frmsg">You're <b>${esc(P.username)}</b>. Give friends that name so they can add you.</div>
+ const inv=pendingInvite(),invLinked=inv&&(inv===P.username||ACCT.links.some(r=>ACCT.names[r.requester===me?r.addressee:r.requester]===inv));
+ if(invLinked)clearInvite();
+ const fsp=friendSpots().length;
+ return`${inv&&!invLinked?`<div class="finv"><p><b>${esc(inv)}</b> invited you to be friends.</p><div class="row3"><button class="t on" type="button" data-invsend="${esc(inv)}">Send friend request</button><button class="t" type="button" data-invskip>Not now</button></div></div>`:""}
   ${inc.length||out.length?`<h4>Requests</h4>`:""}
   ${inc.map(r=>`<div class="frow"><span><b>${nm(r.requester)}</b> wants to be friends</span><span><button class="t" type="button" data-acc="${r.requester}">Accept</button> <button class="t" type="button" data-del="${r.requester}">Decline</button></span></div>`).join("")}
   ${out.map(r=>`<div class="frow"><span>Waiting for <b>${nm(r.addressee)}</b> to accept</span><button class="t" type="button" data-del="${r.addressee}">Cancel</button></div>`).join("")}
+  ${tripsHTML(fr)}
+  ${feedHTML()}
   <h4>Your friends${fr.length?` (${fr.length})`:""}</h4>
-  ${fr.length?fr.map(card).join(""):`<div class="empty-cta"><span class="note">No friends yet. Ask yours for their username.</span><button type="button" class="t on" data-addfriend>Add a friend</button></div>`}
+  ${fsp?`<button class="t fmapall" type="button" data-mapall>Show friends' spots on the map (${fsp})</button>`:""}
+  ${fr.length?fr.map(card).join(""):`<div class="empty-cta"><span class="note">No friends yet. Send them an invite link, or ask for their username.</span><button type="button" class="t on" data-invite>Invite a friend</button></div>`}
+  <h4>Add a friend</h4>
+  <div class="row3 finvite"><button class="t on" type="button" data-invite>Send an invite link</button></div>
+  <form id="frform" class="inline"><input id="frin" autocomplete="off" autocapitalize="none" maxlength="21" placeholder="or type their username" aria-label="Friend's username" required><button class="t" type="submit">Add</button></form>
+  <div class="msg" id="frmsg">You're <b>${esc(P.username)}</b>. Friends can add you by that name.</div>
   <details class="fdefaults" data-k="defaults"><summary><b>Default sharing</b> <span class="note">for new friends and anyone you haven't set individually</span></summary>
    <label class="sw"><input type="checkbox" id="shspots" ${P.share_spots?"checked":""}> My pinned spots (names and positions)</label>
    <label class="sw"><input type="checkbox" id="shcatch" ${P.share_catches?"checked":""}> My catch log (species, spot, date and result only; never notes, sizes, counts, bait or photos)</label>
    <div class="msg" id="shmsg">Only friends you've accepted can ever see what you share.</div></details>`;
 }
+// ---- Trips with friends (supabase/setup.sql, "Trips with friends") ----
+// A plan is a spot, a fish, a day and a few hours. Your accepted friends see it and can say they're going.
+async function loadTrips(){
+ ACCT.trips=[];ACCT.going=[];
+ const since=ymd(Date.now()-864e5);
+ const [t,g]=await Promise.all([ACCT.sb.from("oc_trips").select("id,owner,spot_id,spot_name,sp,day,from_h,to_h,score,note,created_at").gte("day",since).order("day").limit(60),
+  ACCT.sb.from("oc_trip_going").select("trip_id,user_id")]);
+ ACCT.noTrips=!!(t.error||g.error);if(ACCT.noTrips)return;
+ ACCT.trips=t.data||[];const ids=new Set(ACCT.trips.map(x=>x.id));ACCT.going=(g.data||[]).filter(x=>ids.has(x.trip_id))}
+const hourTxt=h=>h==null?"":new Date(2000,0,1,h%24).toLocaleTimeString([],{hour:"numeric"});
+const tripHours=t=>t.from_h==null?"any time":t.from_h===0&&t.to_h===24?"all day":`${hourTxt(t.from_h)}–${hourTxt(t.to_h)}`;
+function tripsHTML(fr){
+ if(ACCT.noTrips)return"";
+ const me=meId(),today=localDate(),list=(ACCT.trips||[]).filter(t=>t.day>=today);
+ const who=id=>id===me?"You":esc(ACCT.names[id]||"a friend");
+ const card=t=>{const go=(ACCT.going||[]).filter(g=>g.trip_id===t.id).map(g=>g.user_id),mine=t.owner===me,in_=go.includes(me);
+  const names=[mine?null:t.owner,...go].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i);
+  const known=names.filter(id=>id===me||ACCT.names[id]),others=names.length-known.length;
+  const goingTxt=(mine?["You"]:[]).concat(known.map(who)).join(", ")+(others?` +${others}`:"");
+  const sp=SP[t.sp]?SP[t.sp].name:"",has=DATA&&DATA.spots.some(x=>x.id===t.spot_id);
+  return`<div class="ftrip-card"><div class="fhead"><b>${esc(niceDate(t.day))} · ${esc(tripHours(t))}</b><span class="note">${mine?"Your plan":`${who(t.owner)}'s plan`}</span></div>
+   <div>${has?`<button type="button" class="linkbtn" data-tripspot="${esc(t.spot_id)}" data-tripsp="${esc(t.sp||"")}">${esc(t.spot_name)}</button>`:esc(t.spot_name)}${sp?` · ${esc(sp)}`:""}${t.score!=null?` · score ${esc(t.score)} when planned`:""}</div>
+   ${t.note?`<div class="note">“${esc(t.note)}”</div>`:""}
+   <div class="note">Going: ${goingTxt||"no one yet"}</div>
+   <div class="row3">${mine?`<button type="button" class="t danger" data-tripcancel="${esc(t.id)}">Cancel trip</button>`:in_?`<button type="button" class="t" data-tripleave="${esc(t.id)}">Can't make it</button>`:`<button type="button" class="t on" data-tripjoin="${esc(t.id)}">I'm in</button>`}</div></div>`};
+ return`<h4>Upcoming trips</h4>${list.length?list.map(card).join(""):`<p class="note">${fr.length?"No trips planned. Open a spot and tap <b>Plan a trip</b> to invite your friends.":"Add friends, then plan trips together from any spot's page."}</p>`}`}
+function wireTrips(el){
+ const act=async(fn,b)=>{b.disabled=true;const {error}=await fn();if(error){b.disabled=false;frMsg("Couldn't change that: "+error.message,true);return}await loadTrips();renderFriends()};
+ el.querySelectorAll("[data-tripjoin]").forEach(b=>b.onclick=()=>act(()=>ACCT.sb.from("oc_trip_going").insert({trip_id:b.dataset.tripjoin,user_id:meId()}),b));
+ el.querySelectorAll("[data-tripleave]").forEach(b=>b.onclick=()=>act(()=>ACCT.sb.from("oc_trip_going").delete().eq("trip_id",b.dataset.tripleave).eq("user_id",meId()),b));
+ el.querySelectorAll("[data-tripcancel]").forEach(b=>b.onclick=()=>{if(!b.classList.contains("confirm")){b.classList.add("confirm");b.textContent="Cancel this trip?";
+   setTimeout(()=>{if(b.isConnected){b.classList.remove("confirm");b.textContent="Cancel trip"}},5000);return}
+  act(()=>ACCT.sb.from("oc_trips").delete().eq("id",b.dataset.tripcancel),b)});
+ el.querySelectorAll("[data-tripspot]").forEach(b=>b.onclick=()=>{const k=b.dataset.tripsp;if(SP[k])sp=k;sel=b.dataset.tripspot;showPanel("fish");pick()});
+}
+// The plan form: the day (with that day's best 3 hours from the forecast), the hours and a short note
+function openTripPlan(spotId){
+ const spot=DATA&&DATA.spots.find(x=>x.id===spotId),d=$("tripdlg");if(!spot||!d)return;
+ const f=FC&&FC.spots&&FC.spots[spot.id],fish=sp,days=[];
+ for(let i=0;i<8;i++){const d0=new Date();d0.setHours(0,0,0,0);d0.setDate(d0.getDate()+i);const t0=d0.getTime();
+  const w=f?pickWindow(fcHours(spot,fish,f,t0,t0+864e5-1)):null;
+  days.push({k:ymd(t0-d0.getTimezoneOffset()*6e4),n:i===0?"Today":i===1?"Tomorrow":d0.toLocaleDateString([],{weekday:"long",month:"short",day:"numeric"}),w})}
+ const winOpt=w=>w?{f:new Date(w.from).getHours(),t:Math.min(24,new Date(w.to).getHours()||24),v:w.v}:null;
+ const draw=()=>{const di=+($("tpday")?$("tpday").value:0)||0,D=days[di],W=winOpt(D.w);
+  $("tphours").innerHTML=(W?`<option value="${W.f}-${W.t}">Best fishing: ${hourTxt(W.f)}–${hourTxt(W.t)} (${W.v})</option>`:"")+
+   [["5-10","Morning (5–10 AM)"],["10-14","Midday (10 AM–2 PM)"],["14-19","Afternoon (2–7 PM)"],["18-24","Evening and night (6 PM on)"],["0-24","All day"]].map(([v,l])=>`<option value="${v}">${l}</option>`).join("")};
+ d.querySelector("#tpbody").innerHTML=`<p><b>${esc(SP[fish]?.name||"")}</b> at <b>${esc(spot.name)}</b></p>
+  <label>Day<select id="tpday">${days.map((D,i)=>`<option value="${i}">${esc(D.n)}${D.w?` · best ${D.w.v}`:""}</option>`).join("")}</select></label>
+  <label>Hours<select id="tphours"></select></label>
+  <label>Note for friends <span class="note">(optional)</span><input id="tpnote" maxlength="140" placeholder="e.g. Leaving the Cocodrie launch at 5:30, room for one more"></label>
+  <p class="note">All your friends will see this plan and who's going. They never see your saved spots unless you share them.</p>
+  <div class="row3"><button type="button" class="t on" id="tpsave">Share with friends</button><button type="button" class="t" id="tpclose">Cancel</button></div><div class="msg" id="tpmsg"></div>`;
+ draw();$("tpday").onchange=draw;$("tpclose").onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()};
+ $("tpsave").onclick=async()=>{const D=days[+$("tpday").value||0],[a,b]=$("tphours").value.split("-").map(Number),m=$("tpmsg"),btn=$("tpsave");
+  btn.disabled=true;m.className="msg";m.textContent="Sharing…";
+  const row={owner:meId(),spot_id:spot.id,spot_name:String(spot.name).slice(0,60),sp:/^[a-z]{2,20}$/.test(fish)?fish:null,day:D.k,from_h:a,to_h:b,
+   score:D.w?Math.max(0,Math.min(100,Math.round(D.w.v))):null,note:($("tpnote").value||"").trim().slice(0,140)||null};
+  const {error}=await ACCT.sb.from("oc_trips").insert(row);
+  if(error){btn.disabled=false;m.className="msg err";m.textContent=/row-level security/i.test(error.message)?"You already have 10 upcoming trips. Cancel one first.":"Couldn't share it: "+error.message;return}
+  ocEvent("trip:planned");await loadTrips();d.close();showPanel("friends");renderFriends();frMsg("Trip shared with your friends.")};
+ if(d.showModal)d.showModal();else d.setAttribute("open","")}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-plantrip]");if(b)openTripPlan(b.dataset.plantrip)});
+// An invite link is map.html#add/<username>: it opens Friends, ready to send that person a request
+const INV_KEY="oc-invite";
+function pendingInvite(){try{const n=sessionStorage.getItem(INV_KEY);return n&&UNAME_RE.test(n)?n:null}catch(e){return null}}
+function takeInvite(){const inv=/^#add\/([A-Za-z0-9_]{3,20})$/.exec(location.hash||"");if(!inv)return false;
+ try{sessionStorage.setItem(INV_KEY,inv[1].toLowerCase())}catch(e){}try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+ ocEvent("friends:invite-open");setTimeout(()=>{showPanel("friends");if(acctCfg()&&!ACCT.sb)acctStart().then(()=>renderFriends())},300);return true}
+function clearInvite(){try{sessionStorage.removeItem(INV_KEY)}catch(e){}}
+async function shareInvite(btn){const u=ACCT.profile&&ACCT.profile.username;if(!u)return;
+ const url=location.origin+location.pathname+"#add/"+u,text=`Add me on OceanCast, the Louisiana fishing forecast. My username is ${u}.`;
+ try{if(navigator.share){await navigator.share({title:"OceanCast",text,url});ocEvent("friends:invite");return}}catch(e){if(e&&e.name==="AbortError")return}
+ try{await navigator.clipboard.writeText(text+" "+url);frMsg("Invite link copied. Paste it in a text to your friend.")}catch(e){frMsg("Send your friend this link: "+url)}
+ ocEvent("friends:invite")}
+// Recent trips your friends shared (only what each chose to share: fish, spot, date, result, score)
+function feedHTML(){
+ const cut=ymd(Date.now()-30*864e5),rows=[];
+ for(const f of ACCT.fdata)for(const L of Array.isArray(f.catches)?f.catches:[])if(L&&/^\d{4}-\d\d-\d\d$/.test(L.date)&&L.date>=cut)rows.push({...L,who:f.username,f});
+ if(!ACCT.fdata.some(f=>Array.isArray(f.catches)))return"";
+ rows.sort((a,b)=>b.date.localeCompare(a.date));
+ const spotOf=L=>{const s=DATA&&DATA.spots.find(x=>x.id===L.spot&&!x.user);if(s)return s.name;const m=(Array.isArray(L.f.spots)?L.f.spots:[]).find(x=>x.id===L.spot);return m?m.name:"one of their spots"};
+ const verb=r=>r==="caught"?`<span class="res caught">Caught</span>`:r==="slow"?`<span class="res slow">Slow</span>`:`<span class="res">Nothing</span>`;
+ return`<h4>Recent from friends</h4>${rows.length?`<div class="ffeed">${rows.slice(0,12).map(L=>`<div class="fact"><b>${esc(L.who)}</b> ${verb(L.result)} ${esc(SP[L.sp]?.name||L.sp||"")} at ${esc(spotOf(L))}
+  <span class="note">${esc(niceDate(L.date))}${L.scoreAtLog!=null?` · score that day ${esc(L.scoreAtLog)}`:""}</span></div>`).join("")}</div>`
+  :`<p class="note">No trips logged by friends in the last 30 days.</p>`}`}
 function renderFriends(){
  const el=$("friendsbody");if(!el)return;
  const open=[...el.querySelectorAll("details[open][data-k]")].map(d=>d.dataset.k);
@@ -4904,6 +5114,11 @@ function wireFriends(el){
   const m2=$("shmsg");if(m2)m2.textContent="Saved. Friends you haven't set individually now get this."};
  if($("shspots")){$("shspots").onchange=sh;$("shcatch").onchange=sh}
  const ff=$("frform");if(ff)ff.onsubmit=e=>{e.preventDefault();friendRequest($("frin").value)};
+ el.querySelectorAll("[data-invite]").forEach(b=>b.onclick=()=>shareInvite(b));
+ const ma=el.querySelector("[data-mapall]");if(ma)ma.onclick=()=>showFriendOnMap(null);
+ const is=el.querySelector("[data-invsend]");if(is)is.onclick=async()=>{is.disabled=true;await friendRequest(is.dataset.invsend);clearInvite();renderFriends();frMsg(`Request sent to ${is.dataset.invsend}. You'll be friends once they accept.`)};
+ const ik=el.querySelector("[data-invskip]");if(ik)ik.onclick=()=>{clearInvite();renderFriends()};
+ wireTrips(el);
  el.querySelectorAll("[data-map]").forEach(b=>b.onclick=()=>showFriendOnMap(b.dataset.map));
  el.querySelectorAll("[data-share]").forEach(cb=>cb.onchange=async()=>{
   const id=cb.dataset.share,box=cb.closest(".fcols"),v={owner:meId(),viewer:id,
@@ -5187,7 +5402,7 @@ async function load(isRefresh){
   $("logExport").onclick=()=>{exportLogs();try{localStorage.setItem("oc-lastbackup",String(Date.now()))}catch(e){}backupNote()};backupNote();
   $("logImportBtn").onclick=()=>$("logImport").click();
   $("logImport").onchange=e=>{const f=e.target.files[0];if(f)importLogs(f);e.target.value=""};
-  addEventListener("hashchange",()=>{if(location.hash==="#tropical")showTropical();else if(location.hash==="#stats")openStats();else if(readHash())render()});
+  addEventListener("hashchange",()=>{if(takeInvite())return;if(location.hash==="#tropical")showTropical();else if(location.hash==="#stats")openStats();else if(readHash())render()});
   $("detail").onclick=e=>{const favBtn=e.target.closest("[data-fav]");if(favBtn){e.stopPropagation();toggleFav(favBtn.dataset.fav)}};
   $("refresh").onclick=()=>load(true);
   // Panel switch: Today, My catches, Friends
@@ -5207,6 +5422,10 @@ async function load(isRefresh){
   };
   if(dIn.value)$("depthHint").textContent=`Scoring with ${dIn.value} ft`;
   // Private catch log
+  $("lognew").onclick=()=>{logFormOpen(true);const a=$("logSp"),b=$("logSpot");if(a&&!a.dataset.touched&&SP[sp])a.value=sp;if(b&&!b.dataset.touched&&sel)b.value=sel;
+   $("logDate").value=localDate();sharePreview();baitHint();$("logwrap").scrollIntoView({behavior:"smooth",block:"start"});const c=$("logForm").querySelector(".resbtns .on");if(c)setTimeout(()=>c.focus({preventScroll:true}),300)};
+  $("logCancel").onclick=()=>{logFormOpen(false);$("lognew").focus()};
+  $("logSp").addEventListener("change",baitHint);
   $("logForm").querySelector(".resbtns").onclick=e=>{const b=e.target.closest("[data-res]");if(!b)return;
    $("logResult").value=b.dataset.res;b.parentNode.querySelectorAll("[data-res]").forEach(x=>{const on=x===b;x.classList.toggle("on",on);x.setAttribute("aria-checked",on)});sharePreview()};
   $("logPhoto").onchange=()=>{const f=$("logPhoto").files[0],pv=$("logPhotoPrev");pv.innerHTML="";if(!f)return;const u=URL.createObjectURL(f);pv.innerHTML=`<img alt="Selected photo" src="${u}">`};
@@ -5252,7 +5471,8 @@ async function load(isRefresh){
      +(shareTo?` Sharing it anonymously with the ${areaName(shareTo)} area…`:"");
     if(shareTo)flushReports().then(n=>{const m=$("logMsg");if(!m.textContent.includes("anonymously"))return;
      m.textContent=m.textContent.replace(/ Sharing it anonymously.*$/,n.sent?` Shared anonymously with the ${areaName(shareTo)} area. Thank you!`:n.left?" It will be shared anonymously when you're back online.":" It couldn't be shared this time.")});
-    for(const id of ["logLen","logLbs","logKept","logRel","logBait","logNotes","logPhoto"])$(id).value="";$("logPhotoPrev").innerHTML="";$("logLen").dispatchEvent(new Event("input"));renderLog()};
+    for(const id of ["logLen","logLbs","logKept","logRel","logBait","logNotes","logPhoto"])$(id).value="";$("logPhotoPrev").innerHTML="";$("logLen").dispatchEvent(new Event("input"));
+    logFormOpen(false);renderLog();const m=$("logMsg");if(m)m.scrollIntoView({behavior:"smooth",block:"center"})};
    if(photoFile)savePhoto(entry.id,photoFile).then(()=>done(true),()=>{const a2=getLogs();const L2=a2.find(x=>x.id===entry.id);if(L2){L2.photo=false;saveLogs(a2)}done(false)});
    else done(true);
   };
@@ -5273,6 +5493,7 @@ async function load(isRefresh){
  if(!isRefresh)pushDirty();
  LAST_LOAD=Date.now();
  // A link to one spot (home page card, search pages, shared scores) opens its page straight away on phones
+ if(!isRefresh)takeInvite();
  const viaLink=!isRefresh&&/^#[a-z]+\/[A-Za-z0-9_-]+$/.test(location.hash||""),linkOK=viaLink&&readHash();
  if(viaLink&&!linkOK){const n=$("linknote");if(n){n.hidden=false;setTimeout(()=>{n.hidden=true},8000)}}   // old or mistyped link
  if(!isRefresh&&location.hash==="#stats")setTimeout(openStats,2000);    // after the sign-in has been restored
@@ -5341,6 +5562,7 @@ $("install").onclick=()=>{if(ip){ip.prompt();ip=null;$("install").hidden=true}};
   <span class="su-btns"><button type="button" class="t" id="suback" hidden>Back</button><button type="button" class="t on" id="sunext">Next</button><button type="button" class="t on" id="sugo" hidden>Show my best spots</button></span>
  </footer>
 </dialog>
+<dialog id="tripdlg" aria-labelledby="tptitle"><h3 id="tptitle">Plan a trip with friends</h3><div id="tpbody"></div></dialog>
 <dialog id="statsdlg" aria-labelledby="statst">
  <div class="sph"><h3 id="statst">Site stats</h3><button type="button" class="t" id="statsclose" aria-label="Close">✕</button></div>
  <div id="statsbody"></div>
