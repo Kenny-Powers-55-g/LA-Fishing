@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-87dTCtzj2Vc7BsQmBjThzdB+LFFYOv6x7yLIrES0UbY=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-N1oiscXJPrWV87HutIGt47VBYB0JbJEejDyGoqoqeKU=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3778,7 +3778,14 @@ const thenChip=(lv,txt)=>lv==null||boat()==="none"?"":` <span class="ww-b l${lv}
 // After setup: one tap to be told when this fish turns on in this area (shown in the app; no permission asked).
 // Later, once the person has something worth keeping, an iPhone tip to put the site on the Home Screen
 // (iPhones only allow notifications and keep a site's data reliably for Home Screen apps).
+// Ready for the setup card: a few spots opened this visit, two minutes in, or a second day of visits
+let SETUP_TIMER=false;const SETUP_AFTER_MS=120e3;
+function setupReady(){if(isSetupDone())return false;let views=0,days=0,later=0;
+ try{views=+(sessionStorage.getItem("oc-views")||0);days=(JSON.parse(localStorage.getItem("oc-days")||"[]")||[]).length;later=+localStorage.getItem("oc-setup-later")||0}catch(e){}
+ return Date.now()>later&&(SETUP_TIMER||views>=3||days>=2)}
 function offerHTML(fish,area){let st=null,a2=null;try{st=localStorage.getItem("oc-alertoffer");a2=+localStorage.getItem("oc-a2hs-until")||0}catch(e){}
+ if(setupReady())return`<p><b>Make OceanCast yours.</b> Pick the fish you're after and where you launch, and Today will put the best spots near you first. It takes about 30 seconds.</p>
+  <div class="bb-offer-b"><button type="button" class="t on" data-setup="go">Pick my fish and area</button><button type="button" class="t" data-setup="later">Not now</button></div>`;
  const A=AREAS.find(x=>x.k===area);
  if(st==="show"&&A&&!getAlerts().length)return`<p><b>Want a heads-up when ${esc(SP[fish].name.toLowerCase())} turn on near ${esc(A.n)}?</b> ${pushAvail()==="off"?"OceanCast sends a notification":"It shows at the top of Today"} when a spot there reaches 75 or better.</p>
   <div class="bb-offer-b"><button type="button" class="t on" data-offer="yes">Turn on alert</button><button type="button" class="t" data-offer="no">No thanks</button></div>`;
@@ -3789,6 +3796,8 @@ function offerHTML(fish,area){let st=null,a2=null;try{st=localStorage.getItem("o
   <details class="a2hs"><summary>Show me how</summary><ol><li>Tap the Share button <span aria-hidden="true">(the square with an arrow)</span>. Don't see it? Tap ••• first, then Share.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol></details>
   <div class="bb-offer-b"><button type="button" class="t" data-a2hs="later">Not now</button></div>`;
  return""}
+document.addEventListener("click",e=>{const su=e.target.closest("[data-setup]");if(!su)return;ocEvent("setup:card-"+su.dataset.setup);
+ if(su.dataset.setup==="go")openSetup();else{try{localStorage.setItem("oc-setup-later",String(Date.now()+3*864e5))}catch(x){}SETUP_TIMER=false;renderBestBets()}});
 document.addEventListener("click",e=>{const o=e.target.closest("[data-offer]"),l=e.target.closest("[data-a2hs]");if(!o&&!l)return;
  if(l){try{localStorage.setItem("oc-a2hs-until",String(Date.now()+30*864e5))}catch(x){}renderBestBets();return}
  try{localStorage.setItem("oc-alertoffer","done")}catch(x){}
@@ -4678,6 +4687,7 @@ function myFishCard(show){const c=$("myfishcard");if(!c)return;
  c.hidden=false;c.scrollIntoView({behavior:"smooth",block:"nearest"})}
 // Ask once, after someone has looked at a few different scores
 function countView(){let n=0,asked=false;try{asked=localStorage.getItem("oc-myfish-asked")==="1"||getMyFish().length>0;n=+(sessionStorage.getItem("oc-views")||0)+1;sessionStorage.setItem("oc-views",n)}catch(e){return}
+ if(!isSetupDone()){if(n===3)renderBestBets();return}
  if(!asked&&n===3)myFishCard(true)}
 function getRecent(){try{return JSON.parse(localStorage.getItem("oc-recent-sp")||"[]").filter(k=>SP[k])}catch(e){return[]}}
 function setSpecies(k){if(!SP[k])return;sp=k;ocEvent("fish:"+k);
@@ -5384,8 +5394,9 @@ async function load(isRefresh){
  if(!isRefresh||!FROM_SAVED)REFRESH_FAILED=false;
  showAge();
  tropBanner();
- // Someone arriving from a link to one spot sees that spot; setup waits for their next plain visit
- if(!isRefresh&&!isSetupDone()&&!/^#[a-z]+\/[A-Za-z0-9_-]+$/.test(location.hash||""))setTimeout(openSetup,500);
+ // No setup pop-up on arrival: people look around first. Once they've opened a few spots, spent a couple of
+ // minutes, or come back another day, a small card on Today offers it (offerHTML).
+ if(!isRefresh&&!isSetupDone())setTimeout(()=>{SETUP_TIMER=true;renderBestBets()},SETUP_AFTER_MS);
  if(!isRefresh){
   $("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.all)openPicker();else if(b.dataset.k)setSpecies(b.dataset.k)};
   $("spbar").onclick=e=>{if(e.target.closest("#sppick"))openPicker()};
