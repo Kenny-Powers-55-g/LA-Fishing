@@ -826,3 +826,90 @@ end;
 $$;
 revoke all on function public.oc_site_stats(integer) from public, anon;
 grant execute on function public.oc_site_stats(integer) to authenticated;
+
+-- =====================================================================================
+-- Trips with friends. Safe to run again.
+-- Someone shares a plan (a spot, a day and a few hours); their accepted friends see it and can say they're
+-- going. Only the owner's friends ever see a trip, and only people who can see it can join it.
+-- =====================================================================================
+
+-- True when a and b are accepted friends. Used by the policies below (it reads oc_friends with extra
+-- rights so a policy doesn't depend on who can see which friendship rows).
+create or replace function public.oc_are_friends(a uuid, b uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.oc_friends f
+                  where f.status = 'accepted'
+                    and ((f.requester = a and f.addressee = b) or (f.requester = b and f.addressee = a)));
+$$;
+revoke all on function public.oc_are_friends(uuid, uuid) from public, anon;
+grant execute on function public.oc_are_friends(uuid, uuid) to authenticated;
+
+create table if not exists public.oc_trips (
+  id         uuid primary key default gen_random_uuid(),
+  owner      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  spot_id    text not null check (spot_id ~ '^[A-Za-z0-9_-]{1,40}$'),
+  spot_name  text not null check (char_length(spot_name) between 1 and 60),
+  sp         text check (sp ~ '^[a-z]{2,20}$'),
+  day        date not null,
+  from_h     smallint check (from_h between 0 and 23),
+  to_h       smallint check (to_h between 1 and 24),
+  score      smallint check (score between 0 and 100),
+  note       text check (char_length(note) <= 140),
+  created_at timestamptz not null default now(),
+  check (from_h is null or to_h is null or to_h > from_h)
+);
+create index if not exists oc_trips_owner_day on public.oc_trips (owner, day);
+-- How many trips someone has from yesterday on (a policy can't count rows of its own table directly)
+create or replace function public.oc_upcoming_trips(who uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::integer from public.oc_trips where owner = who and day >= current_date - 1;
+$$;
+revoke all on function public.oc_upcoming_trips(uuid) from public, anon;
+grant execute on function public.oc_upcoming_trips(uuid) to authenticated;
+alter table public.oc_trips enable row level security;
+drop policy if exists "see own and friends' trips" on public.oc_trips;
+drop policy if exists "plan own trips"             on public.oc_trips;
+drop policy if exists "cancel own trips"           on public.oc_trips;
+create policy "see own and friends' trips" on public.oc_trips for select to authenticated
+  using ((select auth.uid()) = owner or public.oc_are_friends((select auth.uid()), owner));
+-- From yesterday to two weeks ahead, and at most 10 upcoming trips per person
+create policy "plan own trips" on public.oc_trips for insert to authenticated
+  with check ((select auth.uid()) = owner
+              and day between current_date - 1 and current_date + 14
+              and public.oc_upcoming_trips((select auth.uid())) < 10);
+create policy "cancel own trips" on public.oc_trips for delete to authenticated
+  using ((select auth.uid()) = owner);
+revoke all on public.oc_trips from anon;
+grant select, insert, delete on public.oc_trips to authenticated;
+
+-- Who's going. You can add or remove only yourself, and only on a trip you can see.
+create table if not exists public.oc_trip_going (
+  trip_id    uuid not null references public.oc_trips(id) on delete cascade,
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (trip_id, user_id)
+);
+create index if not exists oc_trip_going_user on public.oc_trip_going (user_id);
+alter table public.oc_trip_going enable row level security;
+drop policy if exists "see who's going" on public.oc_trip_going;
+drop policy if exists "join a trip"     on public.oc_trip_going;
+drop policy if exists "leave a trip"    on public.oc_trip_going;
+create policy "see who's going" on public.oc_trip_going for select to authenticated
+  using (exists (select 1 from public.oc_trips t where t.id = trip_id));      -- the trip's own policy decides
+create policy "join a trip" on public.oc_trip_going for insert to authenticated
+  with check ((select auth.uid()) = user_id and exists (select 1 from public.oc_trips t where t.id = trip_id and t.day >= current_date - 1));
+create policy "leave a trip" on public.oc_trip_going for delete to authenticated
+  using ((select auth.uid()) = user_id);
+revoke all on public.oc_trip_going from anon;
+grant select, insert, delete on public.oc_trip_going to authenticated;
+

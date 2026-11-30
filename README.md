@@ -61,6 +61,13 @@ a day per account. The sign-up form's "is this name taken?" check allows 40 chec
 accepted friends, and only while sharing is switched on. (The app falls back to the old lookup until `setup.sql`
 has been run again, so the order of deploying and running it doesn't matter.)
 
+**Trips with friends.** From any spot's page a signed-in person can tap *Plan a trip* (a day, a few hours and a
+short note); their accepted friends see it under Friends → Upcoming trips and can tap *I'm in*. The tables are
+`oc_trips` and `oc_trip_going` in `setup.sql`: only the planner's accepted friends can see or join a trip, people
+can only add or remove themselves, and each person can have at most 10 upcoming trips, up to two weeks ahead.
+Until `setup.sql` has been run again the button and the section simply don't show. **Invite links** are
+`map.html#add/<username>`: they open Friends ready to send that person a request (they still have to accept).
+
 ### Anonymous community reports (tune the scores from everyone's trips)
 
 Anyone can tick **Also share anonymously to improve the scores** when they log a trip on the day they fish. No account
