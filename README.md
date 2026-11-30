@@ -176,6 +176,30 @@ How it works:
 - Tests: `node tests/check_push.js` (encryption checked against RFC 8291's worked example, plus whole runs against a
   made-up push service). The site owner's own ntfy alerts in `alerts.json` keep working separately.
 
+## Visit counts
+
+The site counts how it's used, as anonymous daily totals in Supabase (`oc_stats`): page views, visits, how many
+devices come by each day, week and month, where visits come from (Google, Facebook, typed the address...), and in
+the app which fish, spots and screens a visit looked at (once per visit each). No cookies, no network addresses,
+no accounts, no ids: a device only remembers the last day, week and month it was counted (`count.js`). Browsers
+set to Do Not Track or Global Privacy Control aren't counted. The privacy page says all this.
+
+To see the numbers:
+
+1. In Supabase, run everything from `supabase/setup.sql` again (adds `oc_stats`, `oc_admins` and the functions).
+2. Make yourself the owner: sign up on the site with a username (or use your existing account), then in the
+   **SQL Editor** run, with your username:
+   `insert into public.oc_admins (user_id) select user_id from public.oc_profiles where username = 'yourname';`
+   (For an email-only account: `insert into public.oc_admins (user_id) select id from auth.users where email = 'you@example.com';`)
+3. Sign in on the site and open the account panel: a **Site stats** button appears (or go to `map.html#stats`).
+   It shows visitors today, this week and this month, a 30-day chart, the most viewed pages, the spots and fish
+   people open, what they do in the app, and where they come from. Tick **Don't count my own visits on this
+   device** on each of your devices so your own use doesn't inflate the numbers.
+
+Limits: 600 batches a day from one network address (extra ones are quietly not counted), at most 25 counts in a
+batch, and at most 3,000 different names a day. Only accounts in `oc_admins` can read the totals.
+Tests: `node tests/check_count.js`.
+
 ## Rules, boat launches and search pages
 
 - **Size and bag limits** (`REGS` in `map.html`) are copied from LDWF's own saltwater table and 2026 regulations PDF,

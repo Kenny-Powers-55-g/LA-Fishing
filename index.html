@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://qpbqepzdxkadmulkmfbj.supabase.co; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
 <title>OceanCast: Louisiana fishing forecast and live conditions</title>
 <meta name="description" content="Find the best spot to fish today in Louisiana: hourly scores for 90+ spots and 39 fish from live tide, wind and water readings, with a boat check. Free.">
 <meta property="og:title" content="OceanCast: Louisiana fishing forecast and live conditions">
@@ -25,6 +25,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <script src="forward.js"></script>
 <script src="site.js"></script>
+<script src="config.js" defer></script>
+<script src="count.js" defer></script>
 <script src="board.js" defer></script>
 <link rel="stylesheet" href="site.css">
 </head>
@@ -74,7 +76,7 @@
 <div class="trust">
 <div><h3>Built on public data</h3><p>Live readings from NOAA buoys and tide stations, USGS river and lake gauges, National Weather Service forecasts and NOAA satellites.</p></div>
 <div><h3>Every score shows its reasons</h3><p>Open any spot to see what's helping and hurting, where each reading came from and how old it is. Scores are estimates, not promises.</p></div>
-<div><h3>Free and private</h3><p>No ads, no analytics and no tracking cookies. Your catches and saved spots stay on your device unless you choose to share them.</p></div>
+<div><h3>Free and private</h3><p>No ads and no tracking cookies; visits are only counted as anonymous daily totals. Your catches and saved spots stay on your device unless you choose to share them.</p></div>
 </div>
 </div></section>
 <section class="sect sect-alt"><div class="wrap">
