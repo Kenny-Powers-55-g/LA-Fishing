@@ -121,6 +121,10 @@ class SatelliteAge(unittest.TestCase):
         self.assertFalse(ingest.sat_fresh("test", now - timedelta(days=10, hours=1), now))
         self.assertTrue(ingest.sat_fresh("test", None, now), "an undated reading is left to the caller")
         self.assertLessEqual(ingest.SARG_MAX_AGE_D, ingest.SAT_MAX_AGE_D)
+        # Map layers (ocean.json) get the same limit, from their ISO time strings
+        self.assertFalse(ingest._layer_fresh("test", (now - timedelta(days=12)).isoformat(), now))
+        self.assertTrue(ingest._layer_fresh("test", (now - timedelta(days=2)).isoformat(), now))
+        self.assertFalse(ingest._layer_fresh("test", "not a time", now))
 
 
 class GaugeTemperatureHold(unittest.TestCase):

@@ -939,6 +939,13 @@ CHL_SETS = (("https://coastwatch.noaa.gov/erddap", "noaacwN20VIIRSchlaDaily"),
 SAT_MAX_AGE_D = 10
 _SAT_OLD_SEEN, _SAT_OLD_LOCK = set(), threading.Lock()
 
+def _layer_fresh(kind, t, now):
+    """sat_fresh for a map layer's ISO time string (an unreadable time counts as too old)."""
+    try:
+        return sat_fresh(kind, parse_iso(t), now)
+    except (TypeError, ValueError):
+        return False
+
 def sat_fresh(kind, when, now):
     """True if a satellite reading from `when` is recent enough to use. Logs once per run per kind when not."""
     if when is None or now - when <= timedelta(days=SAT_MAX_AGE_D):
@@ -1986,16 +1993,18 @@ def ocean_features(now):
     if g:
         t, la, lo, gr = g
         gr = [[None if v is None else v * 1.8 + 32 for v in row] for row in gr]
-        out["sst_breaks"] = {"time": t, "lines": breaks(gr, la, lo, 1.0, 0.08)}
+        if _layer_fresh("sea temperature (map lines)", t, now):
+            out["sst_breaks"] = {"time": t, "lines": breaks(gr, la, lo, 1.0, 0.08)}
     # color lines: where chlorophyll crosses 0.3 and 1 mg/m3 (blue to green-blue to green water)
     g = griddap_box("https://coastwatch.noaa.gov/erddap", "noaacwN20VIIRSchlaDaily", "chlor_a",
                     lat0, lat1, lon0, lon1, stride=1)
     if g:
         t, la, lo, gr = g
-        lg = [[None if v is None or v <= 0 else math.log10(v) for v in row] for row in gr]
-        out["color_lines"] = {"time": t, "levels": {
-            "0.3": join_segments(contour(lg, la, lo, math.log10(0.3))),
-            "1": join_segments(contour(lg, la, lo, 0.0))}}
+        if _layer_fresh("chlorophyll (map color lines)", t, now):   # this dataset stopped on 17 Nov 2026
+            lg = [[None if v is None or v <= 0 else math.log10(v) for v in row] for row in gr]
+            out["color_lines"] = {"time": t, "levels": {
+                "0.3": join_segments(contour(lg, la, lo, math.log10(0.3))),
+                "1": join_segments(contour(lg, la, lo, 0.0))}}
     # Loop Current and eddies: sea surface height 17 cm above the Gulf average (Leben's method)
     for ds in (f"SSH_GoA_{now.year}", f"SSH_GoA_{now.year - 1}"):
         g = griddap_box("https://gcoos5.geos.tamu.edu/erddap", ds, "adt", 18.0, 31.0, -98.0, -80.0, extra="")
