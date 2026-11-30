@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-N1oiscXJPrWV87HutIGt47VBYB0JbJEejDyGoqoqeKU=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-lOPNnWcvj1QGbhntSiiYQGOVGQnzNAYxgfYB68OshmU=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2751,10 +2751,16 @@ async function depthAt(ll){
  if(DEPTHPIN)DEPTHPIN.setLatLng(ll);else DEPTHPIN=L.marker(ll,{icon:L.divIcon({className:"depthpin",iconSize:[12,12]}),interactive:false}).addTo(MAP);
  el.textContent=`${pos} · looking up depth…`;
  const m=await depthMeters(ll.lat,ll.lng);
+ // NOAA's model has the sea floor, not lake bottoms: inland lakes come back as their surface height above sea
+ // level, and shallow coastal lakes and marsh as about 0. Under 2 ft is treated as "not known", never as 0 ft.
+ const ok=m!=null&&m<=-0.6,ft=ok?Math.round(-m*3.28084):null;
+ const near=DATA&&DATA.spots.filter(s=>!s.user&&s.lat!=null&&s.zone!=="offshore").map(s=>({s,d:milesJS(ll.lat,ll.lng,s.lat,s.lon)})).sort((a,b)=>a.d-b.d)[0];
+ const lake=near&&near.d<=6?near.s.name:null;
  if(m==null)el.textContent=`${pos} · depth lookup isn't available right now; switch the map to Nautical chart to read depths.`;
- else if(m>=0)el.textContent=`${pos} · land or marsh`;
- else el.textContent=`${pos} · about ${Math.round(-m*3.28084).toLocaleString()} ft deep (${DEPTH_SRC}; check your depth finder)`;
- saveMySpotForm(ll,m!=null&&m<0?Math.round(-m*3.28084):null);
+ else if(ok)el.textContent=`${pos} · about ${ft.toLocaleString()} ft deep (${DEPTH_SRC}; check your depth finder)`;
+ else if(lake||m<0)el.textContent=`${pos} · depth not known here: NOAA's depth model doesn't map the bottom of ${lake||"lakes and marsh"}. Check a lake map or your depth finder.`;
+ else el.textContent=`${pos} · land, marsh, or a lake the depth model doesn't cover`;
+ saveMySpotForm(ll,ft);
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
 const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
@@ -3028,7 +3034,7 @@ function cleanMy(m){if(!m||typeof m!=="object")return null;const lat=+m.lat,lon=
  if(!isFinite(lat)||!isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
  const d=m.depth_ft==null||m.depth_ft===""?null:+m.depth_ft;
  return{id:/^u[a-z0-9]{1,20}$/.test(m.id)?m.id:"u"+Math.abs(Math.round(lat*1e5)^Math.round(lon*1e5)).toString(36),
-  name:String(m.name??"My spot").replace(/[\u0000-\u001f]/g,"").slice(0,40)||"My spot",lat,lon,depth_ft:isFinite(d)?Math.round(d):null}}
+  name:String(m.name??"My spot").replace(/[\u0000-\u001f]/g,"").slice(0,40)||"My spot",lat,lon,depth_ft:isFinite(d)&&Math.round(d)>0?Math.round(d):null}}
 function getMy(){try{const a=JSON.parse(localStorage.getItem(MY_KEY)||"[]");return Array.isArray(a)?a.map(cleanMy).filter(Boolean):[]}catch(e){return[]}}
 function saveMy(a){try{localStorage.setItem(MY_KEY,JSON.stringify(a))}catch(e){}}
 function milesJS(la1,lo1,la2,lo2){const r=Math.PI/180,a=Math.sin((la2-la1)*r/2)**2+Math.cos(la1*r)*Math.cos(la2*r)*Math.sin((lo2-lo1)*r/2)**2;return 3959*2*Math.asin(Math.sqrt(a))}
