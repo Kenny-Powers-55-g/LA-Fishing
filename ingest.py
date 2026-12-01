@@ -1204,6 +1204,7 @@ AREA_DEPTHS = {
     "hopedale": dict(ft=2, lo=None, hi=None, src="published", note="average for the whole Breton Sound estuary"),
     "leeville": dict(ft=None, lo=23, hi=27, src="published", note="Bayou Lafourche channel near Fourchon; the marsh is much shallower"),
     "intracoastal": dict(ft=12, lo=None, hi=None, src="published", note="Intracoastal Waterway channel; the marsh is much shallower"),
+    "decade": dict(ft=None, lo=2, hi=5, src="local knowledge"),        # from the site owner, who fishes it
     "rockefeller": dict(ft=12, lo=None, hi=None, src="published", note="Freshwater Bayou Canal; the marsh ponds are much shallower"),
 }
 
