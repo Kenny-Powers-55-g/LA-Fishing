@@ -293,7 +293,7 @@ class FullRun(unittest.TestCase):
         self.assertEqual(self.spots["midlump"]["depth_src"], "published")
         self.assertEqual(self.spots["bullwinkle"]["depth_src"], "NOAA NCEI bathymetry")
         # inshore water never gets a single-point model lookup; Barataria gets its sampled area depth and range
-        self.assertEqual((self.spots["barat"]["depth_src"], self.spots["barat"]["depth_range"]), ("area NOAA depth model", "3-13"))
+        self.assertEqual((self.spots["barat"]["depth_src"], self.spots["barat"]["depth_range"]), ("area published", "3-13"))
 
     def test_tides_and_forecast(self):
         self.assertTrue(self.spots["barat"]["tides"])
@@ -858,8 +858,8 @@ class LakeAverageDepth(unittest.TestCase):
         self.assertEqual(ingest.bottom_depth(spot["toledo"], {}), (24, "lake average (LDWF)"))
         self.assertEqual(ingest.bottom_depth(spot["salvador"], {}), (6, "lake average"))
         self.assertEqual(ingest.bottom_depth(spot["swpass"], {}), (45, "channel"))
-        self.assertEqual(ingest.bottom_depth(spot["barat"], {}), (9, "area NOAA depth model"))
-        self.assertEqual(ingest.depth_extra(spot["barat"]), ("3-13", None))
+        self.assertEqual(ingest.bottom_depth(spot["barat"], {}), (5, "area published"))
+        self.assertEqual(ingest.depth_extra(spot["barat"])[0], "3-13")
         self.assertEqual(ingest.bottom_depth(spot["concordia"], {}), (12, "area published"))
         self.assertEqual(ingest.depth_extra(spot["concordia"]), ("10-15 only", None))
         for k, a in ingest.AREA_DEPTHS.items():
@@ -882,4 +882,23 @@ class ForecastWaterHolds(unittest.TestCase):
         self.assertEqual(h("Muddy", "Clear", 50), "Clear")
         self.assertEqual(h("Clear", "Muddy", 2), "Muddy")      # a forecast blow still muddies it
         self.assertEqual(h(None, "Stained", 2), "Stained")
+
+
+class ColdDays(unittest.TestCase):
+    """Days below 44 F in the last 14 (LDWF's Winter Severity Index measure), from history.json."""
+    def test_count(self):
+        from datetime import datetime, timedelta, timezone
+        now = datetime(2026, 1, 20, 12, tzinfo=timezone.utc)
+        t = [now - timedelta(hours=h) for h in range(240, 0, -1)]          # 10 days, hourly
+        temps = [40 if h <= 72 else 55 for h in range(240, 0, -1)]          # the last 3 days cold
+        d = tempfile.mkdtemp(); p = os.path.join(d, "h.json")
+        with open(p, "w") as f:
+            json.dump({"t": [x.strftime("%Y-%m-%dT%H:%MZ") for x in t], "spots": {"a": {"temp": temps}, "b": {"temp": [None] * 240}}}, f)
+        res = [{"id": "a", "zone": "inshore", "conditions": {"temp": 39}}, {"id": "b", "zone": "inshore", "conditions": {"temp": 50}},
+               {"id": "o", "zone": "offshore", "conditions": {"temp": 70}}]
+        ingest.add_cold_days(res, now, path=p)
+        self.assertAlmostEqual(res[0]["conditions"]["cold"], 3.0, delta=0.1)
+        self.assertNotIn("cold", res[1]["conditions"])                       # no history: unknown, not zero
+        self.assertNotIn("cold", res[2]["conditions"])
+        shutil.rmtree(d)
 

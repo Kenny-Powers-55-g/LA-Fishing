@@ -1163,7 +1163,7 @@ LAKE_AVG_DEPTH_FT = {
     "cataouatche": (6, "published"), "allemands": (5, "published"), "maurepas": (10, "published"),
     "pont": (13, "published"), "calc": (3, "published"), "sabine": (10, "published"),
     "atchbay": (5, "published"), "borgne": (10, "published"), "kincaid": (13, "published"),
-    "caddo": (5, "published"), "cocodrie": (6, "published"), "timbalier": (6, "published"),
+    "caddo": (5.5, "LDWF"), "cocodrie": (6, "published"), "timbalier": (6, "published"),
 }
 # Maintained navigation channels at spots that sit on one (USACE / port figures). Shown as the channel's depth,
 # with a note that the water around it is much shallower; never used in scoring.
@@ -1177,7 +1177,8 @@ CHANNEL_DEPTH_FT = {
 # Spots beside the Mississippi keep the river channel apart in "note". Published ones list their sources in
 # the comment. Shown as a typical depth with a range; never used in scoring.
 AREA_DEPTHS = {
-    "barat": dict(ft=9, lo=3, hi=13, src="NOAA depth model"),
+    # NOAA National Estuarine Inventory (1989): Barataria estuary average 4.8 ft; the sampled model is deeper near Grand Isle
+    "barat": dict(ft=5, lo=3, hi=13, src="published", note="whole-bay average; deeper near the Grand Isle passes"),
     "biloximarsh": dict(ft=6, lo=5, hi=8, src="NOAA depth model"),
     "chandeleur": dict(ft=8, lo=4, hi=12, src="NOAA depth model"),
     "pelto": dict(ft=5, lo=5, hi=7, src="NOAA depth model"),
@@ -1209,12 +1210,15 @@ AREA_DEPTHS = {
     "houma": dict(ft=None, lo=11, hi=15, src="published", note="Houma Navigation Canal; the bayous are shallower"),  # USACE HNC report
     "mechant": dict(ft=None, lo=3, hi=10, src="published", note="Caillou (Sister) Lake"),          # 1-3 m, Caillou Lake study
     "lafitte": dict(ft=6, lo=None, hi=None, src="published", note="Lake Salvador; Barataria Waterway 4-11 ft"),
-    "blackbay": dict(ft=2, lo=None, hi=None, src="published", note="average for the whole Breton Sound estuary"),  # USGS, 0.7 m
+    # USGS (Snedden 2007): Breton Sound interior about 2.3 ft; NOAA NEI 1989: Breton/Chandeleur Sounds 8.1 ft
+    "blackbay": dict(ft=None, lo=2, hi=8, src="published", note="shallow inside, deeper toward Breton Sound"),
     "delacroix": dict(ft=2, lo=None, hi=None, src="published", note="average for the whole Breton Sound estuary"),
     "hopedale": dict(ft=2, lo=None, hi=None, src="published", note="average for the whole Breton Sound estuary"),
     "leeville": dict(ft=None, lo=23, hi=27, src="published", note="Bayou Lafourche channel near Fourchon; the marsh is much shallower"),
     "intracoastal": dict(ft=12, lo=None, hi=None, src="published", note="Intracoastal Waterway channel; the marsh is much shallower"),
-    "decade": dict(ft=None, lo=2, hi=5, src="local knowledge"),        # from the site owner, who fishes it
+    "decade": dict(ft=None, lo=2, hi=5, src="local knowledge"),
+    # LDWF Spring Bayou plan 2021: water-quality profiles reach 1-3 m at its three stations
+    "springbayou": dict(ft=None, lo=3, hi=10, src="published", note="LDWF water-quality profiles"),        # from the site owner, who fishes it
     "rockefeller": dict(ft=12, lo=None, hi=None, src="published", note="Freshwater Bayou Canal; the marsh ponds are much shallower"),
 }
 
@@ -2964,6 +2968,30 @@ HISTORY = "history.json"
 HIST_DAYS = 14
 HIST_KEYS = ("temp", "sal", "wind", "vis", "wl_anom")     # per spot, one value per run
 
+COLD_F = 44            # LDWF's Winter Severity Index counts days with water below 44 F (7 C): "cold issues begin"
+
+def add_cold_days(results, now, path=HISTORY):
+    """conditions["cold"]: days in the last 14 with water below 44 F at each inshore spot, from history.json plus
+    this run (each history point covers the time to the next one). LDWF's Winter Severity Index, built on the same
+    count, explains about half the year-to-year swing in Louisiana speckled trout catch. None without enough history."""
+    try:
+        with open(path) as f:
+            h = json.load(f)
+        times = [datetime.strptime(x, "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc) for x in h.get("t", [])]
+    except (OSError, ValueError, json.JSONDecodeError, TypeError):
+        return
+    start = now - timedelta(days=HIST_DAYS)
+    for r in results:
+        c = r["conditions"]
+        if r.get("zone") == "offshore" or c.get("temp") is None:
+            continue
+        temps = ((h.get("spots") or {}).get(r["id"]) or {}).get("temp") or []
+        pts = [(t, v) for t, v in zip(times, temps) if t >= start and isinstance(v, (int, float))] + [(now, c["temp"])]
+        if len(pts) < 24 or (now - pts[0][0]) < timedelta(days=5):     # under 5 days of readings: unknown
+            continue
+        cold = sum(min((t2 - t1).total_seconds(), 6 * 3600) for (t1, v), (t2, _) in zip(pts, pts[1:]) if v < COLD_F)
+        c["cold"] = round(cold / 86400, 1)
+
 def update_history(results, river_data, now, path=HISTORY):
     """Append this run's readings to history.json and keep the last HIST_DAYS days.
     The workflow downloads the previous file from the live site first, so history
@@ -3109,6 +3137,10 @@ def run_once():
     for r in results:
         r.pop("forecast", None)
     nearest_launches(results)
+    try:
+        add_cold_days(results, now)
+    except Exception:                          # a nice-to-have reading; never fail the run
+        log.exception("cold days failed")
     save(results, now)
     with open("forecast.json.tmp", "w") as f:
         json.dump(fc, f, separators=(",", ":"))
