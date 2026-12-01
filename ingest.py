@@ -1487,10 +1487,42 @@ def rivers(now):
                 g2["name"] = r["also"]["name"]
                 g["upstream"] = g2
         if key == "miss":
+            try:
+                g["flow_br"] = miss_flow(now)
+            except Exception as e:               # never lose the river gauge over the flow reading
+                log.warning("Mississippi flow problem: %s", e)
             crest = (g.get("crest") or {}).get("stage") or 0
             g["spillway_watch"] = max(g["stage"], crest) >= SPILLWAY_WATCH_FT
         out[key] = g
     return out
+
+# Mississippi flow at Baton Rouge (USGS 07374000), compared with the normal for the month: offshore catch per trip
+# in LA Creel (2019-2025) is lower for yellowfin and about double for mahi in high-river months. Normals are the
+# geometric mean of daily flow by month, 2019-2025, in thousands of cubic feet per second.
+MISS_FLOW_SITE = "07374000"
+MISS_FLOW_NORMAL_KCFS = (581, 703, 865, 917, 868, 699, 498, 368, 262, 237, 277, 316)
+
+def miss_flow(now):
+    """Latest Mississippi discharge at Baton Rouge and its ratio to the month's normal, or None."""
+    feats = wd_items("continuous", dict(monitoring_location_id=f"USGS-{MISS_FLOW_SITE}", parameter_code="00060",
+                                        time="P1D", skipGeometry="true", limit=1000))
+    pts = []
+    for f in feats or []:
+        p = f.get("properties") or {}
+        x = fnum(p.get("value"))
+        try:
+            t = parse_iso(p.get("time"))
+        except (TypeError, ValueError):
+            continue
+        if x is not None and x > 0:
+            pts.append((t, x))
+    if not pts:
+        return None
+    t, x = max(pts)
+    if now - t > timedelta(days=3):
+        return None
+    normal = MISS_FLOW_NORMAL_KCFS[now.month - 1]
+    return {"kcfs": round(x / 1000), "normal_kcfs": normal, "ratio": round(x / 1000 / normal, 2), "time": t.isoformat()}
 
 def river_index(g):
     """River level as a share of flood stage (action stage if no flood stage), plus trend."""

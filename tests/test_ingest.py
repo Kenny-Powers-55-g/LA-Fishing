@@ -903,6 +903,24 @@ class ColdDays(unittest.TestCase):
         shutil.rmtree(d)
 
 
+class MissFlow(unittest.TestCase):
+    """Mississippi flow at Baton Rouge as a share of the month's normal; stale or missing readings give None."""
+    def test_ratio(self):
+        now = datetime(2026, 12, 1, 18, tzinfo=timezone.utc)
+        feats = [{"properties": {"time": "2026-12-01T15:00:00+00:00", "value": "632000"}},
+                 {"properties": {"time": "2026-12-01T12:00:00+00:00", "value": "600000"}},
+                 {"properties": {"time": "2026-12-01T16:00:00+00:00", "value": "-999999"}}]
+        old = ingest.wd_items
+        try:
+            ingest.wd_items = lambda *a, **k: feats
+            r = ingest.miss_flow(now)
+            self.assertEqual(r["kcfs"], 632); self.assertEqual(r["normal_kcfs"], 316); self.assertEqual(r["ratio"], 2.0)
+            self.assertIsNone(ingest.miss_flow(now + timedelta(days=4)))
+            ingest.wd_items = lambda *a, **k: None
+            self.assertIsNone(ingest.miss_flow(now))
+        finally:
+            ingest.wd_items = old
+
 class StormPasses(unittest.TestCase):
     """A storm centre passing near an inshore spot is remembered (station cache) and shows for 30 days."""
     def test_pass(self):
