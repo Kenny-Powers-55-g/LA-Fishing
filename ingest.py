@@ -1080,7 +1080,11 @@ def sat_ssh_edge(lat, lon, cache):
                     g = abs(v2 - v) * 100 / dist        # cm per mile
                     best = g if best is None or g > best else best
         if best is not None and len(grid) >= 9:
-            out = {"edge": round(best, 2), "time": rows[0][0]}
+            # Sea level anomaly at the spot itself (mean of the cells within ~0.3 deg): positive = raised sea
+            # surface (warm, clockwise eddies and the Loop Current), negative = cold, counterclockwise eddies
+            near = [v for (la, lo), v in grid.items() if abs(la - lat) <= 0.3 and abs(lo - lon) <= 0.3]
+            out = {"edge": round(best, 2), "time": rows[0][0],
+                   "sla": round(sum(near) / len(near) * 100, 1) if near else None}
     except (TypeError, KeyError, IndexError, ValueError) as e:
         log.warning("sea height problem: %s", e)
     cache[key] = out
@@ -1764,6 +1768,8 @@ def collect(spot, now, cache):
             if sat_fresh("current edges (altimetry)", hdt, now):
                 got["ssh_edge"], src["ssh_edge"] = (sh["edge"], hdt, None), {
                     "source": "NOAA blended altimetry (CoastWatch)", "age_min": round(max(0, (now - hdt).total_seconds() / 60))}
+                if sh.get("sla") is not None:
+                    got["sla"], src["sla"] = (sh["sla"], hdt, None), dict(src["ssh_edge"])
         if ss:
             # A recent satellite reading beats the ocean model for the spot's own temperature (a buoy, which
             # measures the water, still wins). The daily analysis is dated noon UTC the day before it's posted.
@@ -1905,6 +1911,7 @@ def collect(spot, now, cache):
             "sbreak": round(got["sbreak"][0], 2) if "sbreak" in got else None,
             "ssat": round(got["ssat"][0]) if "ssat" in got else None,
             "ssh_edge": got["ssh_edge"][0] if "ssh_edge" in got else None,
+            "sla": got["sla"][0] if "sla" in got else None,
             "tcur": round(abs(tcur["now"]), 1) if tcur else None,
             "tdir": tcur["dir"] if tcur else None,
             "oxy": oxy,
@@ -1919,7 +1926,7 @@ def collect(spot, now, cache):
     if spot.get("marine"):
         na += ["tide", "trange", "level", "sal"]  # clar can come from satellite now
     else:
-        na += (["cur", "sbreak", "ssat", "ssh_edge"] if spot.get("surf") else ["wave", "cur", "sbreak", "ssat", "ssh_edge"])
+        na += (["cur", "sbreak", "ssat", "ssh_edge", "sla"] if spot.get("surf") else ["wave", "cur", "sbreak", "ssat", "ssh_edge", "sla"])
     # Optional enrichment fields — don't tank completeness when missing
     na += ["chl", "wcolor", "wdir", "kd490"]
     if not spot["tide"] or spot.get("marine"):
