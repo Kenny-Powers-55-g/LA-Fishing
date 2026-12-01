@@ -51,10 +51,9 @@ const at = d => Date.parse(d + "T18:00:00Z");
   for (const k of Object.keys(api.SEASON))
     if (!api.SP[k].factors.some(F => F.k === "mon")) fail(`${k} has a season guide but no time-of-year factor in its score`);
   const c = { zone: "offshore", temp: 76, wind: 4, wave: 1, clar: "Clear", vis: 20, area: "offshore" };
-  const july = api.scoreC("cobia", { ...c, mon: 4 }, {}, at("2027-04-15")).total, nov = api.scoreC("cobia", { ...c, mon: 11 }, {}, at("2026-11-23")).total;
-  // SEDAR 28: 37% of Louisiana headboat trips still caught cobia in November (vs 49-52% in May-June), so November
-  // is clearly lower but not empty
-  if (!(nov < 90 && july - nov >= 8)) fail(`cobia should score clearly lower in November than April (April ${july}, November ${nov})`);
+  const july = api.scoreC("cobia", { ...c, mon: 7 }, {}, at("2027-07-15")).total, nov = api.scoreC("cobia", { ...c, mon: 11 }, {}, at("2026-11-23")).total;
+  // LA Creel 2019-25: Louisiana cobia landings peak July-August; SEDAR 28 headboat: still 37% of trips in November
+  if (!(nov < 90 && july - nov >= 8)) fail(`cobia should score clearly lower in November than July (July ${july}, November ${nov})`);
   // Mahi leave Louisiana waters in winter even when the blue water is still warm
   const bw = { zone: "offshore", temp: 72, wind: 6, wave: 2, cur: 0.5, vis: 40, light: "Dawn", bdepth: 2000 };
   const jan = api.scoreC("mahi", { ...bw, mon: 1 }, {}, at("2027-01-15")).total, jul = api.scoreC("mahi", { ...bw, temp: 86, mon: 7 }, {}, at("2027-07-15")).total;

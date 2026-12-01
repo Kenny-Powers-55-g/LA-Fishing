@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-2vVJ0+nGXIx7DUo5UStKAZgmRqeZBwCKfG8eWgo7c00=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-HosvMXen4HH82MS6+Y+f8Einbg8+LfnRbyZ35mvrkug=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2202,6 +2202,27 @@ const SP_TUNE={
 for(const[k,T]of Object.entries(SP_TUNE)){const p=SP[k];
  p.factors=p.factors.map(F=>{const o=T[F.k];if(!o)return F;if(!Array.isArray(o))return o;const G={...F,w:o[0]};if(o[1])G.f=o[1];return G}).filter(F=>F.w>0).concat(T["+"]||[]);
  for(const want of Object.keys(T))if(want!=="+"&&!Array.isArray(T[want])&&!p.factors.some(F=>F.k===want))p.factors.push(T[want])}
+// Month weights from Louisiana's own catch: LDWF LA Creel landings by month, 2019-2025, all basins, charter and
+// private (export from the LA Creel data query). The shape follows the data, with a small floor where fish are present
+// but rarely kept. Seasons set by regulations (red snapper, amberjack, triggerfish, grouper) and fish the coastal survey
+// barely samples (freshwater lakes) keep their researched curves. Effort (more anglers in summer) inflates summer
+// landings for every fish, so summer peaks are taken a little below the raw data.
+const LA_CREEL_MON={
+ trout:[.55,.55,.65,.8,1,1,.9,.85,.7,.95,1,.85],          // 2.96M/yr: May-Jun and Oct-Nov peaks, September dip
+ whitetrout:[.15,.15,.15,.2,.4,.65,.75,.6,.9,1,.65,.35],    // sand seatrout 459k/yr: October peak every year
+ sheepshead:[.9,.75,.9,.85,.65,.55,.4,.35,.4,.75,1,.9],     // 303k/yr: November peak, summer low
+ drum:[.9,.95,.95,.9,.75,.6,.6,.55,.65,.95,.95,.8],         // 116k/yr: October and spring
+ flounder:[.25,.35,.5,.8,.9,.75,.75,.7,.85,1,.5,.5],        // 90k/yr: April-May and the fall run (closed Oct 15-Nov 30)
+ mangrove:[.1,.1,.1,.2,.45,.9,1,1,.45,.35,.15,.1],          // gray snapper 54k/yr: June-August
+ yft:[.3,.55,.8,.85,.9,1,1,.75,.7,.65,.35,.3],              // 11k/yr: March-July, weak Nov-Jan
+ blackfin:[.45,.55,1,.6,.65,.75,.85,.55,.65,.55,.35,.4],     // 9k/yr: a March run, summer second
+ mahi:[.03,.03,.06,.15,.8,1,1,.5,.5,.2,.05,.05],           // 11k/yr: May-July every year, rare before May
+ cobia:[.08,.12,.2,.5,.75,.9,1,1,.85,.7,.4,.15],            // 4k/yr: July-August (headboat data: still fair into Nov)
+ tripletail:[0,0,.05,.1,.25,.45,.75,1,1,.65,.25,.05],      // 2.9k/yr: August-September
+ wahoo:[.85,1,.9,.45,.55,.35,.3,.2,.25,.35,.6,.75],         // 900/yr: January-March nearly every year, rare Jul-Oct
+ gar:[.1,.15,.35,.85,.8,1,.6,.35,.3,.25,.15,.1],            // 12.8k/yr: April-June
+ bass:[.8,.85,.95,.9,.8,.7,.65,.6,.7,.9,1,.85]};           // coastal marsh bass 121k/yr peak Nov-Jan; lake spring kept
+for(const[k,m]of Object.entries(LA_CREEL_MON)){const F=SP[k].factors.find(F=>F.k==="mon");if(F)F.f=v=>m[v-1]??0;if(SEASON[k])SEASON[k]=m}
 SP.mangrove.night=true;
 // Loop Current and eddy edges (satellite sea height): blue-water fish gather where the current runs along a
 // sharp change in sea height. Calibrated on the Gulf in Nov 2026: background 0.2-0.5 cm/mi within ~50 mi of
