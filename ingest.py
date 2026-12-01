@@ -71,7 +71,7 @@ def save_station_cache(cache):
     # only persist the discovery keys (sites / buoys), not live readings
     out = {}
     for k, v in cache.items():
-        if isinstance(k, tuple) and k and k[0] in ("sites", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid", "wtemp"):
+        if isinstance(k, tuple) and k and k[0] in ("sites", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid", "wtemp", "storm"):
             # JSON keys must be strings
             out["|".join(str(x) for x in k)] = v
         elif k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open") and v:
@@ -1053,6 +1053,24 @@ def sat_sst(lat, lon, cache):
     cache[key] = out
     return out
 
+_GULF_SLA = {}
+_GULF_SLA_LOCK = threading.Lock()
+
+def gulf_mean_sla():
+    """Gulf-wide mean sea-level anomaly today (cm), from a 1-degree sample of the same blended altimetry
+    (24-29.5N, 95-84W). The whole Gulf rises and falls by season (about +3 to +24 cm), so a spot's warm or
+    cold eddy signal is its own anomaly minus this (Ramirez-Mendoza et al. 2024 used the same spatial anomaly)."""
+    with _GULF_SLA_LOCK:
+        if "v" not in _GULF_SLA:
+            j = get_json("https://coastwatch.noaa.gov/erddap/griddap/noaacwBLENDEDsshDaily.json"
+                         "?sla[(last)][(24.0):4:(29.5)][(-95.0):4:(-84.0)]", tries=1, timeout=30)
+            try:
+                v = [r[3] for r in (j or {}).get("table", {}).get("rows") or [] if r[3] is not None]
+                _GULF_SLA["v"] = round(sum(v) / len(v) * 100, 1) if len(v) >= 20 else None
+            except (TypeError, KeyError, IndexError, ValueError):
+                _GULF_SLA["v"] = None
+        return _GULF_SLA["v"]
+
 def sat_ssh_edge(lat, lon, cache):
     """Loop Current and eddy edges from satellite altimetry (NOAA CoastWatch blended sea level anomaly,
     daily, 0.25 deg): the steepest change in sea height between neighboring cells within ~50 mi, in cm per
@@ -1080,7 +1098,11 @@ def sat_ssh_edge(lat, lon, cache):
                     g = abs(v2 - v) * 100 / dist        # cm per mile
                     best = g if best is None or g > best else best
         if best is not None and len(grid) >= 9:
-            out = {"edge": round(best, 2), "time": rows[0][0]}
+            # Sea level anomaly at the spot itself (mean of the cells within ~0.3 deg): positive = raised sea
+            # surface (warm, clockwise eddies and the Loop Current), negative = cold, counterclockwise eddies
+            near = [v for (la, lo), v in grid.items() if abs(la - lat) <= 0.3 and abs(lo - lon) <= 0.3]
+            out = {"edge": round(best, 2), "time": rows[0][0],
+                   "sla": round(sum(near) / len(near) * 100, 1) if near else None}
     except (TypeError, KeyError, IndexError, ValueError) as e:
         log.warning("sea height problem: %s", e)
     cache[key] = out
@@ -1764,6 +1786,9 @@ def collect(spot, now, cache):
             if sat_fresh("current edges (altimetry)", hdt, now):
                 got["ssh_edge"], src["ssh_edge"] = (sh["edge"], hdt, None), {
                     "source": "NOAA blended altimetry (CoastWatch)", "age_min": round(max(0, (now - hdt).total_seconds() / 60))}
+                g = gulf_mean_sla() if sh.get("sla") is not None else None
+                if g is not None:
+                    got["ssh_anom"], src["ssh_anom"] = (round(sh["sla"] - g, 1), hdt, None), dict(src["ssh_edge"])
         if ss:
             # A recent satellite reading beats the ocean model for the spot's own temperature (a buoy, which
             # measures the water, still wins). The daily analysis is dated noon UTC the day before it's posted.
@@ -1905,6 +1930,7 @@ def collect(spot, now, cache):
             "sbreak": round(got["sbreak"][0], 2) if "sbreak" in got else None,
             "ssat": round(got["ssat"][0]) if "ssat" in got else None,
             "ssh_edge": got["ssh_edge"][0] if "ssh_edge" in got else None,
+            "ssh_anom": got["ssh_anom"][0] if "ssh_anom" in got else None,
             "tcur": round(abs(tcur["now"]), 1) if tcur else None,
             "tdir": tcur["dir"] if tcur else None,
             "oxy": oxy,
@@ -1919,7 +1945,7 @@ def collect(spot, now, cache):
     if spot.get("marine"):
         na += ["tide", "trange", "level", "sal"]  # clar can come from satellite now
     else:
-        na += (["cur", "sbreak", "ssat", "ssh_edge"] if spot.get("surf") else ["wave", "cur", "sbreak", "ssat", "ssh_edge"])
+        na += (["cur", "sbreak", "ssat", "ssh_edge", "ssh_anom"] if spot.get("surf") else ["wave", "cur", "sbreak", "ssat", "ssh_edge", "ssh_anom"])
     # Optional enrichment fields — don't tank completeness when missing
     na += ["chl", "wcolor", "wdir", "kd490"]
     if not spot["tide"] or spot.get("marine"):
@@ -2968,6 +2994,42 @@ HISTORY = "history.json"
 HIST_DAYS = 14
 HIST_KEYS = ("temp", "sal", "wind", "vis", "wl_anom")     # per spot, one value per run
 
+# After a hurricane or tropical storm passes, coastal marsh water often loses its oxygen for days to weeks
+# (churned organic sediment, rotting debris, surge), with fish kills (LDWF Barataria Basin plan 2023).
+STORM_MI = {"hurricane": 75, "storm": 40}     # storm centre within this distance of an inshore spot counts
+STORM_KEEP_D = 45
+
+def storm_passes(results, cache, now, path=TROPICAL):
+    """Remember when a tropical storm or hurricane centre (NHC current position) passes near each inshore spot,
+    in the station cache, and set conditions["storm"] = {days, hu, name} for 30 days after."""
+    try:
+        with open(path) as f:
+            storms = (json.load(f) or {}).get("storms") or []
+    except (OSError, ValueError, json.JSONDecodeError):
+        storms = []
+    for st in storms:
+        cur = [p for p in st.get("points") or [] if isinstance(p, list) and len(p) >= 4 and p[2] == 0]
+        if not cur or not isinstance(cur[0][3], (int, float)) or cur[0][3] < 34:
+            continue
+        lat, lon, kt = cur[0][0], cur[0][1], cur[0][3]
+        hu = kt >= 64
+        for r in results:
+            if r.get("zone") == "offshore" or r.get("lat") is None:
+                continue
+            if miles(lat, lon, r["lat"], r["lon"]) <= STORM_MI["hurricane" if hu else "storm"]:
+                old = cache.get(("storm", r["id"])) or {}
+                cache[("storm", r["id"])] = {"t": now.isoformat(), "hu": hu or bool(old.get("hu") and old.get("name") == st.get("name")),
+                                 "name": str(st.get("name") or "")[:40]}
+    for k in [k for k, v in cache.items() if isinstance(k, tuple) and k[0] == "storm"
+              and (not isinstance(v, dict) or now - parse_iso(v.get("t")) > timedelta(days=STORM_KEEP_D))]:
+        cache.pop(k, None)
+    for r in results:
+        h = cache.get(("storm", r["id"]))
+        if h:
+            d = (now - parse_iso(h["t"])).total_seconds() / 86400
+            if d <= 30:
+                r["conditions"]["storm"] = {"days": round(d, 1), "hu": bool(h.get("hu")), "name": h.get("name") or ""}
+
 COLD_F = 44            # LDWF's Winter Severity Index counts days with water below 44 F (7 C): "cold issues begin"
 
 def add_cold_days(results, now, path=HISTORY):
@@ -3131,6 +3193,10 @@ def run_once():
                 log.info("ocean.json: %s", ", ".join(k for k in res if k != "generated") or "no layers")
         except Exception:                          # map extras must never break the run
             log.exception("%s failed", name)
+    try:
+        storm_passes(results, cache, now)
+    except Exception:                          # a nice-to-have reading; never fail the run
+        log.exception("storm passes failed")
     save_station_cache(cache)
     fc = {"generated": now.isoformat(), "spots": {r["id"]: r["forecast"] for r in results if r.get("forecast")}}
     carry_forecasts(fc, now)
