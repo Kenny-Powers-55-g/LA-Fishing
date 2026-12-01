@@ -292,7 +292,8 @@ class FullRun(unittest.TestCase):
         self.assertEqual(self.spots["midlump"]["depth_ft"], 206)
         self.assertEqual(self.spots["midlump"]["depth_src"], "published")
         self.assertEqual(self.spots["bullwinkle"]["depth_src"], "NOAA NCEI bathymetry")
-        self.assertIsNone(self.spots["barat"]["depth_ft"])
+        # inshore water never gets a single-point model lookup; Barataria gets its sampled area depth and range
+        self.assertEqual((self.spots["barat"]["depth_src"], self.spots["barat"]["depth_range"]), ("area NOAA depth model", "3-13"))
 
     def test_tides_and_forecast(self):
         self.assertTrue(self.spots["barat"]["tides"])
@@ -856,8 +857,14 @@ class LakeAverageDepth(unittest.TestCase):
         spot = {s["id"]: s for s in ingest.SPOTS}
         self.assertEqual(ingest.bottom_depth(spot["toledo"], {}), (24, "lake average (LDWF)"))
         self.assertEqual(ingest.bottom_depth(spot["salvador"], {}), (6, "lake average"))
-        self.assertEqual(ingest.bottom_depth(spot["barat"], {}), (None, None))
         self.assertEqual(ingest.bottom_depth(spot["swpass"], {}), (45, "channel"))
+        self.assertEqual(ingest.bottom_depth(spot["barat"], {}), (9, "area NOAA depth model"))
+        self.assertEqual(ingest.depth_extra(spot["barat"]), ("3-13", None))
+        self.assertEqual(ingest.bottom_depth(spot["concordia"], {}), (12, "area published"))
+        self.assertEqual(ingest.depth_extra(spot["concordia"]), ("10-15 only", None))
+        for k, a in ingest.AREA_DEPTHS.items():
+            self.assertIn(k, spot)
+            self.assertTrue(a["ft"] is not None or (a["lo"] is not None and a["hi"] > a["lo"]), k)
         for k in ingest.CHANNEL_DEPTH_FT:
             self.assertIn(k, spot)
             self.assertNotIn(k, ingest.LAKE_AVG_DEPTH_FT)
