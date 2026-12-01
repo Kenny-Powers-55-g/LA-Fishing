@@ -4,6 +4,7 @@
   EFFORT.csv:   Year, Month, Basin Name, Activity, Effort (Angler trips), RSE
 Catch per trip by month for each fish, with each basin's trips weighted by the share of that fish's catch it
 holds, smoothed over neighbouring months (more for small samples), floored for fish present all year.
+Several years of exports can be joined into one file each (keep one header row).
 Prints per-trip profiles, then the weights to paste into LA_CREEL_MON."""
 import csv,collections,sys
 if len(sys.argv) != 3:
@@ -14,12 +15,13 @@ MAP={"trout":["Spotted Seatrout"],"whitetrout":["Sand Seatrout","Silver Seatrout
  "drum":["Black Drum"],"flounder":["Southern Flounder"],"mangrove":["Grey Snapper"],"vermilion":["Vermilion Snapper"],"catfish":["Blue Catfish","Channel Catfish","Flathead Catfish"],
  "bass":["Largemouth Bass"],"gar":["Alligator Gar","Spotted Gar"],"mahi":["Dolphin"],"yft":["Yellowfin Tuna"],"blackfin":["Blackfin Tuna"],"spanish":["Spanish Mackerel"],
  "cobia":["Cobia"],"pompano":["Florida Pompano"],"tripletail":["Tripletail"],"kingmack":["King Mackerel"],"wahoo":["Wahoo"],"jack":["Crevalle Jack"],"swordfish":["Swordfish"]}
+NY=len({r["Year"] for r in csv.DictReader(open(E))})   # years in the export
 eff=collections.defaultdict(float)            # (basin, month) -> trips per year
-for r in csv.DictReader(open(E)): eff[(r["Basin Name"],int(r["Month"]))]+=num(r["Effort (Angler trips)"])/7
+for r in csv.DictReader(open(E)): eff[(r["Basin Name"],int(r["Month"]))]+=num(r["Effort (Angler trips)"])/NY
 lan=collections.defaultdict(float)            # (sp, basin, month) -> fish per year
 for r in csv.DictReader(open(L)):
     for k,names in MAP.items():
-        if r["Species Common Name"].strip() in names: lan[(k,r["Basin Name"],int(r["Month"]))]+=num(r["Landings (# of fish)"])/7
+        if r["Species Common Name"].strip() in names: lan[(k,r["Basin Name"],int(r["Month"]))]+=num(r["Landings (# of fish)"])/NY
 basins=sorted({b for b,_ in eff})
 print("trips/month (all basins):",[round(sum(eff[(b,m)] for b in basins)/1000) for m in range(1,13)],"k")
 print("offshore trips/month:   ",[round(eff[("Offshore",m)]/1000,1) for m in range(1,13)],"k")
