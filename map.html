@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-uEiy7V34yPTf5QxvYie52YAOsdBpQfSsQwtEewTHnHg=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-6k76REkCAUYqMe88fCLfBiVqzG3W5iBZuT+09erm5R4=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2027,7 +2027,7 @@ for(const k of["snapper","grouper","mangrove","cubera","amberjack","trigger"])SP
 const SEASON={redfish:[.6,.6,.7,.8,.8,.8,.8,.8,.9,1,1,.8],trout:[.6,.6,.7,.9,1,1,.9,.8,.8,.9,1,.8],
  bass:[.5,.6,.9,1,1,.8,.7,.7,.8,.9,.8,.6],crab:[.2,.2,.4,.6,.8,1,1,1,.9,.7,.4,.2],flounder:[.3,.3,.5,.6,.7,.7,.7,.7,.9,1,1,.5],
  sheepshead:[1,1,1,.8,.6,.5,.5,.5,.6,.7,.8,1],drum:[1,1,1,.8,.6,.5,.5,.5,.6,.7,.8,.9],crappie:[.8,.9,1,.8,.6,.5,.5,.5,.6,.8,.9,.9],
- catfish:[.5,.5,.7,.9,1,1,1,1,.9,.8,.6,.5],yft:[.6,.6,.7,.8,.9,1,1,.9,.8,.8,.8,.7],mahi:[.03,.03,.2,.6,.95,1,1,.85,.7,.45,.12,.03],
+ catfish:[.5,.5,.7,.9,1,1,1,1,.9,.8,.6,.5],yft:[.6,.6,.7,.8,.9,1,1,.9,.8,.8,.8,.7],mahi:[.08,.08,.25,.6,.95,1,1,.9,.75,.5,.2,.08],
  wahoo:[.8,.7,.6,.6,.6,.5,.5,.5,.6,.8,1,.9],snapper:[.5,.5,.6,.7,.9,1,1,.9,.8,.7,.6,.5],amberjack:[.6,.6,.7,.8,.8,.8,.8,.8,.8,.8,.7,.6],
  kingmack:[.1,.1,.2,.5,.8,1,1,1,.9,.6,.3,.1],cobia:[.05,.05,.4,1,1,.8,.7,.6,.5,.4,.1,.05],tripletail:[0,0,.1,.4,.8,1,1,1,.9,.5,.1,0],
  mangrove:[.3,.3,.4,.6,.8,1,1,1,.9,.7,.5,.3],cubera:[.3,.3,.4,.5,.7,1,1,1,.8,.6,.4,.3],blackfin:[.8,.8,.8,.8,.7,.6,.6,.6,.7,.8,.9,.9],
@@ -2162,8 +2162,8 @@ const SP_TUNE={
  spanish:{depth:depth(1,[3,8,60,120]),mon:seas(1.5,[.05,.05,.15,.55,1,1,1,1,1,.8,.3,.05])},
  tarpon:{clar:[1,E({Clear:1,Stained:.85,Muddy:.4})],depth:depth(.5,[5,10,60,100]),mon:seas(2,[0,0,0,.05,.2,.6,1,1,1,.7,.2,0])},
  jack:{mon:seas(1.5,[.05,.05,.3,.6,.9,1,1,1,1,.9,.5,.1])},
- cobia:{cur:[.5],depth:depth(1,[3,8,150,300]),mon:seas(2.5,[.05,.05,.35,.85,1,1,.9,.8,.7,.5,.1,.05])},
- tripletail:{wave:[2.5,TW([-1,0,1.5,4])],wind:[2,TW([-1,0,8,16])],cur:[.5],depth:depth(.5,[2,4,80,200]),mon:seas(2.5,[0,0,.05,.3,.7,1,1,1,.9,.5,.1,0])},
+ cobia:{cur:[.5],depth:depth(1,[3,8,150,300]),mon:seas(2.5,[.1,.12,.35,.85,1,1,.95,.85,.85,.75,.45,.18])},
+ tripletail:{wave:[2.5,TW([-1,0,1.5,4])],wind:[2,TW([-1,0,8,16])],cur:[.5],depth:depth(.5,[2,4,80,200]),mon:seas(2.5,[0,0,.05,.25,.55,.85,1,1,1,.7,.2,0])},
  bass:{level:[1.5,E({Steady:1,Falling:.95,Rising:.55})],rain:[1],wind:[1,TW([-3,1,12,24])],depth:depth(1,[0,2,15,35]),mon:seas(1,[.6,.85,1,1,.85,.7,.6,.6,.7,.9,.9,.65]),
   "+":[{k:"tide",l:"Tide movement",w:1.5,f:E({Incoming:.85,Outgoing:1,Slack:.45}),t:v=>v}]},
  spotbass:{clar:[1],depth:depth(1.2,[2,5,25,45])},
@@ -2175,7 +2175,7 @@ const SP_TUNE={
  gaspergou:{riv:[.3],level:[1.5,E({Rising:1,Steady:.85,Falling:.7})],light:[.8,LITE({Dawn:1,Dusk:1,Daytime:.8,Night:.75})]},
  whitebass:{riv:[.3],mon:seas(1.5,[.6,.95,1,.85,.6,.45,.45,.5,.55,.6,.55,.5])},
  gar:{riv:[.3],mon:seas(1.5,[.15,.15,.35,.65,.9,1,1,1,.9,.7,.4,.2])},
- snapper:{cur:[1,TW([-.6,.1,1.2,2.5])],oxy:[1.5],mon:seas(1,[.65,.65,.7,.8,.9,1,1,.95,.9,.85,.75,.65])},
+ snapper:{cur:[1,TW([-.6,.1,1.2,2.5])],oxy:[1.5],mon:seas(1,[.8,.8,.8,.85,.9,1,1,.95,.9,.9,.85,.8])},
  mangrove:{cur:[1,TW([-.4,.2,1.3,2.5])],oxy:[1.2],mon:seas(1,[.35,.35,.45,.6,.8,.95,1,1,.95,.85,.55,.4])},
  // Cubera gather to spawn on deep and Delta rigs around the full moon in summer, from about 2 days before to
  // 12 days after it (Heyman et al., Belize; Louisiana guide reports put the peak 3-8 days after)
@@ -2188,7 +2188,7 @@ const SP_TUNE={
  grouper:{pres:[0],cur:[1,TW([-.5,0,1,2])],mon:seas(1.5,[.8,.6,.6,.7,.7,.6,.6,.6,.8,.9,1,.9])},
  yft:{sbreak:[1.5,SAT],wave:[1.5,TW([-1,0,3,7])],pres:[0],dtemp:[.5],cur:[1,TW([-.1,.3,2,3.5])],light:[1,LITE({Dawn:1,Dusk:1,Daytime:.7,Night:.75})],mon:seas(1,[.95,.85,.8,.85,1,1,1,1,.8,.75,.85,.95]),temp:[2]},
  blackfin:{sbreak:[1,SAT],vis:visO(1,15),pres:[0],light:[1.5,LITE({Dawn:1,Dusk:1,Daytime:.65,Night:.7})],mon:seas(1,[.85,.85,.9,.9,.8,.65,.6,.6,.7,.85,.95,.9])},
- wahoo:{sbreak:[1.5,SAT],wave:[1.5,TW([-1,0,3,6])],light:[1,LITE({Dawn:1,Dusk:.9,Daytime:.85,Night:.3})],mon:seas(2,[.65,.6,.7,.85,.95,.9,.85,.85,.9,1,.95,.8]),moon:[0],"+":[brightMoon(.5)]},
+ wahoo:{sbreak:[1.5,SAT],wave:[1.5,TW([-1,0,3,6])],light:[1,LITE({Dawn:1,Dusk:.9,Daytime:.85,Night:.3})],mon:seas(2,[.5,.45,.55,.75,.95,1,.95,.9,.95,1,.8,.6]),moon:[0],"+":[brightMoon(.5)]},
  // King mackerel winter over the deep lumps and rigs off the river mouth (Midnight Lump)
  kingmack:{sbreak:[.7],light:[1,LITE({Dawn:1,Dusk:.9,Daytime:.85,Night:.3})],front:[.7],wave:[1.5,TW([-1,0,3,7])],
   mon:{...seas(2.5,[.15,.15,.25,.55,.85,1,1,1,.95,.75,.4,.2]),when:c=>!KING_WINTER.includes(c.spot)},
