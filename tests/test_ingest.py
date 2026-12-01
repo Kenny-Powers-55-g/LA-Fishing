@@ -902,3 +902,31 @@ class ColdDays(unittest.TestCase):
         self.assertNotIn("cold", res[2]["conditions"])
         shutil.rmtree(d)
 
+
+class StormPasses(unittest.TestCase):
+    """A storm centre passing near an inshore spot is remembered (station cache) and shows for 30 days."""
+    def test_pass(self):
+        from datetime import datetime, timedelta, timezone
+        d = tempfile.mkdtemp(); p = os.path.join(d, "t.json")
+        now = datetime(2026, 9, 1, 12, tzinfo=timezone.utc)
+        with open(p, "w") as f:
+            json.dump({"storms": [{"name": "Ida", "points": [[29.3, -90.6, 0, 110, "Hurricane", "x"], [30.5, -90.8, 12, 70, "Hurricane", "y"]]}]}, f)
+        res = [{"id": "near", "zone": "inshore", "lat": 29.26, "lon": -90.66, "conditions": {}},
+               {"id": "far", "zone": "inshore", "lat": 32.7, "lon": -93.9, "conditions": {}},
+               {"id": "off", "zone": "offshore", "lat": 29.3, "lon": -90.6, "conditions": {}}]
+        cache = {}
+        ingest.storm_passes(res, cache, now, path=p)
+        self.assertEqual(res[0]["conditions"]["storm"], {"days": 0.0, "hu": True, "name": "Ida"})
+        self.assertNotIn("storm", res[1]["conditions"]); self.assertNotIn("storm", res[2]["conditions"])
+        # ten days later, no storm in the file: still remembered
+        with open(p, "w") as f:
+            json.dump({"storms": []}, f)
+        res2 = [{"id": "near", "zone": "inshore", "lat": 29.26, "lon": -90.66, "conditions": {}}]
+        ingest.storm_passes(res2, cache, now + timedelta(days=10), path=p)
+        self.assertEqual(res2[0]["conditions"]["storm"]["days"], 10.0)
+        # after 46 days it's forgotten
+        res3 = [{"id": "near", "zone": "inshore", "lat": 29.26, "lon": -90.66, "conditions": {}}]
+        ingest.storm_passes(res3, cache, now + timedelta(days=46), path=p)
+        self.assertNotIn("storm", res3[0]["conditions"]); self.assertNotIn(("storm", "near"), cache)
+        shutil.rmtree(d)
+

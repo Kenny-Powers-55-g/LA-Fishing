@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-rhtU0LbdiZ1JS6OuStAJHO1juSznBotxBUCjw+a9dWw=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-uEiy7V34yPTf5QxvYie52YAOsdBpQfSsQwtEewTHnHg=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2216,6 +2216,12 @@ const doxy=w=>({k:"doxy",l:"Dissolved oxygen",w,f:v=>trap(v,[1.5,4,99,100]),t:v=
 // trout catch (LDWF Jan 2025 freeze report); fish are slow for days after a long cold spell even once it warms.
 const coldDays=w=>({k:"cold",l:"Cold days (below 44°F, last 14)",w,f:v=>v<=0?1:Math.max(.35,1-.65*v/6),t:v=>v===0?"none":v+(v===1?" day":" days")});
 for(const[k,w]of[["trout",2],["whitetrout",1],["redfish",1],["drum",1],["sheepshead",1],["flounder",1]])SP[k].factors.push(coldDays(w));
+// After a hurricane or tropical storm passes nearby, marsh and backwater water often loses its oxygen for days to
+// weeks and fish die or scatter (LDWF Barataria Basin plan 2023). Hurricanes: 0.2 the day after, back to normal
+// in about 3 weeks; tropical storms: 0.5, back in about 10 days. Saltwater fish mostly move out, so they're spared.
+const afterStorm=w=>({k:"storm",l:"Recent storm",w,f:v=>{const full=v.hu?21:10,lo=v.hu?.2:.5;return v.days>=full?1:lo+(1-lo)*v.days/full},
+ t:v=>`${v.hu?"Hurricane":"Tropical storm"}${v.name?" "+v.name:""} passed ${v.days<1.5?"in the last day":Math.round(v.days)+" days ago"}`});
+for(const k of["bass","spotbass","crappie","bream","chinquapin","catfish","choupique","gar","gaspergou"])SP[k].factors.push(afterStorm(2));
 for(const k of["bream","crappie","bass","catfish","gaspergou","crab","chinquapin","spotbass","whitebass","striper"])SP[k].factors.push(doxy(2));
 // River fish key off the level: white bass run upriver on rising water Jan-Apr; gar spawn on spring floods
 {const wb=SP.whitebass.factors.find(F=>F.k==="level");if(wb){SP.whitebass.factors=SP.whitebass.factors.filter(F=>F!==wb).concat([{...wb,w:2,months:[1,2,3,4]},{...wb,w:.5,months:[5,6,7,8,9,10,11,12]}])}
@@ -2574,6 +2580,7 @@ function fcConditions(spot,f,i,ts,depth){
 // One plain sentence for the reading that moves a score most, with its value: "Calm seas (2 ft)",
 // "Slack tide", "Water 58°F, too cold". `good` is the reading's grade (0..1) for this fish.
 function reasonText(R){
+ if(R.k==="storm")return`${R.txt}: low oxygen and fish kills are common in marsh water for a while after`;
  const g=R.v>=.7,b=R.v<=.4,x=R.raw,t=R.txt;
  // Would a higher value grade better? Look a little, then further, either way: below a range's bottom the
  // grade is flat at 0 nearby, so a single small step can't tell "too cold" from "too warm".
@@ -2638,11 +2645,11 @@ function scoreC(spId,c,q,ts=Date.now()){
  // (fresh water reading "good salinity" for a freshwater fish says nothing, so it never leads)
  const sorted=rows.filter(R=>!(R.k==="sal"&&R.v>=.9&&R.raw<1)).sort((a,b)=>Math.abs(b.v-0.5)*b.w-Math.abs(a.v-0.5)*a.w);
  const top=sorted[0];
- const reason=(()=>{const R=rows.filter(R=>R.k==="temp"||R.k==="doxy").sort((a,b)=>a.v-b.v)[0];
+ const reason=(()=>{const R=rows.filter(R=>R.k==="temp"||R.k==="doxy"||R.k==="storm").sort((a,b)=>a.v-b.v)[0];
   return R&&R.v<.375?reasonText(R):top?reasonText(top):""})();
  // A geometric mean alone lets lethal water still score in the 60s (one factor of many). Temperature and measured
  // oxygen are limits, not preferences: below half their subscore they cut the total, down to 15% of it at zero.
- const lim=rows.filter(R=>R.k==="temp"||R.k==="doxy"),lv=lim.length?Math.min(...lim.map(R=>R.v)):1,mult=lv>=.5?1:.15+.85*lv/.5;
+ const lim=rows.filter(R=>R.k==="temp"||R.k==="doxy"||R.k==="storm"),lv=lim.length?Math.min(...lim.map(R=>R.v)):1,mult=lv>=.5?1:.15+.85*lv/.5;
  const limR=mult<.75?lim.reduce((a,b)=>b.v<a.v?b:a):null;
  return{total:Math.round(100*Math.exp(lg/sw)*mult),rows,coverage:sw/tw,limit:mult<1?Math.round(mult*100)/100:null,used:have.length,all:usable.length,
   missing:usable.filter(F=>c[F.k]==null).map(F=>F.l),reason,comm:ct&&have.some(F=>CT[F.k]&&!(PT&&PT[F.k]))?ct:null,tuned:!!(PT&&have.some(F=>PT[F.k]))};

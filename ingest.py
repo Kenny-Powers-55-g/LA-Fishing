@@ -71,7 +71,7 @@ def save_station_cache(cache):
     # only persist the discovery keys (sites / buoys), not live readings
     out = {}
     for k, v in cache.items():
-        if isinstance(k, tuple) and k and k[0] in ("sites", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid", "wtemp"):
+        if isinstance(k, tuple) and k and k[0] in ("sites", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid", "wtemp", "storm"):
             # JSON keys must be strings
             out["|".join(str(x) for x in k)] = v
         elif k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open") and v:
@@ -2968,6 +2968,42 @@ HISTORY = "history.json"
 HIST_DAYS = 14
 HIST_KEYS = ("temp", "sal", "wind", "vis", "wl_anom")     # per spot, one value per run
 
+# After a hurricane or tropical storm passes, coastal marsh water often loses its oxygen for days to weeks
+# (churned organic sediment, rotting debris, surge), with fish kills (LDWF Barataria Basin plan 2023).
+STORM_MI = {"hurricane": 75, "storm": 40}     # storm centre within this distance of an inshore spot counts
+STORM_KEEP_D = 45
+
+def storm_passes(results, cache, now, path=TROPICAL):
+    """Remember when a tropical storm or hurricane centre (NHC current position) passes near each inshore spot,
+    in the station cache, and set conditions["storm"] = {days, hu, name} for 30 days after."""
+    try:
+        with open(path) as f:
+            storms = (json.load(f) or {}).get("storms") or []
+    except (OSError, ValueError, json.JSONDecodeError):
+        storms = []
+    for st in storms:
+        cur = [p for p in st.get("points") or [] if isinstance(p, list) and len(p) >= 4 and p[2] == 0]
+        if not cur or not isinstance(cur[0][3], (int, float)) or cur[0][3] < 34:
+            continue
+        lat, lon, kt = cur[0][0], cur[0][1], cur[0][3]
+        hu = kt >= 64
+        for r in results:
+            if r.get("zone") == "offshore" or r.get("lat") is None:
+                continue
+            if miles(lat, lon, r["lat"], r["lon"]) <= STORM_MI["hurricane" if hu else "storm"]:
+                old = cache.get(("storm", r["id"])) or {}
+                cache[("storm", r["id"])] = {"t": now.isoformat(), "hu": hu or bool(old.get("hu") and old.get("name") == st.get("name")),
+                                 "name": str(st.get("name") or "")[:40]}
+    for k in [k for k, v in cache.items() if isinstance(k, tuple) and k[0] == "storm"
+              and (not isinstance(v, dict) or now - parse_iso(v.get("t")) > timedelta(days=STORM_KEEP_D))]:
+        cache.pop(k, None)
+    for r in results:
+        h = cache.get(("storm", r["id"]))
+        if h:
+            d = (now - parse_iso(h["t"])).total_seconds() / 86400
+            if d <= 30:
+                r["conditions"]["storm"] = {"days": round(d, 1), "hu": bool(h.get("hu")), "name": h.get("name") or ""}
+
 COLD_F = 44            # LDWF's Winter Severity Index counts days with water below 44 F (7 C): "cold issues begin"
 
 def add_cold_days(results, now, path=HISTORY):
@@ -3131,6 +3167,10 @@ def run_once():
                 log.info("ocean.json: %s", ", ".join(k for k in res if k != "generated") or "no layers")
         except Exception:                          # map extras must never break the run
             log.exception("%s failed", name)
+    try:
+        storm_passes(results, cache, now)
+    except Exception:                          # a nice-to-have reading; never fail the run
+        log.exception("storm passes failed")
     save_station_cache(cache)
     fc = {"generated": now.isoformat(), "spots": {r["id"]: r["forecast"] for r in results if r.get("forecast")}}
     carry_forecasts(fc, now)
