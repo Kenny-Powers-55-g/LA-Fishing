@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-vfI+P7f5APV2GFIFmy/EWd6mwKGH4kneZn6/FIFKap4=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-B373F69fNnS5bKBKyAVSRevASVhp80QrywwuB3Ewles=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1637,7 +1637,7 @@ svg.hs .hs-l{font-size:13px;font-weight:700;fill:var(--ink-2)}svg.hs .hs-t{font-
  <section class="card"><div id="spbar"></div><div class="tabs" id="tabs"></div>
   <div class="depth-bar">
    <label for="depthIn">Fishing depth (ft)</label>
-   <input id="depthIn" type="number" min="0" max="2000" step="1" placeholder="e.g. 25" inputmode="numeric">
+   <input id="depthIn" type="number" min="1" max="2000" step="1" placeholder="e.g. 25" inputmode="numeric">
    <span class="note" id="depthHint">Optional — used for species depth fit</span>
   </div>
   <h3>Spots, best first</h3><div id="ranks"></div></section>
@@ -2586,10 +2586,12 @@ let DATA=null,FC=null,sp="redfish",sel=null;
 const ocEvent=n=>{try{if(window.ocCount)window.ocCount.event(n)}catch(e){}};
 const $=id=>document.getElementById(id);
 
+// Blank or 0 means "not set": nobody fishes at 0 ft, and a saved 0 used to drag every depth-sensitive fish to Poor.
 function userDepth(){
+ const ok=v=>v!==null&&v!==""&&!isNaN(+v)&&+v>0;
  const el=$("depthIn");
- if(el&&el.value!==""&&!isNaN(+el.value))return +el.value;
- try{const v=localStorage.getItem("la-fish-depth");if(v!==null&&v!==""&&!isNaN(+v))return +v}catch(e){}
+ if(el&&el.value!=="")return ok(el.value)?+el.value:null;
+ try{const v=localStorage.getItem("la-fish-depth");if(ok(v))return +v}catch(e){}
  return null;
 }
 // The readings a score uses are the same for every fish at a spot, and working out the moon, light and
@@ -5503,13 +5505,14 @@ async function load(isRefresh){
   document.querySelector('#bnav [data-nav="map"]').onclick=()=>{closeSheet();if(document.body.classList.contains("nomap"))setMapHidden(false);setMapFull(!document.body.classList.contains("mapfull"))};
   // Depth preference
   const dIn=$("depthIn");
-  try{const saved=localStorage.getItem("la-fish-depth");if(saved!=null)dIn.value=saved}catch(e){}
+  try{const saved=localStorage.getItem("la-fish-depth");if(saved!=null&&+saved>0)dIn.value=saved;else if(saved!=null)localStorage.removeItem("la-fish-depth")}catch(e){}
   dIn.onchange=dIn.oninput=()=>{
-   try{if(dIn.value==="")localStorage.removeItem("la-fish-depth");else localStorage.setItem("la-fish-depth",dIn.value)}catch(e){}
-   $("depthHint").textContent=dIn.value===""?"Optional — used for species depth fit":`Scoring with ${dIn.value} ft`;
+   const set=dIn.value!==""&&+dIn.value>0;
+   try{if(!set)localStorage.removeItem("la-fish-depth");else localStorage.setItem("la-fish-depth",dIn.value)}catch(e){}
+   $("depthHint").textContent=!set?"Optional — used for species depth fit":`Scoring with ${dIn.value} ft`;
    render();
   };
-  if(dIn.value)$("depthHint").textContent=`Scoring with ${dIn.value} ft`;
+  if(dIn.value&&+dIn.value>0)$("depthHint").textContent=`Scoring with ${dIn.value} ft`;
   // Private catch log
   $("lognew").onclick=()=>{logFormOpen(true);const a=$("logSp"),b=$("logSpot");if(a&&!a.dataset.touched&&SP[sp])a.value=sp;if(b&&!b.dataset.touched&&sel)b.value=sel;
    $("logDate").value=localDate();sharePreview();baitHint();$("logwrap").scrollIntoView({behavior:"smooth",block:"start"});const c=$("logForm").querySelector(".resbtns .on");if(c)setTimeout(()=>c.focus({preventScroll:true}),300)};
