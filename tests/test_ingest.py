@@ -857,6 +857,10 @@ class LakeAverageDepth(unittest.TestCase):
         self.assertEqual(ingest.bottom_depth(spot["toledo"], {}), (24, "lake average (LDWF)"))
         self.assertEqual(ingest.bottom_depth(spot["salvador"], {}), (6, "lake average"))
         self.assertEqual(ingest.bottom_depth(spot["barat"], {}), (None, None))
+        self.assertEqual(ingest.bottom_depth(spot["swpass"], {}), (45, "channel"))
+        for k in ingest.CHANNEL_DEPTH_FT:
+            self.assertIn(k, spot)
+            self.assertNotIn(k, ingest.LAKE_AVG_DEPTH_FT)
         for k, (ft, src) in ingest.LAKE_AVG_DEPTH_FT.items():
             self.assertIn(k, spot)
             self.assertTrue(0 < ft < 200 and src in ("LDWF", "published"))

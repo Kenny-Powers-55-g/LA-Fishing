@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-wjf7+WZo7jvu/XXAwPocCw3pW8Z0hY98HP5XsIAiVlg=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-eglTmljEo9+suWWE13MDCxX/xCD0grIQnKNElMq+xb0=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1768,7 +1768,7 @@ function closedNow(p,ts=Date.now()){
  const inside=wins.some(([[a,b],[c,e]])=>{const from=a*100+b,to=c*100+e;return from<=to?n>=from&&n<=to:n>=from||n<=to});   // also handles Dec-Feb style closures
  return inside?`Closed season (${p.closedTxt}). Release only. Verify with ${p.closedSrc||"LDWF"}`:null}
 // Offshore building blocks (ranges are starting guesses, not researched values)
-const wave=w=>({k:"wave",l:"Wave height",w,f:v=>trap(v,[-1,0,2,6]),t:v=>v+" ft"});
+const wave=w=>({k:"wave",l:"Wave height",w,f:v=>trap(v,[-1,0,2,6]),t:v=>v<1?"under 1 ft":v+" ft"});
 const sbreak=w=>({k:"sbreak",l:"Temp break (satellite)",w,f:v=>.45+.55*trap(v,[0,.6,3,6]),t:v=>v+" °F/mi"});
 const cur=(w,hi=3)=>({k:"cur",l:"Current speed",w,f:v=>trap(v,[-.1,.2,1.5,hi]),t:v=>v+" kt"});
 const windO=w=>({k:"wind",l:"Wind",w,f:v=>trap(v,[-1,0,9,20]),t:v=>v+" mph"});
@@ -2105,7 +2105,8 @@ for(const[k,p]of Object.entries(SP))for(const F of p.factors)if(F.k==="oxy"){con
 // Water level against the tide table: a north-wind drain-out or a south-wind flood (feet). Redfish and
 // flounder feed on the edges when water is a little low; a blowout or a flood scatters them.
 const pw=pts=>v=>{if(v<=pts[0][0])return pts[0][1];for(let i=1;i<pts.length;i++)if(v<=pts[i][0]){const[a,fa]=pts[i-1],[b,fb]=pts[i];return fa+(fb-fa)*(v-a)/(b-a)}return pts[pts.length-1][1]};
-const wlAnom=(w,pts)=>({k:"wl_anom",l:"Water vs tide table",w,f:pw(pts),t:v=>(v>0?"+":"")+v+" ft"});
+const wlTxt=v=>{const r=Math.round(v*10)/10;return r===0?"even":(r>0?"+":"")+r.toFixed(1)+" ft"};
+const wlAnom=(w,pts)=>({k:"wl_anom",l:"Water vs tide table",w,f:pw(pts),t:wlTxt});
 SP.redfish.factors.push(wlAnom(1,[[-1.6,.45],[-1,.9],[-.6,1],[-.2,1],[.2,.85],[.6,.7],[1.2,.5],[2,.4]]));
 SP.flounder.factors.push(wlAnom(1,[[-2,.5],[-1.5,1],[-.2,1],[.5,.8],[.6,.6]]));
 // River diversions: an open spillway or a big diversion flow freshens and muddies the water downstream
@@ -2194,8 +2195,8 @@ const sshEdge=w=>({k:"ssh_edge",l:"Current edge (eddy or Loop Current)",w,f:v=>.
 for(const[k,w]of[["yft",1.5],["marlin",1.5],["wahoo",1],["mahi",1],["blackfin",.7]])SP[k].factors.push(sshEdge(w));
 // Surf height at the beaches (and seas at the nearshore rigs): pompano want a gentle surf with a little wave
 // action, Spanish and bull reds tolerate more
-SP.pompano.factors.push({k:"wave",l:"Surf height",w:2,f:v=>trap(v,[-1,0,2,4]),t:v=>v+" ft"});
-for(const k of["spanish","bullred"])SP[k].factors.push({k:"wave",l:"Surf height",w:1.5,f:v=>trap(v,[-1,0,3,6]),t:v=>v+" ft"});
+SP.pompano.factors.push({k:"wave",l:"Surf height",w:2,f:v=>trap(v,[-1,0,2,4]),t:v=>v<1?"under 1 ft":v+" ft"});
+for(const k of["spanish","bullred"])SP[k].factors.push({k:"wave",l:"Surf height",w:1.5,f:v=>trap(v,[-1,0,3,6]),t:v=>v<1?"under 1 ft":v+" ft"});
 // Dissolved oxygen where a gauge measures it (Lake Palourde, from the Morgan City gauge): under about 2 mg/L most
 // fish leave or stop feeding; 4 and up is fine. Choupique and gar breathe air, so they don't care.
 const doxy=w=>({k:"doxy",l:"Dissolved oxygen",w,f:v=>trap(v,[1.5,4,99,100]),t:v=>v+" mg/L"});
@@ -2372,7 +2373,7 @@ function tideChart(spot,now=Date.now()){
  const nv=lvl(now),nx=X(now);
  return`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Predicted tide for the next 30 hours" style="width:100%;height:auto;display:block;margin:4px 0 8px">
   <path d="${d}L${W} ${H}L0 ${H}Z" fill="var(--ac)" opacity=".12"/><path d="${d}" fill="none" stroke="var(--ac)" stroke-width="2"/>
-  <line x1="${nx}" x2="${nx}" y1="4" y2="${H}" stroke="var(--tx)" stroke-dasharray="3 3" opacity=".5"/>${nv!=null?`<circle cx="${nx}" cy="${Y(nv).toFixed(1)}" r="5" fill="var(--tx)"/><text x="${nx+7}" y="12" font-size="11" fill="var(--tx)">now ${nv.toFixed(1)} ft</text>`:""}${lab}</svg>`;
+  <line x1="${nx}" x2="${nx}" y1="4" y2="${H}" stroke="var(--tx)" stroke-dasharray="3 3" opacity=".5"/>${nv!=null?`<circle cx="${nx}" cy="${Y(nv).toFixed(1)}" r="5" fill="var(--tx)"/><text x="${nx+7}" y="12" font-size="11" fill="var(--tx)">tide now ${(Math.abs(nv)<0.05?0:nv).toFixed(1)} ft</text>`:""}${lab}</svg>`;
 }
 // Visibility text with where it came from
 function visText(c,q){
@@ -2385,7 +2386,7 @@ function visText(c,q){
 function riverPanel(spot){
  const g=spot.river&&DATA.rivers&&DATA.rivers[spot.river];if(!g)return"";
  const fs=g.levels&&(g.levels.minor||g.levels.action),wd=t=>new Date(t).toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"});
- const line=x=>`<b>${esc(x.name)}</b>: ${x.stage} ft${x.d24!=null?`, ${x.d24>0?"up":"down"} ${Math.abs(x.d24).toFixed(1)} ft in 24 h`:""}${x.flow_kcfs?` · ${x.flow_kcfs.toLocaleString()}k cfs`:""}`;
+ const line=x=>`<b>${esc(x.name)}</b>: ${x.stage} ft${x.d24!=null?(Math.abs(x.d24)<0.05?", steady over 24 h":`, ${x.d24>0?"up":"down"} ${Math.abs(x.d24).toFixed(1)} ft in 24 h`):""}${x.flow_kcfs?` · ${x.flow_kcfs.toLocaleString()}k cfs`:""}`;
  let h=`<div class="spotnote river"><div>${line(g)}${fs?` · flood stage ${fs} ft`:""}</div>`;
  if(g.crest)h+=`<div class="note">Forecast high ${(+g.crest.stage).toFixed(1)} ft on ${wd(g.crest.time)}.</div>`;
  if(g.upstream)h+=`<div class="note">Upstream: ${line(g.upstream)}</div>`;
@@ -2915,7 +2916,7 @@ function compareSpots(){
   ["Salinity",x=>x.c.sal!=null?x.c.sal+" ppt":"—"],
   ["Tide",x=>x.c.tide||"—"],
   ["Tidal current",x=>x.c.tcur!=null?`${x.c.tcur} kt ${(x.c.tdir||"").toLowerCase()}`:"—"],
-  ["Waves",x=>x.c.wave!=null?x.c.wave+" ft":"—"],
+  ["Waves",x=>x.c.wave!=null?(x.c.wave<1?"under 1 ft":x.c.wave+" ft"):"—"],
   ["Alerts",x=>(x.s.alerts||[]).length?`<span style="color:var(--r)">${esc(x.s.alerts.map(a=>a.event).join(", "))}</span>`:"None"]];
  const opt=cur=>DATA.spots.map(s=>`<option value="${s.id}"${s.id===cur?" selected":""}>${esc(s.name)}</option>`).join("");
  el.innerHTML=`<h3>Compare spots: ${SP[sp].name}</h3><div style="overflow-x:auto"><table class="cmp"><tr><th></th>${R.map((x,i)=>`<th><select data-cmp="${i}" aria-label="Spot ${i+1}">${opt(x.s.id)}</select></th>`).join("")}</tr>
@@ -4015,19 +4016,19 @@ function render(){
  if(offshore)h+=`<section class="ww" id="windwaves" aria-labelledby="wwt"></section>`;
  if(!r.gate)h+=driversHTML(r);
  // ---- 3. The readings that matter most for this kind of water; everything else one tap away
- const lakeAvg=/^lake average/.test(spot.depth_src||"");
- const depthTxt=spot.depth_ft!=null?(lakeAvg?`about ${spot.depth_ft} ft average <span class="note">(${/LDWF/.test(spot.depth_src)?"LDWF survey":"published"}; deeper in channels and holes)</span>`
+ const lakeAvg=/^lake average/.test(spot.depth_src||""),chan=spot.depth_src==="channel";
+ const depthTxt=spot.depth_ft!=null?(chan?`about ${spot.depth_ft} ft in the channel <span class="note">(maintained depth; much shallower outside it)</span>`:lakeAvg?`about ${spot.depth_ft} ft average <span class="note">(${/LDWF/.test(spot.depth_src)?"LDWF survey":"published"}; deeper in channels and holes)</span>`
   :`${spot.depth_ft.toLocaleString()} ft <span class="note">(${spot.depth_src==="published"?"published":"model"})</span>`):null;
  const ln=spot.launch,launchTxt=ln?`${esc(ln.name)} <span class="note">${ln.mi} mi${ln.note?" · "+esc(ln.note):""} · <a href="https://www.google.com/maps/dir/?api=1&destination=${(+ln.lat).toFixed(5)},${(+ln.lon).toFixed(5)}" target="_blank" rel="noopener">Directions</a></span>`:null;
- const fullGrid=`<div class="grid">${launchTxt?cell("Nearest launch",launchTxt):""}${depthTxt?cell(lakeAvg?"Typical depth":"Depth here",depthTxt):""}${cell("Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?" (est.)":""))}${cell("Wind",windShown(spot,c))}${cell("Wind dir",wdirTxt)}${cell("Pressure",c.pres)}
+ const fullGrid=`<div class="grid">${launchTxt?cell("Nearest launch",launchTxt):""}${depthTxt?cell(chan?"Channel depth":lakeAvg?"Typical depth":"Depth here",depthTxt):""}${cell("Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?" (est.)":""))}${cell("Wind",windShown(spot,c))}${cell("Wind dir",wdirTxt)}${cell("Pressure",c.pres)}
   ${(q.not_applicable||[]).includes("tide")?"":cell("Tide",c.tide)}${(q.not_applicable||[]).includes("sal")?"":cell("Salinity",c.sal," ppt")}
   ${(q.not_applicable||[]).includes("clar")?"":cell("Clarity",clarTxt)}
   ${c.vis!==undefined?cell("Visibility",visText(c,q)):cell("Water color",wcolorHtml)}${c.sbreak!=null?cell("Temp break",c.sbreak+" °F/mi")+cell("Satellite SST",c.ssat,"°F"):""}${cell("Clouds",c.cloud,"%")}
   ${cell("Water temp 24h",c.dtemp==null?null:T(c.dtemp,"°F"))}${cell("Rain 48h",c.rain," in")}${cell("Air temp 24h",c.front==null?null:T(c.front,"°F"))}
-  ${(q.not_applicable||[]).includes("level")?"":cell("Water level",c.level)}${(q.not_applicable||[]).includes("trange")?"":cell("Tide swing",c.trange," ft")}${c.wl_anom!=null?cell("Water vs tide table",(c.wl_anom>0?"+":"")+c.wl_anom.toFixed(1)+" ft"):""}${c.riv?cell("River",c.riv.pct+"% of flood"):""}${c.wave!=null?cell("Waves",c.wave," ft")+cell("Current",c.cur," kt"):""}${c.tcur!=null?cell("Tidal current",`${c.tcur} kt ${(c.tdir||"").toLowerCase()}`):""}${c.oxy?cell("Bottom oxygen",c.oxy==="Low"?"Low (dead zone)":"OK"):""}${cell("Light",c.light)}${cell("Moon",moonLabel(moonPhase()))}${c.depth!=null?cell("Your depth",c.depth," ft"):""}</div>`;
+  ${(q.not_applicable||[]).includes("level")?"":cell("Water level",c.level)}${(q.not_applicable||[]).includes("trange")?"":cell("Tide swing",c.trange," ft")}${c.wl_anom!=null?cell("Water vs tide table",wlTxt(c.wl_anom)==="even"?"right on it":wlTxt(c.wl_anom)):""}${c.riv?cell("River",c.riv.pct+"% of flood"):""}${c.wave!=null?cell("Waves",c.wave," ft")+cell("Current",c.cur," kt"):""}${c.tcur!=null?cell("Tidal current",`${c.tcur} kt ${(c.tdir||"").toLowerCase()}`):""}${c.oxy?cell("Bottom oxygen",c.oxy==="Low"?"Low (dead zone)":"OK"):""}${cell("Light",c.light)}${cell("Moon",moonLabel(moonPhase()))}${c.depth!=null?cell("Your depth",c.depth," ft"):""}</div>`;
  const nap=k=>(q.not_applicable||[]).includes(k);
  const key=spot.zone==="offshore"
-  ?[["Water temp",c.temp,"°F"],["Wind",windShown(spot,c,true),""],["Waves",c.wave," ft"],["Current",c.cur," kt"],
+  ?[["Water temp",c.temp,"°F"],["Wind",windShown(spot,c,true),""],["Waves",c.wave==null?null:c.wave<1?"under 1 ft":c.wave+" ft",""],["Current",c.cur," kt"],
     ["Temp break",c.sbreak!=null?c.sbreak+" °F/mi":null,""],[c.vis!==undefined?"Visibility":"Water color",c.vis!==undefined?visText(c,q):wcolorHtml,""]]
   :[["Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?` <span class="note">est.</span>`:""),""],["Wind",windShown(spot,c,true),""],nap("tide")?null:["Tide",c.tide!=null?c.tide+(c.trange!=null&&!nap("trange")?` <span class="note">${c.trange} ft swing</span>`:""):null,""],
     nap("clar")?null:["Clarity",c.vis!==undefined&&c.vis!=null?visText(c,q):clarTxt,""],["Pressure",c.pres,""],nap("sal")?null:["Salinity",c.sal," ppt"]];
