@@ -1161,6 +1161,62 @@ CHANNEL_DEPTH_FT = {
     "swpass": 45, "cameron": 43, "lakecharles": 40, "fourchon": 27, "dulac": 15, "ouachita": 9,
 }
 
+# Typical depth and range for bays, marsh and beaches with no single published figure. "NOAA depth model" ones
+# are sampled from NOAA NCEI's coastal elevation mosaic (CUDEM): ~33-49 points within 2 miles of the spot
+# (half a mile for beaches), keeping water deeper than 1 ft; ft = median, lo-hi = middle half of the points.
+# Spots beside the Mississippi keep the river channel apart in "note". Published ones list their sources in
+# the comment. Shown as a typical depth with a range; never used in scoring.
+AREA_DEPTHS = {
+    "barat": dict(ft=9, lo=3, hi=13, src="NOAA depth model"),
+    "biloximarsh": dict(ft=6, lo=5, hi=8, src="NOAA depth model"),
+    "chandeleur": dict(ft=8, lo=4, hi=12, src="NOAA depth model"),
+    "pelto": dict(ft=5, lo=5, hi=7, src="NOAA depth model"),
+    "vermilion": dict(ft=6, lo=4, hi=8, src="NOAA depth model"),        # NOAA survey H11669: parts 5-10 ft
+    "rigolets": dict(ft=13, lo=6, hi=28, src="NOAA depth model"),
+    "marshisland": dict(ft=10, lo=3, hi=17, src="NOAA depth model"),
+    "shellbeach": dict(ft=8, lo=8, hi=9, src="NOAA depth model"),
+    "goldenmeadow": dict(ft=3, lo=2, hi=4, src="NOAA depth model"),
+    "fourleague": dict(ft=5, lo=4, hi=6, src="NOAA depth model"),
+    "tchefuncte": dict(ft=8, lo=5, hi=10, src="NOAA depth model"),      # Waterway Guide: 6-10 ft at Madisonville
+    "chef": dict(ft=None, lo=7, hi=33, src="NOAA depth model"),         # the pass has deep scour holes
+    "venice": dict(ft=6, lo=5, hi=10, src="NOAA depth model", note="river channel about 57 ft"),
+    "palh": dict(ft=3, lo=2, hi=4, src="NOAA depth model", note="river channel about 75 ft"),
+    "empire": dict(ft=1, lo=1, hi=3, src="NOAA depth model", note="river channel about 50 ft"),
+    "myrtlegrove": dict(ft=3, lo=2, hi=4, src="NOAA depth model", note="river channel about 85 ft"),
+    "gibeach": dict(ft=2, lo=1, hi=4, src="NOAA depth model", note="near shore"),
+    "holly": dict(ft=5, lo=4, hi=8, src="NOAA depth model", note="near shore"),
+    "rutherford": dict(ft=2, lo=2, hi=3, src="NOAA depth model", note="near shore"),
+    # Published: USGS WRI 98-4243 (2,824 acres, 63,400 acre-ft, over half the lake 22.9 ft+); Louisiana Sportsman 20-30
+    "bruin": dict(ft=22, lo=20, hi=30, src="published"),
+    "concordia": dict(ft=None, lo=10, hi=15, src="published"),          # Louisiana Sportsman 10-15; Game & Fish ~10
+    "povertypoint": dict(ft=7, lo=None, hi=None, src="published"),      # Game & Fish: 7.4 ft average
+    "henderson": dict(ft=None, lo=6, hi=8, src="published", note="bayous and inlets"),   # Game & Fish
+    "atch": dict(ft=5, lo=None, hi=None, src="published", note="Lake Fausse Pointe; canals 10-12 ft"),  # LDWF plan / La. Sportsman
+    "pearl": dict(ft=5, lo=None, hi=None, src="published", note="swamp; deeper when the river is up"),  # OutdoorHub
+    "whitelake": dict(ft=None, lo=4.5, hi=7, src="published"),         # USGS FS 2014-3080: 4.5 ft; older study ~7 ft
+    "grandlake": dict(ft=7, lo=None, hi=None, src="published"),        # USGS FS 2013-3076
+    # Coastal marsh: mostly channel depths or whole-estuary averages, labelled as such in "note"
+    "houma": dict(ft=None, lo=11, hi=15, src="published", note="Houma Navigation Canal; the bayous are shallower"),  # USACE HNC report
+    "mechant": dict(ft=None, lo=3, hi=10, src="published", note="Caillou (Sister) Lake"),          # 1-3 m, Caillou Lake study
+    "lafitte": dict(ft=6, lo=None, hi=None, src="published", note="Lake Salvador; Barataria Waterway 4-11 ft"),
+    "blackbay": dict(ft=2, lo=None, hi=None, src="published", note="average for the whole Breton Sound estuary"),  # USGS, 0.7 m
+    "delacroix": dict(ft=2, lo=None, hi=None, src="published", note="average for the whole Breton Sound estuary"),
+    "hopedale": dict(ft=2, lo=None, hi=None, src="published", note="average for the whole Breton Sound estuary"),
+    "leeville": dict(ft=None, lo=23, hi=27, src="published", note="Bayou Lafourche channel near Fourchon; the marsh is much shallower"),
+    "intracoastal": dict(ft=12, lo=None, hi=None, src="published", note="Intracoastal Waterway channel; the marsh is much shallower"),
+    "rockefeller": dict(ft=12, lo=None, hi=None, src="published", note="Freshwater Bayou Canal; the marsh ponds are much shallower"),
+}
+
+def depth_extra(spot):
+    """depth_range ("3-13") and depth_note for spots in AREA_DEPTHS, else (None, None)."""
+    a = AREA_DEPTHS.get(spot["id"])
+    if not a:
+        return None, None
+    rng = f"{a['lo']}-{a['hi']}" if a.get("lo") is not None and a.get("hi") is not None and a["hi"] > a["lo"] else None
+    if rng and a.get("ft") is None:
+        rng += " only"            # no published typical value: the page shows the range alone (depth_ft is its midpoint)
+    return rng, a.get("note")
+
 def bottom_depth(spot, cache):
     """Water depth at a spot in feet and where it came from. A published depth in SPOTS wins;
     otherwise offshore spots are looked up once and kept in the station cache."""
@@ -1171,6 +1227,10 @@ def bottom_depth(spot, cache):
         return ft, "lake average (LDWF)" if src == "LDWF" else "lake average"
     if spot["id"] in CHANNEL_DEPTH_FT:
         return CHANNEL_DEPTH_FT[spot["id"]], "channel"
+    if spot["id"] in AREA_DEPTHS:
+        a = AREA_DEPTHS[spot["id"]]
+        ft = a["ft"] if a["ft"] is not None else round((a["lo"] + a["hi"]) / 2)
+        return ft, "area " + a["src"]
     if not spot.get("marine"):                 # marsh, bays and bayous: a point value misleads
         return None, None
     key = ("depth", spot["id"])
@@ -1853,9 +1913,10 @@ def collect(spot, now, cache):
     missing = [k for k, v in cond.items() if v is None and k not in na]
     applicable = len(cond) - len(na)
     depth_ft, depth_src = bottom_depth(spot, cache)
+    depth_range, depth_note = depth_extra(spot)
     mzone = marine_zone(spot, cache)
     return {"id": spot["id"], "name": spot["name"], "lat": spot["lat"], "lon": spot["lon"],
-            "depth_ft": depth_ft, "depth_src": depth_src, "note": spot.get("note"), "river": spot.get("river"), "mzone": mzone,
+            "depth_ft": depth_ft, "depth_src": depth_src, "depth_range": depth_range, "depth_note": depth_note, "note": spot.get("note"), "river": spot.get("river"), "mzone": mzone,
             "updated": now.isoformat(),
             "zone": "offshore" if spot.get("marine") else "inshore",
             "alerts": get_alerts(spot["lat"], spot["lon"]),
