@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-pZcXIFSCGDylaPxYTl1banrOUVGYiiC7LSgLSHUIijQ=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-q0OZCasUgGScUiMw4cRyFSGcpvqeYXbtDcGSUAwDbIw=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1883,12 +1883,12 @@ const SP={
  yft:{name:"Yellowfin Tuna",zone:"offshore",gate:offGate,factors:[sbreak(2),visO(1.5,30),
   {k:"temp",l:"Sea temp",w:3,f:v=>trap(v,[66,72,86,92]),t:v=>v+"°F"},wave(2),windO(1),cur(1),presO(1),dtemp(1),light(1)]},
  mahi:{name:"Mahi-Mahi",zone:"offshore",gate:offGate,factors:[sbreak(2),visO(1.5,25),
-  {k:"temp",l:"Sea temp",w:3,f:v=>trap(v,[68,74,84,91]),t:v=>v+"°F"},wave(2),windO(1),presO(1),dtemp(1),light(1),depth(1.5,[20,40,150,300])]},
+  {k:"temp",l:"Sea temp",w:3,f:v=>trap(v,[68,74,84,89]),t:v=>v+"°F"},wave(2),windO(1),presO(1),dtemp(1),light(1),depth(1.5,[20,40,150,300])]},
  wahoo:{name:"Wahoo",zone:"offshore",gate:offGate,factors:[sbreak(2),visO(1.5,30),
   {k:"temp",l:"Sea temp",w:3,f:v=>trap(v,[65,70,84,90]),t:v=>v+"°F"},wave(2),windO(1),cur(1),light(1),depth(1.5,[40,60,200,400])]},
  snapper:{name:"Red Snapper",zone:"offshore",note:LIM,gate:offGate,factors:[
   {k:"temp",l:"Sea temp",w:0.7,f:v=>trap(v,[54,64,90,95]),t:v=>v+"°F"},wave(3),windO(2),cur(2,2.5),presO(1),depth(2,[25,50,300,480])]},
- amberjack:{name:"Amberjack",zone:"offshore",closed:[[1,1],[8,31]],closedTxt:"Jan 1 – Aug 31; the season opens Sept 1 and closes when the catch target is reached",closedSrc:"NOAA Fisheries and LDWF",note:LIM,gate:offGate,factors:[
+ amberjack:{name:"Amberjack",zone:"offshore",closed:[[[1,1],[8,31]],[[11,1],[12,31]]],closedTxt:"Jan 1 – Aug 31 and Nov 1 – Dec 31; open Sept 1 – Oct 31 until the catch target is reached (LDWF 2026 regulations)",closedSrc:"NOAA Fisheries and LDWF",note:LIM,gate:offGate,factors:[
   {k:"temp",l:"Sea temp",w:1,f:v=>trap(v,[58,64,86,92]),t:v=>v+"°F"},wave(3),windO(2),cur(2,2.5),light(1),depth(2,[50,80,250,400])]},
  kingmack:{name:"King Mackerel",zone:"offshore",gate:offGate,factors:[sbreak(1),visO(1,15),
   {k:"temp",l:"Sea temp",w:3,f:v=>trap(v,[64,70,87,93]),t:v=>v+"°F"},wave(2),windO(1),light(1),front(1),depth(1.5,[15,30,100,200])]},
@@ -2015,13 +2015,13 @@ for(const[k,w]of[["mahi",1.5],["tripletail",1.5],["wahoo",.7],["cobia",.5]])SP[k
 // Cold-front timing for every inshore fish; shrimp runs for the fish that chase shrimp
 for(const[k,p]of Object.entries(SP))if((p.zone||"inshore")==="inshore")p.factors.push(fphase(k==="crab"?.6:k==="catfish"?.8:1.2));
 for(const[k,w]of[["trout",1.5],["redfish",1],["flounder",1],["bullred",.7],["drum",.5]])SP[k].factors.push(shrimp(w));
-for(const[k,w,band]of[["yft",1,[100,300,20000,30000]],["blackfin",1,[25,60,3000,12000]],["wahoo",1,[60,150,8000,12000]],["mahi",1,[60,150,30000,40000]],
+for(const[k,w,band]of[["yft",1.2,[100,600,20000,30000]],["blackfin",1,[25,60,3000,12000]],["wahoo",1,[60,150,8000,12000]],["mahi",1,[60,150,30000,40000]],
  ["marlin",2,[300,800,30000,40000]],["swordfish",2.5,[600,1100,6000,12000]],["kingmack",1,[8,20,300,800]],["grouper",1.5,[40,70,400,1000]],["trigger",2,[40,60,180,300]],
  ["snapper",1.5,[20,45,260,400]],["mangrove",1.5,[10,30,180,350]],["cubera",1.2,[30,50,320,500]],["vermilion",1.5,[50,90,300,450]],["amberjack",1.5,[40,70,350,600]]])SP[k].factors.push(bdepth(w,band));
 // Deep-water fish can't be found over shallow water (and reef fish not over the abyss)
 for(const[k,lo,hi,txt]of[["marlin",200,null,"Too shallow for blue marlin"],["swordfish",400,null,"Too shallow for swordfish"],["grouper",null,1200,"Too deep for the groupers you can target"],["trigger",null,400,"Too deep for triggerfish"]]){
  const g=SP[k].gate;SP[k].gate=c=>g(c)||(c.bdepth!=null&&(lo!=null&&c.bdepth<lo||hi!=null&&c.bdepth>hi)?`${txt} (${c.bdepth.toLocaleString()} ft of water)`:null)}
-for(const k of["snapper","grouper","mangrove","cubera","amberjack","trigger"])SP[k].factors.push({k:"oxy",l:"Bottom oxygen",w:k==="amberjack"?.7:2,f:E({OK:1,Low:.15}),t:v=>v==="Low"?"Low (dead zone)":"OK"});
+for(const k of["snapper","grouper","mangrove","cubera","amberjack","trigger"])SP[k].factors.push({k:"oxy",l:"Bottom oxygen",w:k==="snapper"?2:k==="amberjack"?.7:1,f:E({OK:1,Low:.15}),t:v=>v==="Low"?"Low (dead zone)":"OK"});
 // Season guide (12 monthly weights, January first). Species with a time-of-year factor use its
 // weights; the rest are a rough guide from general Louisiana fishing patterns, not a survey.
 const SEASON={redfish:[.6,.6,.7,.8,.8,.8,.8,.8,.9,1,1,.8],trout:[.6,.6,.7,.9,1,1,.9,.8,.8,.9,1,.8],
@@ -2052,9 +2052,10 @@ const PRES_IN=E({Falling:1,Steady:.85,Rising:.65}),PRES_OFF=E({Falling:.9,Steady
 const TRANGE_F=v=>.35+.65*trap(v,[0,.6,2.5,4]);
 const TIDE=(o)=>E({Incoming:o.In??1,Outgoing:o.Out??1,Slack:o.Slack});
 const LM=(o)=>E(o);
-// Moonlight for night swordfishing: Gulf longline catch rates run higher around the full moon (Orbesen et al.
-// 2017), though tagged fish sit somewhat deeper under a bright moon; by day the moon doesn't matter
-const illum=w=>({k:"moon",l:"Moonlight",w,f:v=>v.night?.6+.4*v.illum:.8,t:v=>`${Math.round(v.illum*100)}% lit`});
+// Moonlight for night swordfishing: Gulf longline night catch rates are highest when the moon is under 25% lit
+// (Orbesen et al. 2017, Fish. Bull.); tagged fish also sit deeper under a bright moon. By day it doesn't matter.
+const illum=w=>({k:"moon",l:"Moonlight",w,f:v=>v.night?1-.4*v.illum:.8,t:v=>`${Math.round(v.illum*100)}% lit`});   // swordfish: darker nights fish better
+const brightMoon=w=>({k:"moon",l:"Moonlight",w,f:v=>.75+.25*v.illum,t:v=>`${Math.round(v.illum*100)}% lit`});
 const FPH_W={redfish:1.2,trout:1.2,crab:.8,catfish:.8,drum:.6,choupique:.6,gar:.6,pompano:.4,spanish:.6,sheepshead:.8};
 // [weight] or [weight, f] for a reading; weight 0 removes it. "+" adds factors; "months" limits one to certain months.
 const WX_TUNE={
@@ -2088,7 +2089,7 @@ const WX_TUNE={
  cubera:{wind:[1],"+":[light(1,NIGHT)]},
  blackfin:{moon:[0]},
  marlin:{pres:[0],moon:[0],"+":[light(2,LM({Dawn:.9,Daytime:1,Dusk:.9,Night:.25}))]},
- swordfish:{pres:[0],moon:[0],"+":[illum(.4)]}};
+ swordfish:{pres:[0],moon:[0],"+":[illum(.8)]}};
 for(const[k,p]of Object.entries(SP)){
  const off=p.zone==="offshore",T=WX_TUNE[k]||{};
  for(const F of p.factors){
@@ -2134,20 +2135,25 @@ const LITE=o=>E(o);
 // Flounder fall run: the big fish leave the marsh for the passes on cold fronts, Sept to Dec
 const frun=w=>({k:"frun",l:"Fall flounder run",w,months:[9,10,11,12],f:v=>v.s,t:v=>v.txt});
 const KING_WINTER=["midlump","mc148","off_delta40","off_delta70"];
+// CPRA 2017 Coastal Master Plan, adult spotted seatrout (Attachment C3-16): LDWF gill-net catch 1986-2013 as a
+// function of water temperature and salinity, standardised to its maximum at 25 C / 25 ppt (higher values truncated)
+function cpraTrout(tF,s){const T=Math.min((tF-32)*5/9,25),S=T>=25?Math.min(s,25):s,S2=Math.min(S,25);
+ const V=-0.2433-0.00983*1.805-0.0109*1.805*1.805-0.02731*S2+0.0904*T+0.00357*S2*T+0.00144*S2*S2+0.000007*S2*S2*T*T-0.00027*T*S2*S2-0.00233*T*T;
+ return Math.max(0,Math.min(1,(Math.exp(V)-1)/2.869))}
+const tsTrout=w=>({k:"ts",l:"Temp and salinity together (LDWF gill nets)",w,f:v=>cpraTrout(v.t,v.s),t:v=>`${v.t}°F, ${v.s} ppt`});
 const SP_TUNE={
  redfish:{wind:[1.5,TW([-1,0,12,26])],clar:[1,E({Clear:1,Stained:.95,Muddy:.6})],rain:[.5],riv:riv(1,.85),depth:depth(1.2,[0,1,14,30]),mon:seas(1,[.8,.75,.7,.75,.8,.8,.75,.8,.9,1,1,.9])},
  // Spawning aggregations off the passes Aug-Nov, peak Sep-Oct, calling at 79-86 F; adults most caught at 66-74 F otherwise
  bullred:{shrimp:[.5],depth:depth(1.5,[2,8,60,100]),mon:seas(1.5,[.55,.55,.7,.7,.55,.5,.55,.8,1,1,.85,.6]),temp:[0],
   "+":[{k:"temp",l:"Water temp",w:2,f:v=>trap(v,[62,70,88,96]),t:v=>v+"°F",months:[8,9,10]},{k:"temp",l:"Water temp",w:2,f:v=>trap(v,[46,58,78,90]),t:v=>v+"°F",months:[11,12,1,2,3,4,5,6,7]}]},
- trout:{wind:[2,TW([-1,0,10,20])],clar:[2,E({Clear:1,Stained:.9,Muddy:.35})],rain:[1],depth:[0],sal:[0],mon:seas(1,[.6,.6,.7,.85,1,1,.9,.85,.8,.95,1,.85]),
+ trout:{wind:[2,TW([-1,0,10,20])],clar:[2,E({Clear:1,Stained:.9,Muddy:.35})],rain:[1],depth:[0],sal:[0],temp:[1.5],mon:seas(1,[.6,.6,.7,.85,1,1,.9,.85,.8,.95,1,.85]),
   "+":[{...depth(1.5,[3,6,25,45]),months:[12,1,2]},{...depth(1.5,[1,3,12,25]),months:[3,4,5,6,7,8,9,10,11]},
-   {k:"sal",l:"Salinity",w:2.5,f:v=>trap(v,[5,14,32,45]),t:v=>v+" ppt",months:[5,6,7,8,9]},
-   {k:"sal",l:"Salinity",w:2.5,f:v=>trap(v,[2,6,30,45]),t:v=>v+" ppt",months:[10,11,12,1,2,3,4]}]},
+   tsTrout(2)]},
  whitetrout:{clar:[1,E({Clear:.9,Stained:1,Muddy:.55})],depth:depth(1.2,[3,8,40,90]),mon:seas(1.5,[.8,.85,.95,.9,.7,.6,.6,.6,.7,.9,1,.9]),
   "+":[{k:"tcur",l:"Tidal current",w:1,f:TW([0,.4,2.2,3.5]),t:v=>v+" kt"},shrimp(.7)]},
  // In fall the run itself is the front signal for flounder, so the general front timing steps aside
- flounder:{fphase:{...fphase(.8),months:[1,2,3,4,5,6,7,8]},clar:[1.5,E({Clear:1,Stained:.75,Muddy:.35})],depth:depth(2,[0,2,15,40]),mon:seas(2,[.2,.2,.45,.6,.7,.7,.65,.7,.9,1,.5,.2]),"+":[frun(1.5)]},
- drum:{clar:[1,E({Clear:.8,Stained:1,Muddy:.75})],shrimp:[.3],depth:depth(1.2,[1,3,30,70]),mon:seas(1,[.95,1,1,.85,.65,.55,.5,.55,.65,.75,.85,.9])},
+ flounder:{fphase:{...fphase(.8),months:[1,2,3,4,5,6,7,8]},clar:[1.5,E({Clear:1,Stained:.75,Muddy:.35})],depth:depth(2,[0,2,15,40]),mon:seas(2,[.25,.2,.45,.6,.7,.7,.65,.7,.9,1,.5,.6]),"+":[frun(1.5)]},
+ drum:{"+":[{...light(1,LM({Dusk:1,Dawn:1,Night:.9,Daytime:.6})),months:[5,6,7,8,9]},{...light(1,LM({Daytime:1,Dawn:.85,Dusk:.85,Night:.5})),months:[11,12,1,2,3]}],clar:[1,E({Clear:.8,Stained:1,Muddy:.9})],shrimp:[.3],depth:depth(1.2,[1,3,30,70]),mon:seas(1,[.95,1,1,.85,.65,.55,.5,.55,.65,.75,.85,.9])},
  sheepshead:{tcur:[1,TW([0,.2,1.2,2.5])],wind:[1.2],depth:depth(1.2,[2,5,30,50]),mon:seas(1,[.9,1,1,1,.7,.55,.5,.5,.6,.7,.8,.9])},
  crab:{wind:[1,TW([-1,0,12,22])],riv:riv(.7,.9),mon:seas(1,[.25,.25,.4,.6,.85,1,1,1,1,.85,.55,.3])},
  // Pompano run the beaches in spring and fall, and winter on the nearshore rigs
@@ -2180,9 +2186,9 @@ const SP_TUNE={
  amberjack:{wave:[3,TW([-1,0,2.5,6])],wind:[1,TW([-1,0,10,22])],cur:[1.5,TW([-.5,.1,1.5,2.5])],light:[.5],mon:seas(1,[.6,.6,.8,.9,.9,.8,.7,.7,.8,.9,.8,.6])},
  trigger:{pres:[0],cur:[1,TW([-.5,0,1,2])]},
  grouper:{pres:[0],cur:[1,TW([-.5,0,1,2])],mon:seas(1.5,[.8,.6,.6,.7,.7,.6,.6,.6,.8,.9,1,.9])},
- yft:{sbreak:[1.5,SAT],wave:[1.5,TW([-1,0,3,7])],pres:[0],dtemp:[.5],cur:[1,TW([-.1,.3,2,3.5])],light:[1,LITE({Dawn:1,Dusk:1,Daytime:.7,Night:.75})],mon:seas(1,[.85,.85,.9,.95,1,1,.95,.85,.75,.8,.85,.85])},
+ yft:{sbreak:[1.5,SAT],wave:[1.5,TW([-1,0,3,7])],pres:[0],dtemp:[.5],cur:[1,TW([-.1,.3,2,3.5])],light:[1,LITE({Dawn:1,Dusk:1,Daytime:.7,Night:.75})],mon:seas(1,[.95,.85,.8,.85,1,1,1,1,.8,.75,.85,.95]),temp:[2]},
  blackfin:{sbreak:[1,SAT],vis:visO(1,15),pres:[0],light:[1.5,LITE({Dawn:1,Dusk:1,Daytime:.65,Night:.7})],mon:seas(1,[.85,.85,.9,.9,.8,.65,.6,.6,.7,.85,.95,.9])},
- wahoo:{sbreak:[1.5,SAT],wave:[1.5,TW([-1,0,3,6])],light:[1,LITE({Dawn:1,Dusk:.9,Daytime:.85,Night:.3})],mon:seas(2,[.9,.8,.7,.6,.55,.5,.5,.5,.65,.9,1,1])},
+ wahoo:{sbreak:[1.5,SAT],wave:[1.5,TW([-1,0,3,6])],light:[1,LITE({Dawn:1,Dusk:.9,Daytime:.85,Night:.3})],mon:seas(2,[.65,.6,.7,.85,.95,.9,.85,.85,.9,1,.95,.8]),moon:[0],"+":[brightMoon(.5)]},
  // King mackerel winter over the deep lumps and rigs off the river mouth (Midnight Lump)
  kingmack:{sbreak:[.7],light:[1,LITE({Dawn:1,Dusk:.9,Daytime:.85,Night:.3})],front:[.7],wave:[1.5,TW([-1,0,3,7])],
   mon:{...seas(2.5,[.15,.15,.25,.55,.85,1,1,1,.95,.75,.4,.2]),when:c=>!KING_WINTER.includes(c.spot)},
@@ -2215,7 +2221,7 @@ for(const k of["bream","crappie","bass","catfish","gaspergou","crab","chinquapin
 {const wb=SP.whitebass.factors.find(F=>F.k==="level");if(wb){SP.whitebass.factors=SP.whitebass.factors.filter(F=>F!==wb).concat([{...wb,w:2,months:[1,2,3,4]},{...wb,w:.5,months:[5,6,7,8,9,10,11,12]}])}
  const gl=SP.gar.factors.find(F=>F.k==="level");if(gl){SP.gar.factors=SP.gar.factors.filter(F=>F!==gl).concat([{...gl,f:E({Rising:1,Steady:.9,Falling:.7}),months:[4,5,6]},{...gl,months:[1,2,3,7,8,9,10,11,12]}])}}
 const seasonOf=k=>{const f=SP[k].factors.find(F=>F.k==="mon");return f?MON.map((_,i)=>f.f(i+1)):SEASON[k]||null};
-const SRC={cold:"temp_f",weed:"weed",tcur:"tcur",oxy:"oxy",riv:"riv",wl_anom:"wl_anom",vis:"vis",sbreak:"sbreak",wave:"wave",cur:"cur",temp:"temp_f",wind:"wind_mph",pres:"pres",tide:"tide",trange:"tide",sal:"sal",cloud:"cloud",doxy:"do_mgl",ssh_edge:"ssh_edge",dtemp:"temp_d24",rain:"rain",front:"front",level:"level_d6"};
+const SRC={cold:"temp_f",ts:"sal",weed:"weed",tcur:"tcur",oxy:"oxy",riv:"riv",wl_anom:"wl_anom",vis:"vis",sbreak:"sbreak",wave:"wave",cur:"cur",temp:"temp_f",wind:"wind_mph",pres:"pres",tide:"tide",trange:"tide",sal:"sal",cloud:"cloud",doxy:"do_mgl",ssh_edge:"ssh_edge",dtemp:"temp_d24",rain:"rain",front:"front",level:"level_d6"};
 
 // ---- Cold fronts (found by the data update in the hourly forecast: wind swings north, pressure
 // climbs, the daily-average temperature drops). Fish feed ahead of a front and shut down for a day
@@ -2262,7 +2268,7 @@ function frunInfo(c){const ph=c.fphase&&c.fphase.ph,post=["passing","post1","pos
  if(post&&pass)return{s:1,txt:"Front just passed: flounder pour out through the passes"};
  if(strong&&!pass)return{s:.5,txt:"Front just passed: back-marsh flounder are moving out"};
  return{s:.7,txt:pass?"Waiting on the next front to push flounder to the passes":"Between fronts"}}
-function addCtx(c,spot,ts){c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);return c}
+function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);return c}
 
 // Sunrise/sunset from lat/lon (NOAA approximation), good to a few minutes
 function sunMins(lat,lon,dayUTC){
