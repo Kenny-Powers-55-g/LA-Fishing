@@ -848,3 +848,16 @@ class CarryForecast(unittest.TestCase):
 
     def test_missing_file_is_fine(self):
         self.assertEqual(ingest.carry_forecasts({"spots": {}}, None, "/nonexistent/forecast.json"), [])
+
+
+class LakeAverageDepth(unittest.TestCase):
+    """Lakes get a published average depth; marsh and bays still get none (a point value misleads)."""
+    def test_lakes(self):
+        spot = {s["id"]: s for s in ingest.SPOTS}
+        self.assertEqual(ingest.bottom_depth(spot["toledo"], {}), (24, "lake average (LDWF)"))
+        self.assertEqual(ingest.bottom_depth(spot["salvador"], {}), (6, "lake average"))
+        self.assertEqual(ingest.bottom_depth(spot["barat"], {}), (None, None))
+        for k, (ft, src) in ingest.LAKE_AVG_DEPTH_FT.items():
+            self.assertIn(k, spot)
+            self.assertTrue(0 < ft < 200 and src in ("LDWF", "published"))
+

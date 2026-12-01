@@ -1142,11 +1142,26 @@ def depth_m(lat, lon):
     except (TypeError, KeyError, IndexError, ValueError):
         return None, None
 
+# Average depth of lakes, from published surveys (NOAA's depth model only maps the sea floor: inland lakes come
+# back as their surface height, shallow coastal lakes as about 0). Shown as "typical depth"; never used in
+# scoring. Only lakes where the sources agree are listed; "LDWF" = a Louisiana Wildlife and Fisheries plan.
+LAKE_AVG_DEPTH_FT = {
+    "toledo": (24, "LDWF"), "caney": (16, "LDWF"), "vernon": (23, "LDWF"),
+    "bistineau": (7, "published"), "claiborne": (17, "published"), "darbonne": (6, "published"),
+    "crosslake": (10, "published"), "blacklake": (8, "published"), "falseriver": (21, "published"),
+    "verret": (6, "published"), "palourde": (6, "published"), "salvador": (6, "published"),
+    "cataouatche": (6, "published"), "allemands": (5, "published"), "maurepas": (10, "published"),
+    "pont": (13, "published"), "calc": (3, "published"), "sabine": (10, "published"),
+}
+
 def bottom_depth(spot, cache):
     """Water depth at a spot in feet and where it came from. A published depth in SPOTS wins;
     otherwise offshore spots are looked up once and kept in the station cache."""
     if spot.get("depth_ft") is not None:
         return spot["depth_ft"], "published"
+    if spot["id"] in LAKE_AVG_DEPTH_FT:
+        ft, src = LAKE_AVG_DEPTH_FT[spot["id"]]
+        return ft, "lake average (LDWF)" if src == "LDWF" else "lake average"
     if not spot.get("marine"):                 # marsh, bays and bayous: a point value misleads
         return None, None
     key = ("depth", spot["id"])
