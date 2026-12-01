@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-1wd9DcfulWAcEHYmpTCOIBXYIIpeopzM1+pgFCx7ed8=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-rhtU0LbdiZ1JS6OuStAJHO1juSznBotxBUCjw+a9dWw=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1805,11 +1805,11 @@ const SP={
   {k:"trange",l:"Tide swing",w:1.5,f:v=>trap(v,[0.3,1.0,2.8,4]),t:v=>v+" ft"},
   dtemp(1),front(1.5),rain(2,2.5),light(1),moon(0.8),depth(1.5,[1,4,15,30])]},
  bass:{name:"Largemouth Bass",gate:c=>c.sal!=null&&c.sal>11?"Too salty for largemouth bass":null,factors:[
-  {k:"temp",l:"Water temp",w:4,f:v=>trap(v,[40,58,84,96]),t:v=>v+"°F"},
+  {k:"temp",l:"Water temp",w:4,f:v=>trap(v,[40,58,86,97]),t:v=>v+"°F"},
   {k:"pres",l:"Pressure trend",w:2,f:E({Falling:1,Steady:.7,Rising:.3}),t:v=>v},
   {k:"sal",l:"Salinity",w:1.5,f:v=>trap(v,[-1,0,8,11.5]),t:v=>v+" ppt"},
   {k:"cloud",l:"Cloud cover",w:1,f:v=>.6+.4*trap(v,[-1,40,101,102]),t:v=>v+"%"},
-  {k:"clar",l:"Water clarity",w:1,f:E({Clear:.7,Stained:1,Muddy:.45}),t:v=>v},
+  {k:"clar",l:"Water clarity",w:1,f:E({Clear:.85,Stained:1,Muddy:.45}),t:v=>v},
   {k:"wind",l:"Wind",w:1,f:v=>trap(v,[-1,2,9,20]),t:v=>v+" mph"},
   {k:"level",l:"Water level trend",w:2,f:E({Steady:1,Falling:.75,Rising:.45}),t:v=>v},
   dtemp(2),front(2),rain(1.5,4),light(1),moon(0.6),depth(1.2,[1,3,12,25])]},
