@@ -872,3 +872,14 @@ class LakeAverageDepth(unittest.TestCase):
             self.assertIn(k, spot)
             self.assertTrue(0 < ft < 200 and src in ("LDWF", "published"))
 
+
+class ForecastWaterHolds(unittest.TestCase):
+    """Forecast clarity keeps today's muddy water for a day or two; water temp can't swing faster than water does."""
+    def test_clarity_hold(self):
+        h = ingest.clarity_hold
+        self.assertEqual(h("Muddy", "Clear", 5), "Muddy")
+        self.assertEqual(h("Muddy", "Clear", 30), "Stained")
+        self.assertEqual(h("Muddy", "Clear", 50), "Clear")
+        self.assertEqual(h("Clear", "Muddy", 2), "Muddy")      # a forecast blow still muddies it
+        self.assertEqual(h(None, "Stained", 2), "Stained")
+

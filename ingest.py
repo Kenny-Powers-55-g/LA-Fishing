@@ -906,6 +906,16 @@ def find_fronts(series, now, min_drop=6.0, min_rise=2.0):
     lo, hi = now - timedelta(hours=72), now + timedelta(days=8)
     return [f for f in out if lo <= parse_iso(f["t"]) <= hi]
 
+CLAR_ORDER = ("Clear", "Stained", "Muddy")
+
+def clarity_hold(now_cl, fc_cl, hour):
+    """Forecast clarity with today's reading carried over: the worse of the two for the first 24 hours,
+    the worse of (one step clearer than today) and the forecast for the next 24, then the forecast alone."""
+    if now_cl not in CLAR_ORDER or fc_cl not in CLAR_ORDER or hour >= 48:
+        return fc_cl
+    held = CLAR_ORDER.index(now_cl) - (1 if hour >= 24 else 0)
+    return CLAR_ORDER[max(held, CLAR_ORDER.index(fc_cl))]
+
 def clarity_label(turb, wind, sal, rain=None, chl=None):
     if turb is not None:
         return ("Clear" if turb < 10 else "Stained" if turb < 40 else "Muddy"), "measured"
@@ -1543,8 +1553,13 @@ def build_forecast(cond, wx, pts, now, mar=None, bias=None, cev=None, sea=None):
     now_h = now.replace(minute=0, second=0, microsecond=0)
     base = a24(now_h)
     def wt(t):
+        # Shallow water follows the air, but only so fast: at most about 2.5 F a day from today's reading
+        # (and 12 F in all), so a strong front can't swing the forecast water temp further than water does.
         a = a24(t)
-        return None if cond["temp"] is None or a is None or base is None else cond["temp"] + 0.3 * (a - base)
+        if cond["temp"] is None or a is None or base is None:
+            return None
+        cap = min(12.0, 1.5 + 2.5 * max(0.0, (t - now_h).total_seconds() / 86400))
+        return cond["temp"] + max(-cap, min(cap, 0.3 * (a - base)))
     start = now_h + H(1)
     o = {k: [] for k in ("temp", "wind", "gust", "wdir", "cloud", "pres", "tide", "trange", "front", "dtemp", "rain", "clar")}
     for n in range(168):
@@ -1577,7 +1592,10 @@ def build_forecast(cond, wx, pts, now, mar=None, bias=None, cev=None, sea=None):
         st, rg = stage_at(pts, t) if pts else (None, None)
         o["tide"].append(st)
         o["trange"].append(None if rg is None else round(rg, 1))
-        o["clar"].append(clarity_label(None, wind, cond["sal"], rain)[0])
+        # Muddy water doesn't clear the moment the wind drops: for a day the forecast keeps today's measured
+        # clarity if it's worse, and for the second day one step better than today's, if that's still worse
+        f_cl = clarity_label(None, wind, cond["sal"], rain)[0]
+        o["clar"].append(clarity_hold(cond.get("clar"), f_cl, n))
         if cev:                                   # predicted tidal current (knots, either direction)
             cv = current_at(cev, t)
             o.setdefault("tcur", []).append(None if cv is None else round(abs(cv), 1))

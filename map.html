@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-avxYlv48LTpYQbpNCRNolwO8N7a2sF8S5loYPlAkP9E=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-thiWPXFG0FG6Hf+nBXb7T7y9h4PoHshVfEEdWoBlg08=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1796,7 +1796,7 @@ const SP={
   {k:"trange",l:"Tide swing",w:1.5,f:v=>trap(v,[0.3,1.0,2.8,4]),t:v=>v+" ft"},
   dtemp(1),front(1),rain(1,3.5),light(1),moon(0.7),depth(1.5,[0,2,12,25])]},
  trout:{name:"Speckled Trout",gate:c=>c.sal!=null&&c.sal<2?"Too fresh for speckled trout":null,factors:[
-  {k:"temp",l:"Water temp",w:3,f:v=>trap(v,[42,60,82,93]),t:v=>v+"°F"},
+  {k:"temp",l:"Water temp",w:3,f:v=>trap(v,[40,58,84,93]),t:v=>v+"°F"},
   {k:"sal",l:"Salinity",w:2.5,f:v=>trap(v,[2,8,32,42]),t:v=>v+" ppt"},
   {k:"tide",l:"Tide movement",w:2.5,f:E({Incoming:1,Outgoing:.9,Slack:.12}),t:v=>v},
   {k:"wind",l:"Wind",w:2,f:v=>trap(v,[-1,2,8,18]),t:v=>v+" mph"},
@@ -1804,10 +1804,10 @@ const SP={
   {k:"pres",l:"Pressure trend",w:1,f:E({Falling:.9,Steady:1,Rising:.5}),t:v=>v},
   {k:"trange",l:"Tide swing",w:1.5,f:v=>trap(v,[0.3,1.0,2.8,4]),t:v=>v+" ft"},
   dtemp(1),front(1.5),rain(2,2.5),light(1),moon(0.8),depth(1.5,[1,4,15,30])]},
- bass:{name:"Largemouth Bass",gate:c=>c.sal!=null&&c.sal>10?"Too salty for largemouth bass":null,factors:[
-  {k:"temp",l:"Water temp",w:4,f:v=>trap(v,[42,62,84,96]),t:v=>v+"°F"},
+ bass:{name:"Largemouth Bass",gate:c=>c.sal!=null&&c.sal>12?"Too salty for largemouth bass":null,factors:[
+  {k:"temp",l:"Water temp",w:4,f:v=>trap(v,[40,58,84,96]),t:v=>v+"°F"},
   {k:"pres",l:"Pressure trend",w:2,f:E({Falling:1,Steady:.7,Rising:.3}),t:v=>v},
-  {k:"sal",l:"Salinity",w:1.5,f:v=>trap(v,[-1,0,4,10]),t:v=>v+" ppt"},
+  {k:"sal",l:"Salinity",w:1.5,f:v=>trap(v,[-1,0,4,12]),t:v=>v+" ppt"},
   {k:"cloud",l:"Cloud cover",w:1,f:v=>.6+.4*trap(v,[-1,40,101,102]),t:v=>v+"%"},
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:.7,Stained:1,Muddy:.45}),t:v=>v},
   {k:"wind",l:"Wind",w:1,f:v=>trap(v,[-1,2,9,20]),t:v=>v+" mph"},
@@ -1847,10 +1847,10 @@ const SP={
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:.8,Stained:1,Muddy:.35}),t:v=>v},
   {k:"level",l:"Water level trend",w:1,f:E({Steady:.85,Falling:.65,Rising:.55}),t:v=>v},front(2),dtemp(1),depth(1.2,[3, 6, 15, 30])]},
  catfish:{night:true,name:"Catfish",gate:c=>c.sal!=null&&c.sal>14?"Too salty for catfish":null,factors:[{k:"sal",l:"Salinity",w:1,f:v=>trap(v,[-1,0,4,12]),t:v=>v+" ppt"},
-  {k:"temp",l:"Water temp",w:3,f:v=>trap(v,[38,56,86,97]),t:v=>v+"°F"},
+  {k:"temp",l:"Water temp",w:3,f:v=>trap(v,[36,50,86,97]),t:v=>v+"°F"},
   {k:"level",l:"Water level trend",w:2,f:E({Rising:1,Steady:.75,Falling:.5}),t:v=>v},
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:.6,Stained:1,Muddy:1}),t:v=>v},
-  {k:"wind",l:"Wind",w:1,f:v=>trap(v,[-1,0,10,24]),t:v=>v+" mph"},dtemp(1),rain(1,6),light(1,NIGHT),depth(1.2,[3, 8, 25, 50])]},
+  {k:"wind",l:"Wind",w:1,f:v=>trap(v,[-1,0,10,24]),t:v=>v+" mph"},dtemp(1),light(1,NIGHT),depth(1.2,[3, 8, 25, 50])]},
  bream:{name:"Bream (Bluegill)",tip:"Bream bed in shallow, firm-bottom pockets from April to August, in waves every couple of weeks; many anglers look for beds around the full moon. Crickets, worms or small jigs under a light cork.",gate:c=>c.sal!=null&&c.sal>4?"Too salty for bream":null,factors:[
   {k:"temp",l:"Water temp",w:4,f:v=>trap(v,[50,68,86,96]),t:v=>v+"°F"},
   {k:"wind",l:"Wind",w:1.5,f:v=>trap(v,[-1,0,7,16]),t:v=>v+" mph"},
@@ -1938,7 +1938,7 @@ const SP={
   {k:"pres",l:"Pressure trend",w:1,f:E({Falling:1,Steady:.7,Rising:.4}),t:v=>v},
   front(1.5),dtemp(1),light(1),depth(1,[3,6,20,35]),seas(1.5,[.6,.9,1,1,.7,.5,.5,.5,.6,.7,.6,.5])]},
  striper:{name:"Striped / Hybrid Bass",tip:"Stripers and hybrids chase shad in open water, most active at dawn, dusk and on overcast days when the water is cool. Watch for surfacing schools and gulls; live shad, spoons and swimbaits.",gate:c=>c.spot&&!STRIPER.includes(c.spot)?"Few or no striped or hybrid bass here":c.sal!=null&&c.sal>10?"Too salty here for stripers":null,factors:[
-  {k:"temp",l:"Water temp",w:3.5,f:v=>trap(v,[45,56,72,92]),t:v=>v+"°F"},
+  {k:"temp",l:"Water temp",w:3.5,f:v=>trap(v,[45,56,72,86]),t:v=>v+"°F"},
   {k:"cloud",l:"Cloud cover",w:1,f:v=>.55+.45*trap(v,[-1,30,100,101]),t:v=>v+"%"},
   {k:"wind",l:"Wind",w:1.5,f:v=>trap(v,[-1,3,14,24]),t:v=>v+" mph"},
   {k:"pres",l:"Pressure trend",w:1.5,f:E({Falling:1,Steady:.8,Rising:.5}),t:v=>v},
@@ -1958,7 +1958,7 @@ const SP={
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:1,Stained:.9,Muddy:.4}),t:v=>v},
   {k:"level",l:"Water level trend",w:1,f:E({Steady:1,Falling:.7,Rising:.6}),t:v=>v},
   {k:"pres",l:"Pressure trend",w:1,f:E({Falling:.9,Steady:1,Rising:.6}),t:v=>v},
-  moon(2),light(1),front(1.5),dtemp(1),depth(1,[2,4,10,20]),seas(1.5,[.1,.2,.6,1,1,.8,.6,.5,.5,.4,.2,.1])]},
+  moon(.75),light(1),front(1.5),dtemp(1),depth(1,[2,4,10,20]),seas(1.5,[.1,.2,.6,1,1,.8,.6,.5,.5,.4,.2,.1])]},
  choupique:{name:"Choupique (Bowfin)",tip:"Choupique hold in weedy, shallow backwater and bite all year; spring is best, when the males guard nests and hit anything near them. Cut bait, live bait or a spinnerbait slow-rolled along the grass; use strong line.",gate:c=>c.sal!=null&&c.sal>6?"Too salty for choupique":null,factors:[
   {k:"temp",l:"Water temp",w:2.5,f:v=>trap(v,[42,56,82,94]),t:v=>v+"°F"},
   {k:"level",l:"Water level trend",w:1.5,f:E({Rising:1,Steady:.9,Falling:.6}),t:v=>v},
@@ -2052,19 +2052,20 @@ const PRES_IN=E({Falling:1,Steady:.85,Rising:.65}),PRES_OFF=E({Falling:.9,Steady
 const TRANGE_F=v=>.35+.65*trap(v,[0,.6,2.5,4]);
 const TIDE=(o)=>E({Incoming:o.In??1,Outgoing:o.Out??1,Slack:o.Slack});
 const LM=(o)=>E(o);
-// Moonlight for night swordfishing: a brighter moon brings them shallower; by day the moon doesn't matter
+// Moonlight for night swordfishing: Gulf longline catch rates run higher around the full moon (Orbesen et al.
+// 2017), though tagged fish sit somewhat deeper under a bright moon; by day the moon doesn't matter
 const illum=w=>({k:"moon",l:"Moonlight",w,f:v=>v.night?.6+.4*v.illum:.8,t:v=>`${Math.round(v.illum*100)}% lit`});
 const FPH_W={redfish:1.2,trout:1.2,crab:.3,catfish:.8,drum:.6,choupique:.6,gar:.6,pompano:.4,spanish:.6,sheepshead:.8};
 // [weight] or [weight, f] for a reading; weight 0 removes it. "+" adds factors; "months" limits one to certain months.
 const WX_TUNE={
- redfish:{tide:[2,TIDE({Out:1,In:.9,Slack:.45})],pres:[.5,E({Falling:1,Steady:.8,Rising:.6})],front:[.6],moon:[.4],light:[.7,LM({Dawn:1,Dusk:1,Daytime:.8,Night:.6})],riv:[1]},
- trout:{tide:[2,TIDE({In:1,Out:1,Slack:.3})],pres:[.5,E({Falling:1,Steady:.9,Rising:.7})],front:[.75],moon:[.4],light:[0],
+ redfish:{tide:[2,TIDE({Out:1,In:.9,Slack:.45})],pres:[.5,E({Falling:1,Steady:.8,Rising:.6})],front:[.6],moon:[.15],light:[.7,LM({Dawn:1,Dusk:1,Daytime:.8,Night:.6})],riv:[1]},
+ trout:{tide:[2,TIDE({In:1,Out:1,Slack:.3})],pres:[.5,E({Falling:1,Steady:.9,Rising:.7})],front:[.75],moon:[.15],light:[0],
   "+":[{...light(1,LM({Dawn:1,Dusk:1,Night:.75,Daytime:.55})),months:[6,7,8,9]},{...light(1,LM({Dawn:.75,Dusk:.85,Daytime:.9,Night:.45})),months:[12,1,2]},{...light(1),months:[3,4,5,10,11]}]},
- bass:{pres:[.5],front:[1],moon:[.4]},
+ bass:{pres:[.5],front:[.75],moon:[.2]},
  spotbass:{pres:[.5],front:[.75]},
  crappie:{pres:[.5,E({Falling:.9,Steady:1,Rising:.7})],front:[.75],"+":[light(.8,LM({Dawn:1,Dusk:1,Night:.8,Daytime:.7}))]},
  crab:{tide:[1.5,TIDE({In:1,Out:1,Slack:.4})],moon:[.25],riv:[.7]},
- flounder:{tide:[2,TIDE({In:.85,Out:1,Slack:.25})],light:[1,LM({Dawn:1,Dusk:1,Daytime:.65,Night:.75})],moon:[.4],riv:[1]},
+ flounder:{tide:[2,TIDE({In:.85,Out:1,Slack:.25})],light:[1,LM({Dawn:1,Dusk:1,Daytime:.65,Night:.75})],moon:[.15],riv:[1]},
  sheepshead:{tide:[1.5,TIDE({In:1,Out:1,Slack:.5})],front:[0]},
  drum:{tide:[1.5,TIDE({In:1,Out:1,Slack:.5})]},
  bream:{moon:[0],front:[.75],pres:[.5],light:[1,LM({Dawn:1,Dusk:1,Daytime:.8,Night:.35})],"+":[{...moon(.5),months:[4,5,6,7,8]}]},
@@ -2141,7 +2142,7 @@ const SP_TUNE={
  whitetrout:{clar:[1,E({Clear:.9,Stained:1,Muddy:.55})],depth:depth(1.2,[3,8,40,90]),mon:seas(1.5,[.8,.85,.95,.9,.7,.6,.6,.6,.7,.9,1,.9]),
   "+":[{k:"tcur",l:"Tidal current",w:1,f:TW([0,.4,2.2,3.5]),t:v=>v+" kt"},shrimp(.7)]},
  // In fall the run itself is the front signal for flounder, so the general front timing steps aside
- flounder:{fphase:{...fphase(.8),months:[1,2,3,4,5,6,7,8]},clar:[1.5,E({Clear:1,Stained:.75,Muddy:.35})],depth:depth(2,[0,2,15,40]),mon:seas(2,[.25,.25,.45,.6,.7,.7,.65,.7,.85,1,1,.45]),"+":[frun(1.5)]},
+ flounder:{fphase:{...fphase(.8),months:[1,2,3,4,5,6,7,8]},clar:[1.5,E({Clear:1,Stained:.75,Muddy:.35})],depth:depth(2,[0,2,15,40]),mon:seas(2,[.25,.25,.45,.6,.7,.7,.65,.7,.9,1,.5,.3]),"+":[frun(1.5)]},
  drum:{clar:[1,E({Clear:.8,Stained:1,Muddy:.75})],shrimp:[.3],depth:depth(1.2,[1,3,30,70]),mon:seas(1,[.95,1,1,.85,.65,.55,.5,.55,.65,.75,.85,.9])},
  sheepshead:{tcur:[1,TW([0,.2,1.2,2.5])],wind:[1.2],depth:depth(1.2,[2,5,30,50]),mon:seas(1,[.9,1,1,1,.7,.55,.5,.5,.6,.7,.8,.9])},
  crab:{wind:[1,TW([-1,0,12,22])],riv:riv(.7,.9),mon:seas(1,[.25,.25,.4,.6,.85,1,1,1,1,.85,.55,.3])},
@@ -2157,7 +2158,7 @@ const SP_TUNE={
   "+":[{k:"tide",l:"Tide movement",w:1.5,f:E({Incoming:.85,Outgoing:1,Slack:.45}),t:v=>v}]},
  spotbass:{clar:[1],depth:depth(1.2,[2,5,25,45])},
  crappie:{wind:[1.5],level:[1.5,E({Steady:1,Falling:.85,Rising:.55})],clar:[1,E({Clear:.85,Stained:1,Muddy:.45})],depth:depth(1,[1,4,25,45]),mon:seas(1,[.85,1,1,.8,.6,.45,.45,.5,.6,.75,.9,.9])},
- catfish:{level:[1.5,E({Rising:1,Steady:.8,Falling:.7})],clar:[1,E({Clear:.8,Stained:1,Muddy:.95})],mon:seas(1,[.8,.8,.85,.95,.9,.75,.75,.75,.85,.9,.9,.85])},
+ catfish:{riv:[.3],level:[1.5,E({Rising:1,Steady:.8,Falling:.7})],clar:[1,E({Clear:.8,Stained:1,Muddy:.95})],mon:seas(1,[.8,.8,.85,.95,.9,.75,.75,.75,.85,.9,.9,.85])},
  bream:{level:[1,E({Falling:1,Steady:.9,Rising:.6})],mon:seas(1.5,[.35,.4,.6,.85,1,1,.9,.85,.8,.7,.5,.35])},
  chinquapin:{wind:[1],mon:seas(1.5,[.2,.4,.85,1,.85,.6,.5,.5,.5,.45,.3,.2])},
  gaspergou:{level:[1.5,E({Rising:1,Steady:.85,Falling:.7})],light:[.8,LITE({Dawn:1,Dusk:1,Daytime:.8,Night:.75})]},
