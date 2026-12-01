@@ -1053,6 +1053,24 @@ def sat_sst(lat, lon, cache):
     cache[key] = out
     return out
 
+_GULF_SLA = {}
+_GULF_SLA_LOCK = threading.Lock()
+
+def gulf_mean_sla():
+    """Gulf-wide mean sea-level anomaly today (cm), from a 1-degree sample of the same blended altimetry
+    (24-29.5N, 95-84W). The whole Gulf rises and falls by season (about +3 to +24 cm), so a spot's warm or
+    cold eddy signal is its own anomaly minus this (Ramirez-Mendoza et al. 2024 used the same spatial anomaly)."""
+    with _GULF_SLA_LOCK:
+        if "v" not in _GULF_SLA:
+            j = get_json("https://coastwatch.noaa.gov/erddap/griddap/noaacwBLENDEDsshDaily.json"
+                         "?sla[(last)][(24.0):4:(29.5)][(-95.0):4:(-84.0)]", tries=1, timeout=30)
+            try:
+                v = [r[3] for r in (j or {}).get("table", {}).get("rows") or [] if r[3] is not None]
+                _GULF_SLA["v"] = round(sum(v) / len(v) * 100, 1) if len(v) >= 20 else None
+            except (TypeError, KeyError, IndexError, ValueError):
+                _GULF_SLA["v"] = None
+        return _GULF_SLA["v"]
+
 def sat_ssh_edge(lat, lon, cache):
     """Loop Current and eddy edges from satellite altimetry (NOAA CoastWatch blended sea level anomaly,
     daily, 0.25 deg): the steepest change in sea height between neighboring cells within ~50 mi, in cm per
@@ -1768,8 +1786,9 @@ def collect(spot, now, cache):
             if sat_fresh("current edges (altimetry)", hdt, now):
                 got["ssh_edge"], src["ssh_edge"] = (sh["edge"], hdt, None), {
                     "source": "NOAA blended altimetry (CoastWatch)", "age_min": round(max(0, (now - hdt).total_seconds() / 60))}
-                if sh.get("sla") is not None:
-                    got["sla"], src["sla"] = (sh["sla"], hdt, None), dict(src["ssh_edge"])
+                g = gulf_mean_sla() if sh.get("sla") is not None else None
+                if g is not None:
+                    got["ssh_anom"], src["ssh_anom"] = (round(sh["sla"] - g, 1), hdt, None), dict(src["ssh_edge"])
         if ss:
             # A recent satellite reading beats the ocean model for the spot's own temperature (a buoy, which
             # measures the water, still wins). The daily analysis is dated noon UTC the day before it's posted.
@@ -1911,7 +1930,7 @@ def collect(spot, now, cache):
             "sbreak": round(got["sbreak"][0], 2) if "sbreak" in got else None,
             "ssat": round(got["ssat"][0]) if "ssat" in got else None,
             "ssh_edge": got["ssh_edge"][0] if "ssh_edge" in got else None,
-            "sla": got["sla"][0] if "sla" in got else None,
+            "ssh_anom": got["ssh_anom"][0] if "ssh_anom" in got else None,
             "tcur": round(abs(tcur["now"]), 1) if tcur else None,
             "tdir": tcur["dir"] if tcur else None,
             "oxy": oxy,
@@ -1926,7 +1945,7 @@ def collect(spot, now, cache):
     if spot.get("marine"):
         na += ["tide", "trange", "level", "sal"]  # clar can come from satellite now
     else:
-        na += (["cur", "sbreak", "ssat", "ssh_edge", "sla"] if spot.get("surf") else ["wave", "cur", "sbreak", "ssat", "ssh_edge", "sla"])
+        na += (["cur", "sbreak", "ssat", "ssh_edge", "ssh_anom"] if spot.get("surf") else ["wave", "cur", "sbreak", "ssat", "ssh_edge", "ssh_anom"])
     # Optional enrichment fields — don't tank completeness when missing
     na += ["chl", "wcolor", "wdir", "kd490"]
     if not spot["tide"] or spot.get("marine"):
