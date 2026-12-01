@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-6ChJmJU6NXzGt7uh35CEfjOErgKic3E/fsjrWVHiliE=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-90Y+8vTGYBg32RWHLfRyIaPm0rKzMN/7wtcV6HPa094=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2189,14 +2189,14 @@ const SP_TUNE={
  trigger:{pres:[0],cur:[1,TW([-.5,0,1,2])]},
  grouper:{pres:[0],cur:[1,TW([-.5,0,1,2])],mon:seas(1.5,[.8,.6,.6,.7,.7,.6,.6,.6,.8,.9,1,.9])},
  yft:{sbreak:[.7,SAT],wave:[1.5,TW([-1,0,3,7])],pres:[0],dtemp:[.5],cur:[1,TW([-.1,.3,2,3.5])],light:[1,LITE({Dawn:1,Dusk:1,Daytime:.7,Night:.85})],mon:seas(1,[.95,.85,.8,.85,1,1,1,1,.8,.75,.85,.95]),temp:[1.2],moon:[0],
-  "+":[sshAnom(2),{k:"moon",l:"Moonlight",w:.5,f:v=>v.night?.75+.25*v.illum:1,t:v=>`${Math.round(v.illum*100)}% lit`}]},
+  "+":[sshAnom(1),{k:"moon",l:"Moonlight",w:.5,f:v=>v.night?.75+.25*v.illum:1,t:v=>`${Math.round(v.illum*100)}% lit`}]},
  blackfin:{sbreak:[1,SAT],vis:visO(1,15),pres:[0],light:[1.5,LITE({Dawn:1,Dusk:1,Daytime:.65,Night:.7})],mon:seas(1,[.85,.85,.9,.9,.8,.65,.6,.6,.7,.85,.95,.9])},
  wahoo:{sbreak:[1.5,SAT],wave:[1.5,TW([-1,0,3,6])],light:[1,LITE({Dawn:1,Dusk:.9,Daytime:.85,Night:.3})],mon:seas(2,[.5,.45,.55,.75,.95,1,.95,.9,.95,1,.8,.6]),moon:[0],"+":[brightMoon(.8)]},
  // King mackerel winter over the deep lumps and rigs off the river mouth (Midnight Lump)
  kingmack:{sbreak:[.7],light:[1,LITE({Dawn:1,Dusk:.9,Daytime:.85,Night:.3})],front:[.7],wave:[1.5,TW([-1,0,3,7])],
   mon:{...seas(2.5,[.15,.15,.25,.55,.85,1,1,1,.95,.75,.4,.2]),when:c=>!KING_WINTER.includes(c.spot)},
   "+":[{...seas(2.5,[.5,.5,.5,.55,.85,1,1,1,.95,.75,.4,.5]),when:c=>KING_WINTER.includes(c.spot)}]},
- mahi:{weed:[2.5,v=>.5+.5*trap(v,[-1,0,15,50])],chl:{k:"chl",l:"Water color (chlorophyll)",w:1.5,f:v=>.35+.65*trap(v,[-1,0,.2,1.2]),t:v=>v+" mg/m³"+(v<=.2?" (blue water)":v>=1.2?" (green water)":"")},sbreak:[1.5],vis:visO(1,20),light:[2,LITE({Dawn:1,Daytime:.9,Dusk:.9,Night:.3})],dtemp:[.5]},
+ mahi:{weed:[2.5,v=>.5+.5*trap(v,[-1,0,15,50])],chl:{k:"chl",l:"Water color (chlorophyll)",w:.75,f:v=>.35+.65*trap(v,[-1,0,.2,1.2]),t:v=>v+" mg/m³"+(v<=.2?" (blue water)":v>=1.2?" (green water)":"")},sbreak:[1.5],vis:visO(1,20),light:[2,LITE({Dawn:1,Daytime:.9,Dusk:.9,Night:.3})],dtemp:[.5]},
  marlin:{mon:seas(2.5,[.05,.05,.1,.35,.7,.95,1,1,.85,.5,.1,.05])},
  swordfish:{cur:[2.5,TW([-.1,.2,1.5,2.8])]}};
 for(const[k,T]of Object.entries(SP_TUNE)){const p=SP[k];
