@@ -1152,6 +1152,13 @@ LAKE_AVG_DEPTH_FT = {
     "verret": (6, "published"), "palourde": (6, "published"), "salvador": (6, "published"),
     "cataouatche": (6, "published"), "allemands": (5, "published"), "maurepas": (10, "published"),
     "pont": (13, "published"), "calc": (3, "published"), "sabine": (10, "published"),
+    "atchbay": (5, "published"), "borgne": (10, "published"), "kincaid": (13, "published"),
+    "caddo": (5, "published"), "cocodrie": (6, "published"), "timbalier": (6, "published"),
+}
+# Maintained navigation channels at spots that sit on one (USACE / port figures). Shown as the channel's depth,
+# with a note that the water around it is much shallower; never used in scoring.
+CHANNEL_DEPTH_FT = {
+    "swpass": 45, "cameron": 43, "lakecharles": 40, "fourchon": 27, "dulac": 15, "ouachita": 9,
 }
 
 def bottom_depth(spot, cache):
@@ -1162,6 +1169,8 @@ def bottom_depth(spot, cache):
     if spot["id"] in LAKE_AVG_DEPTH_FT:
         ft, src = LAKE_AVG_DEPTH_FT[spot["id"]]
         return ft, "lake average (LDWF)" if src == "LDWF" else "lake average"
+    if spot["id"] in CHANNEL_DEPTH_FT:
+        return CHANNEL_DEPTH_FT[spot["id"]], "channel"
     if not spot.get("marine"):                 # marsh, bays and bayous: a point value misleads
         return None, None
     key = ("depth", spot["id"])
