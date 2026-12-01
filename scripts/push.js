@@ -62,7 +62,7 @@ function deviceSettings(watch, spotIds) {
   m.set("oc-alerts", JSON.stringify(Array.isArray(w.rules) ? w.rules.slice(0, 20) : []));   // the page's cleanAlert() checks each rule
   m.set("la-fish-favs", JSON.stringify(Array.isArray(w.favs) ? w.favs.filter(x => typeof x === "string" && ID_RE.test(x) && spotIds.has(x)).slice(0, 200) : []));
   if (typeof w.boat === "string" && /^[a-z]{1,10}$/.test(w.boat)) m.set("boat", w.boat);           // the page's boat() checks the name
-  if (typeof w.depth === "number" && isFinite(w.depth) && w.depth >= 0 && w.depth <= 1000) m.set("la-fish-depth", String(w.depth));
+  if (typeof w.depth === "number" && isFinite(w.depth) && w.depth > 0 && w.depth <= 1000) m.set("la-fish-depth", String(w.depth));
   return m;
 }
 function cleanTune(t) {
