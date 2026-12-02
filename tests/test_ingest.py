@@ -948,3 +948,21 @@ class StormPasses(unittest.TestCase):
         self.assertNotIn("storm", res3[0]["conditions"]); self.assertNotIn(("storm", "near"), cache)
         shutil.rmtree(d)
 
+    def test_swamp_kill_lasts_a_year(self):
+        d = tempfile.mkdtemp(); p = os.path.join(d, "t.json")
+        now = datetime(2026, 9, 1, 12, tzinfo=timezone.utc)
+        with open(p, "w") as f:
+            json.dump({"storms": [{"name": "Ida", "points": [[30.1, -90.6, 0, 110, "Hurricane", "x"]]}]}, f)
+        spot = lambda: [{"id": "maurepas", "zone": "inshore", "lat": 30.25, "lon": -90.5, "conditions": {}},
+                        {"id": "pont", "zone": "inshore", "lat": 30.15, "lon": -90.1, "conditions": {}}]
+        cache = {}
+        ingest.storm_passes(spot(), cache, now, path=p)
+        with open(p, "w") as f:
+            json.dump({"storms": []}, f)
+        r = spot(); ingest.storm_passes(r, cache, now + timedelta(days=200), path=p)
+        self.assertEqual(r[0]["conditions"]["storm"], {"days": 200.0, "hu": True, "name": "Ida", "kill": True})
+        self.assertNotIn("storm", r[1]["conditions"]); self.assertNotIn(("storm", "pont"), cache)
+        r = spot(); ingest.storm_passes(r, cache, now + timedelta(days=371), path=p)
+        self.assertNotIn("storm", r[0]["conditions"]); self.assertNotIn(("storm", "maurepas"), cache)
+        shutil.rmtree(d)
+

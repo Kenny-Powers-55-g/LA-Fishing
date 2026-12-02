@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-B373F69fNnS5bKBKyAVSRevASVhp80QrywwuB3Ewles=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-pvFY530T2VAlgRRv6JJEmsouSRuVxAEwecof5b5kq5k=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2234,6 +2234,24 @@ for(const[k,m]of Object.entries(LA_CREEL_MON)){const F=SP[k].factors.find(F=>F.k
 // Bass and catfish: the survey sees coastal marsh fish (72% of its bass from the Pontchartrain basin), which bite
 // best in late fall and winter; inland lakes keep the researched spring-peak curve. Tidal water = coastal.
 for(const[k,m]of[["bass",[.9,.7,.4,.25,.25,.3,.35,.25,.25,.4,.8,1]],["catfish",[.6,.8,.65,.55,.45,.25,.25,.25,.25,.45,1,.8]]]){
+// Where each fish is caught most: LA Creel catch per angler trip by LDWF coastal basin, 2014-2025, as a share of the
+// best basin. Steady year to year (flounder best in Calcasieu all 12 years, redfish in Barataria 10 of 12). It mixes
+// abundance with what anglers there target, so it moves a score at most 30% of the way, at weight 1. Bass and catfish
+// only at tidal spots (the creel survey covers coastal marsh, not inland lakes or the Atchafalaya Basin interior).
+const LAC_BASIN={sabine:"C",holly:"C",cameron:"C",calc:"C",lakecharles:"C",rutherford:"C",rockefeller:"C",grandlake:"C",whitelake:"C",
+ intracoastal:"V",marshisland:"V",vermilion:"V",atchbay:"V",
+ fourleague:"T",mechant:"T",decade:"T",pelto:"T",dulac:"T",houma:"T",cocodrie:"T",pac:"T",timbalier:"T",goldenmeadow:"T",fourchonbeach:"T",leeville:"T",fourchon:"T",
+ allemands:"B",salvador:"B",cataouatche:"B",lafitte:"B",elmers:"B",gibeach:"B",barat:"B",myrtlegrove:"B",empire:"B",venice:"B",swpass:"B",
+ maurepas:"P",tchefuncte:"P",pont:"P",chef:"P",palh:"P",delacroix:"P",rigolets:"P",pearl:"P",shellbeach:"P",hopedale:"P",borgne:"P",blackbay:"P",biloximarsh:"P",chandeleur:"P"};
+const LAC_BNAME={C:"Calcasieu & Sabine",V:"Vermilion & Teche",T:"Terrebonne & Timbalier",B:"Barataria",P:"Pontchartrain & Breton"};
+const LAC_AREA={trout:{B:.83,C:.45,P:.83,T:1,V:.28},whitetrout:{B:.73,C:.08,P:.64,T:1,V:.19},redfish:{B:1,C:.57,P:.72,T:.73,V:.58},
+ sheepshead:{B:1,C:.32,P:.64,T:.57,V:.01},drum:{B:.62,C:.66,P:.65,T:1,V:.51},flounder:{B:.15,C:1,P:.11,T:.08,V:.12},
+ mangrove:{B:1,C:0,P:.03,T:.23,V:0},spanish:{B:1,C:.38,P:.11,T:.48,V:.03},pompano:{B:1,C:.11,P:.01,T:.29,V:0},
+ cobia:{B:1,C:.32,P:.04,T:.21,V:0},tripletail:{B:1,C:.23,P:.13,T:.03,V:.08},bass:{B:.26,C:.07,P:1,T:.15,V:.01},catfish:{B:.14,C:.08,P:.29,T:.04,V:1}};
+function lacBasin(spot){if(spot.zone==="offshore"||spot.lat==null)return null;const b=LAC_BASIN[spot.base||spot.id];if(b)return b;
+ let best=null,bd=15;for(const s of(DATA&&DATA.spots)||[]){const k=LAC_BASIN[s.id];if(!k)continue;const d=milesJS(spot.lat,spot.lon,s.lat,s.lon);if(d<bd){bd=d;best=k}}return best}
+for(const[k,t]of Object.entries(LAC_AREA))if(SP[k])SP[k].factors.push({k:"lacb",l:"Area catch rate (LA Creel)",w:1,f:v=>.7+.3*(t[v]??.5),
+ t:v=>`${LAC_BNAME[v]}: ${Math.round(100*(t[v]??0))}% of the best basin`,when:k==="bass"||k==="catfish"?c=>c.lacb!=null&&c.trange!=null:c=>c.lacb!=null});
  const F=SP[k].factors.find(F=>F.k==="mon");if(!F)continue;
  SP[k].factors.push({...F,f:v=>m[v-1]??0,when:c=>c.trange!=null});F.when=c=>c.trange==null}
 SP.mangrove.night=true;
@@ -2256,10 +2274,21 @@ for(const[k,w]of[["trout",2],["whitetrout",1],["redfish",1],["drum",1],["sheepsh
 // After a hurricane or tropical storm passes nearby, marsh and backwater water often loses its oxygen for days to
 // weeks and fish die or scatter (LDWF Barataria Basin plan 2023). Hurricanes: 0.2 the day after, back to normal
 // in about 3 weeks; tropical storms: 0.5, back in about 10 days. Saltwater fish mostly move out, so they're spared.
-const afterStorm=w=>({k:"storm",l:"Recent storm",w,f:v=>{const full=v.hu?21:10,lo=v.hu?.2:.5;return v.days>=full?1:lo+(1-lo)*v.days/full},
- t:v=>`${v.hu?"Hurricane":"Tropical storm"}${v.name?" "+v.name:""} passed ${v.days<1.5?"in the last day":Math.round(v.days)+" days ago"}`});
+// After the first weeks, river swamps hit by a hurricane (v.kill, set by the data job) stay well below normal for six
+// months and recover over the rest of the year: LDWF spring electrofishing after each storm's fish kills.
+const stormV=v=>{const full=v.hu?21:10,lo=v.hu?.2:.5,top=v.kill?.35:1;if(v.days<full)return lo+(top-lo)*v.days/full;
+ if(!v.kill)return 1;return v.days<180?.35:Math.min(1,.35+.65*(v.days-180)/185)};
+const afterStorm=w=>({k:"storm",l:"Recent storm",w,f:stormV,when:c=>c.storm!=null&&stormV(c.storm)<1,
+ t:v=>`${v.hu?"Hurricane":"Tropical storm"}${v.name?" "+v.name:""} passed ${v.days<1.5?"in the last day":Math.round(v.days)+" days ago"}${v.kill&&v.days>=21?": fish kills here take about a year to recover (LDWF)":""}`});
 for(const k of["bass","spotbass","crappie","bream","chinquapin","catfish","choupique","gar","gaspergou"])SP[k].factors.push(afterStorm(2));
 for(const k of["bream","crappie","bass","catfish","gaspergou","crab","chinquapin","spotbass","whitebass","striper"])SP[k].factors.push(doxy(2));
+// Atchafalaya swamp: when summer floodwater drains, backwaters lose oxygen and fish kills follow (LDWF Atchafalaya
+// Basin management plan 2026, kills in 2018-2020). No oxygen gauge there, so this uses the Morgan City river level.
+// Gar and bowfin breathe air and are left out.
+const ATCH_SWAMP=new Set(["atch","henderson","verret","palourde"]);
+const bwRisk=v=>v.trend!=="Falling"?1:v.m>=6&&v.m<=9&&v.pct>=40?.55:(v.m===5||v.m===10)&&v.pct>=60?.75:1;
+for(const k of["bass","crappie","bream","catfish","gaspergou","chinquapin"])SP[k].factors.push({k:"bwater",l:"Falling floodwater (low oxygen)",w:2,
+ f:bwRisk,t:v=>`River ${v.pct}% of flood and falling: backwaters can run low on oxygen`,when:c=>c.bwater!=null&&bwRisk(c.bwater)<1});
 // River fish key off the level: white bass run upriver on rising water Jan-Apr; gar spawn on spring floods
 {const wb=SP.whitebass.factors.find(F=>F.k==="level");if(wb){SP.whitebass.factors=SP.whitebass.factors.filter(F=>F!==wb).concat([{...wb,w:2,months:[1,2,3,4]},{...wb,w:.5,months:[5,6,7,8,9,10,11,12]}])}
  const gl=SP.gar.factors.find(F=>F.k==="level");if(gl){SP.gar.factors=SP.gar.factors.filter(F=>F!==gl).concat([{...gl,f:E({Rising:1,Steady:.9,Falling:.7}),months:[4,5,6]},{...gl,months:[1,2,3,7,8,9,10,11,12]}])}}
@@ -2311,7 +2340,7 @@ function frunInfo(c){const ph=c.fphase&&c.fphase.ph,post=["passing","post1","pos
  if(post&&pass)return{s:1,txt:"Front just passed: flounder pour out through the passes"};
  if(strong&&!pass)return{s:.5,txt:"Front just passed: back-marsh flounder are moving out"};
  return{s:.7,txt:pass?"Waiting on the next front to push flounder to the passes":"Between fronts"}}
-function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;return c}
+function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
 
 // Sunrise/sunset from lat/lon (NOAA approximation), good to a few minutes
 function sunMins(lat,lon,dayUTC){
