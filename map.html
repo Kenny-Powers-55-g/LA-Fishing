@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-+erVfGk2npc41ZYHaQhL63rFnRcprkvd6tmk54GRayo=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-k4tTu7ZoA6ogzOF27uflVw4aKGqUJJXHcAVBtI2tl1g=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2278,6 +2278,13 @@ const afterStorm=w=>({k:"storm",l:"Recent storm",w,f:v=>{const full=v.hu?21:10,l
  t:v=>`${v.hu?"Hurricane":"Tropical storm"}${v.name?" "+v.name:""} passed ${v.days<1.5?"in the last day":Math.round(v.days)+" days ago"}`});
 for(const k of["bass","spotbass","crappie","bream","chinquapin","catfish","choupique","gar","gaspergou"])SP[k].factors.push(afterStorm(2));
 for(const k of["bream","crappie","bass","catfish","gaspergou","crab","chinquapin","spotbass","whitebass","striper"])SP[k].factors.push(doxy(2));
+// Atchafalaya swamp: when summer floodwater drains, backwaters lose oxygen and fish kills follow (LDWF Atchafalaya
+// Basin management plan 2026, kills in 2018-2020). No oxygen gauge there, so this uses the Morgan City river level.
+// Gar and bowfin breathe air and are left out.
+const ATCH_SWAMP=new Set(["atch","henderson","verret","palourde"]);
+const bwRisk=v=>v.trend!=="Falling"?1:v.m>=6&&v.m<=9&&v.pct>=40?.55:(v.m===5||v.m===10)&&v.pct>=60?.75:1;
+for(const k of["bass","crappie","bream","catfish","gaspergou","chinquapin"])SP[k].factors.push({k:"bwater",l:"Falling floodwater (low oxygen)",w:2,
+ f:bwRisk,t:v=>`River ${v.pct}% of flood and falling: backwaters can run low on oxygen`,when:c=>c.bwater!=null&&bwRisk(c.bwater)<1});
 // River fish key off the level: white bass run upriver on rising water Jan-Apr; gar spawn on spring floods
 {const wb=SP.whitebass.factors.find(F=>F.k==="level");if(wb){SP.whitebass.factors=SP.whitebass.factors.filter(F=>F!==wb).concat([{...wb,w:2,months:[1,2,3,4]},{...wb,w:.5,months:[5,6,7,8,9,10,11,12]}])}
  const gl=SP.gar.factors.find(F=>F.k==="level");if(gl){SP.gar.factors=SP.gar.factors.filter(F=>F!==gl).concat([{...gl,f:E({Rising:1,Steady:.9,Falling:.7}),months:[4,5,6]},{...gl,months:[1,2,3,7,8,9,10,11,12]}])}}
@@ -2329,7 +2336,7 @@ function frunInfo(c){const ph=c.fphase&&c.fphase.ph,post=["passing","post1","pos
  if(post&&pass)return{s:1,txt:"Front just passed: flounder pour out through the passes"};
  if(strong&&!pass)return{s:.5,txt:"Front just passed: back-marsh flounder are moving out"};
  return{s:.7,txt:pass?"Waiting on the next front to push flounder to the passes":"Between fronts"}}
-function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);return c}
+function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
 
 // Sunrise/sunset from lat/lon (NOAA approximation), good to a few minutes
 function sunMins(lat,lon,dayUTC){
