@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-k4tTu7ZoA6ogzOF27uflVw4aKGqUJJXHcAVBtI2tl1g=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-pvFY530T2VAlgRRv6JJEmsouSRuVxAEwecof5b5kq5k=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2274,8 +2274,12 @@ for(const[k,w]of[["trout",2],["whitetrout",1],["redfish",1],["drum",1],["sheepsh
 // After a hurricane or tropical storm passes nearby, marsh and backwater water often loses its oxygen for days to
 // weeks and fish die or scatter (LDWF Barataria Basin plan 2023). Hurricanes: 0.2 the day after, back to normal
 // in about 3 weeks; tropical storms: 0.5, back in about 10 days. Saltwater fish mostly move out, so they're spared.
-const afterStorm=w=>({k:"storm",l:"Recent storm",w,f:v=>{const full=v.hu?21:10,lo=v.hu?.2:.5;return v.days>=full?1:lo+(1-lo)*v.days/full},
- t:v=>`${v.hu?"Hurricane":"Tropical storm"}${v.name?" "+v.name:""} passed ${v.days<1.5?"in the last day":Math.round(v.days)+" days ago"}`});
+// After the first weeks, river swamps hit by a hurricane (v.kill, set by the data job) stay well below normal for six
+// months and recover over the rest of the year: LDWF spring electrofishing after each storm's fish kills.
+const stormV=v=>{const full=v.hu?21:10,lo=v.hu?.2:.5,top=v.kill?.35:1;if(v.days<full)return lo+(top-lo)*v.days/full;
+ if(!v.kill)return 1;return v.days<180?.35:Math.min(1,.35+.65*(v.days-180)/185)};
+const afterStorm=w=>({k:"storm",l:"Recent storm",w,f:stormV,when:c=>c.storm!=null&&stormV(c.storm)<1,
+ t:v=>`${v.hu?"Hurricane":"Tropical storm"}${v.name?" "+v.name:""} passed ${v.days<1.5?"in the last day":Math.round(v.days)+" days ago"}${v.kill&&v.days>=21?": fish kills here take about a year to recover (LDWF)":""}`});
 for(const k of["bass","spotbass","crappie","bream","chinquapin","catfish","choupique","gar","gaspergou"])SP[k].factors.push(afterStorm(2));
 for(const k of["bream","crappie","bass","catfish","gaspergou","crab","chinquapin","spotbass","whitebass","striper"])SP[k].factors.push(doxy(2));
 // Atchafalaya swamp: when summer floodwater drains, backwaters lose oxygen and fish kills follow (LDWF Atchafalaya

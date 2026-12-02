@@ -3030,10 +3030,16 @@ HIST_KEYS = ("temp", "sal", "wind", "vis", "wl_anom")     # per spot, one value 
 # (churned organic sediment, rotting debris, surge), with fish kills (LDWF Barataria Basin plan 2023).
 STORM_MI = {"hurricane": 75, "storm": 40}     # storm centre within this distance of an inshore spot counts
 STORM_KEEP_D = 45
+# Coastal river swamps where a hurricane's low-oxygen fish kills keep bass scarce for about a year (LDWF spring
+# electrofishing in Blind River: a fraction of normal the spring after Katrina, Gustav, Isaac, Ida and Francine;
+# Atchafalaya after Rita and Gustav; Tchefuncte after Katrina and Gustav). Hurricanes are remembered for a year there.
+KILL_SPOTS = {"maurepas", "atch", "henderson", "verret", "palourde", "allemands", "pearl", "tchefuncte"}
+KILL_DAYS = 365
 
 def storm_passes(results, cache, now, path=TROPICAL):
     """Remember when a tropical storm or hurricane centre (NHC current position) passes near each inshore spot,
-    in the station cache, and set conditions["storm"] = {days, hu, name} for 30 days after."""
+    in the station cache, and set conditions["storm"] = {days, hu, name} for 30 days after (a year, with kill=True,
+    for hurricanes at KILL_SPOTS)."""
     try:
         with open(path) as f:
             storms = (json.load(f) or {}).get("storms") or []
@@ -3053,14 +3059,18 @@ def storm_passes(results, cache, now, path=TROPICAL):
                 cache[("storm", r["id"])] = {"t": now.isoformat(), "hu": hu or bool(old.get("hu") and old.get("name") == st.get("name")),
                                  "name": str(st.get("name") or "")[:40]}
     for k in [k for k, v in cache.items() if isinstance(k, tuple) and k[0] == "storm"
-              and (not isinstance(v, dict) or now - parse_iso(v.get("t")) > timedelta(days=STORM_KEEP_D))]:
+              and (not isinstance(v, dict) or now - parse_iso(v.get("t")) >
+                   timedelta(days=KILL_DAYS + 5 if v.get("hu") and k[1] in KILL_SPOTS else STORM_KEEP_D))]:
         cache.pop(k, None)
     for r in results:
         h = cache.get(("storm", r["id"]))
         if h:
             d = (now - parse_iso(h["t"])).total_seconds() / 86400
-            if d <= 30:
+            kill = bool(h.get("hu")) and r["id"] in KILL_SPOTS
+            if d <= 30 or (kill and d <= KILL_DAYS):
                 r["conditions"]["storm"] = {"days": round(d, 1), "hu": bool(h.get("hu")), "name": h.get("name") or ""}
+                if kill:
+                    r["conditions"]["storm"]["kill"] = True
 
 COLD_F = 44            # LDWF's Winter Severity Index counts days with water below 44 F (7 C): "cold issues begin"
 
