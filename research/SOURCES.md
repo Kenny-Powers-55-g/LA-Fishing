@@ -35,6 +35,52 @@ Karnauskas et al. 2017 (reef fish); Ramirez-Mendoza et al. 2024 (offshore habita
 Kitchens et al. 2014; Bolser et al. 2020; George et al. 2007; Meador & Kelso 1990 (bass and salinity, coastal Louisiana);
 Coutant 1985 (striped bass temperature/oxygen); Snedden 1999 (coastal Louisiana fish habitat).
 
+## Every file uploaded so far
+
+The user downloaded these and sent them to a chat. They are not stored in this repo: the repo is public, some are
+copyrighted journal articles, and the SEAMAP zips are over GitHub's 100 MB limit. If you need one again, ask the user
+to re-upload it rather than searching for it.
+
+**LDWF and Louisiana state documents**
+- 2026 Louisiana Recreational Fishing Regulations (26LAFW.pdf): season closures.
+- LDWF Red Drum Fishery Management Plan 2024; Spotted Seatrout FMP 2022; Black Drum FMP 2019.
+- Spotted seatrout statewide and basin trends, LWFC presentation, Nov 2021 (2021_LWFC_SST_102721.pdf).
+- Assessment of Southern Flounder in Louisiana Waters, 2025 report (Sflounder_LA_2025.pdf); LDWF southern flounder brochure.
+- January 2025 freeze, preliminary fish kill assessment (LDWF).
+- LDWF Marine Fisheries Independent Sampling field manual (2018, updated 2019); LA Coastwide Fish and Shellfish project document (175).
+- Waterbody management plans: Atchafalaya Basin MP-B 2026, Henderson Lake MP-B 2023, Spring Bayou MP-B 2021,
+  Tchefuncte River MP-B 2021, Blind River MP-B 2025, Lake Bistineau MP-B 2023, Poverty Point MP-B 2022,
+  Lake Bruin MP-A 2026, Lake Fausse Pointe MP-A 2020, Barataria Basin MP-A 2023, Toledo Bend Reservoir MP-A 2025,
+  Caddo Lake AVCP 2021.
+- CPRA 2017 Coastal Master Plan (full book) and Attachment C3-16 (spotted seatrout HSI model).
+- Horst, "Marsh Bass" (article on brackish-marsh largemouth bass).
+
+**Federal reports**
+- USFWS Habitat Suitability Index models (FWS/OBS-82/10.x): largemouth bass (10.16), channel catfish (10.2), bluegill, black crappie (10.6, .ris citation).
+- NOAA National Estuarine Inventory Supplement 3 (1989): Mississippi delta region estuaries, physical and hydrologic data.
+- Texas Parks & Wildlife survey reports: Caddo Lake 2021 (pwd_rp_t3200_1262), Toledo Bend 2023 (pwd_rp_t3200_1384).
+
+**Survey data**
+- LA Creel exports (gridTest.csv / gridResults.csv, and the _1 copies for 2014-2018): trips and landings.
+- SEAMAP bottom longline (SEAMAPBLCSV.zip) and SEAMAP trawl/full database (SEAMAPDATAV3CSV.zip, ~110 MB).
+
+**Journal articles and theses**
+- Rooker et al. 2013, PLOS ONE: pelagic fish abundance in the Gulf (pone.0076080).
+- Ramirez-Mendoza et al. 2024, Scientific Reports: mesoscale activity and yellowfin habitat.
+- Hoolihan et al. 2014, Marine and Coastal Fisheries: yellowfin vertical and horizontal movements.
+- Karnauskas et al. 2017, Marine and Coastal Fisheries: red snapper on natural habitat (mcf20050).
+- Bolser et al. 2020, Marine and Coastal Fisheries: fish distributions among petroleum platforms.
+- Orbesen et al. 2017, Bulletin of Marine Science: diurnal patterns of pelagic predators on longlines (noaa_69846).
+- Farrell et al. 2014, Fisheries Research: dolphinfish and ocean conditions (ScienceDirect zip; other two files in that zip are unrelated front matter).
+- Kitchens & Rooker 2014, Fisheries Oceanography: dolphinfish larvae habitat.
+- Oxenford & Murray 2003, Gulf and Caribbean Research: biology of wahoo.
+- Vinson & Angradi 2011, PLOS ONE: lunar cycle and muskellunge catch (file.pdf).
+- Shaw et al. 2021, PLOS ONE: angler and environmental influences on walleye/muskellunge catch.
+- LSU theses/dissertations: George 2007 (black drum acoustic tagging); Callihan 2011 (spatial ecology of adult
+  spotted seatrout); Bramer 2015 (trout habitat in Lake Pontchartrain); Harmon 2002 (fall cold fronts and nekton,
+  Port Fourchon); Reeves 2018 (river discharge and fish at nearshore platforms); Taylor 2020 (freshwater inflow,
+  nekton and blue crab); Jaworski 1971 (blue crab fishery, Barataria).
+
 ## Still wanted
 
 - LDWF MP-B (spring bass electrofishing) for Toledo Bend, Caddo, Cross, Vernon, Black/Clear, Claiborne, Kincaid, Caney Creek, D'Arbonne,
