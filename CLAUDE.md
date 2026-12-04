@@ -1,0 +1,14 @@
+# Notes for Claude sessions
+
+## Research sources
+Before searching for fish research, papers or datasets, read `research/SOURCES.md`: it lists everything already used or
+checked. Whenever a new source is used (or checked and rejected), add it to `research/SOURCES.md` in the same commit, and
+add it to the Sources section of the review doc "OceanCast Fish Scoring Model: Review Guide"
+(https://claude.ai/artifact/Y7q8sSkRLc69pGXCxRy5z6) with the docs tools if they are available. If a scoring setting
+described in that doc changes, update the doc too.
+
+## Workflow
+- Run `node scripts/csp.js map.html` (and about.html) after editing those pages.
+- Tests: `for t in tests/check_*.js; do node $t; done` and `python3 -m pytest -q tests/test_ingest.py`.
+- Bump the version in `sw.js` on each deploy. Merge to main and deploy only when the user says so.
+- Never commit secrets (VAPID_PRIVATE_KEY, SUPABASE_SECRET_KEY); don't write to live Supabase from tests.

@@ -1,0 +1,49 @@
+# OceanCast research sources
+
+Every source the fish scoring model uses, or that was checked and turned out not to help.
+Check this list **before** searching for new research, so the same papers and datasets aren't looked up twice.
+When you use a new source, add it here (and to the review doc, see below) in the same change.
+
+Review doc for outside reviewers: "OceanCast Fish Scoring Model: Review Guide"
+https://claude.ai/artifact/Y7q8sSkRLc69pGXCxRy5z6 (Sources section at the end)
+
+Status: **used** = in the model now; **checked** = read or tested, not used (reason given); **wanted** = not yet obtained.
+
+## Louisiana and Gulf agency data
+
+| Source | Status | What it gave us / where it's used |
+|---|---|---|
+| LDWF LA Creel survey export, 2014-2025 (landings + angler trips by month, basin, species, mode) | used | `LA_CREEL_MON` month weights, `LAC_AREA` basin weights in map.html. Rebuild: `scripts/lacreel_months.py`. |
+| LA Creel offshore catch per trip vs Mississippi flow, 2019-2025 (80 months) | used | `mflowYft`, `mflowMahi` river-flow factors. |
+| LDWF Atchafalaya Basin MP-B 2026 | used | Falling-floodwater low-oxygen risk (`bwRisk`), swamp fish-kill recovery. |
+| LDWF Spring Bayou MP-B 2021, Tchefuncte River MP-B 2021, Blind River MP-B 2025, Lake Bistineau MP-B 2023 | used | Freshwater ranges; ~1 year bass recovery after hurricane kills (`KILL_SPOTS` in ingest.py). |
+| LDWF Red Drum Fishery Management Plan 2024 | used | Redfish ranges and stock notes. |
+| LDWF coastwide fish and shellfish monitoring project document + field manual | used | How LDWF gill net / seine / trawl sampling works. |
+| LDWF 2026 recreational regulations | used | Season closures (`closedTxt`). |
+| CPRA 2017 Coastal Master Plan HSI models, Attachment C3-16 (adult spotted seatrout) | used | `cpraTrout` temperature + salinity curve. |
+| SEAMAP bottom longline (SEAMAPBLCSV.zip, GSMFC + NOAA) | used | Bull red temperature, depth (>50 ft ~6%), month, longitude (`bullLonRR`). GLM: scratch `research/seamap_bll/glm.py`. |
+| SEAMAP trawl (SEAMAPDATAV3CSV.zip) | used | Sand seatrout highest <30 ft and off the delta. Shrimp/croaker not analysed yet. |
+| TPWD Caddo Lake 2021 and Toledo Bend 2023 survey reports | checked | Creel catch rates similar across lakes, so no lake factor added. |
+| USFWS Habitat Suitability Index models (largemouth bass, crappie, bluegill, channel catfish, etc.) | used | Freshwater temperature, depth, turbidity ranges. |
+| NOAA / NCEI Gulf Hypoxia Watch | used | Dead-zone flag (`hypoxia_flag` in ingest.py, `oxy` factor). |
+| USGS 07374000 Mississippi River at Baton Rouge | used | `miss_flow` in ingest.py; monthly normals in `MISS_FLOW_NORMAL_KCFS`. |
+
+## Published studies (used for ranges and weights)
+
+Farrell et al. 2014 (mahi); Hoolihan et al. 2014 (yellowfin depth/temperature); Rooker et al. 2012, 2013 (tunas, billfish, Loop Current);
+Karnauskas et al. 2017 (reef fish); Ramirez-Mendoza et al. 2024 (offshore habitat); Orbesen et al. 2017 and Oxenford 2003 (dolphinfish);
+Kitchens et al. 2014; Bolser et al. 2020; George et al. 2007; Meador & Kelso 1990 (bass and salinity, coastal Louisiana);
+Coutant 1985 (striped bass temperature/oxygen); Snedden 1999 (coastal Louisiana fish habitat).
+
+## Still wanted
+
+- LDWF MP-B (spring bass electrofishing) for Toledo Bend, Caddo, Cross, Vernon, Black/Clear, Claiborne, Kincaid, Caney Creek, D'Arbonne,
+  Concordia, Poverty Point, False River, Bruin, Verret/Palourde. Needed for a lake-to-lake ranking.
+- LDWF fishery-independent gill net / seine CPUE by coastal study area (needs an email request to LDWF Office of Fisheries).
+- SEAMAP reef fish video survey station counts west of 89 W (contact: NOAA Pascagoula lab).
+
+## Access notes (don't retry these)
+
+- wlf.louisiana.gov blocks automated downloads. Ask the user to download PDFs in a browser and upload them.
+- The SEAMAP data portal refuses plain scripted requests. Don't work around it; the user downloads the zips.
+- SEAMAP data are public (GSMFC/NOAA); credit them on about.html. Using them on a paid site is fine with attribution.
