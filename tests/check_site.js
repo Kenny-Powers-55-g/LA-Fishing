@@ -40,9 +40,9 @@ if (foots.size !== 1) fail("footers differ between pages");
 const man = JSON.parse(read("manifest.webmanifest"));
 if (man.start_url !== "map.html") fail("manifest start_url should be map.html");
 const sw = read("sw.js");
-for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "site.css", "site.js", "forward.js"]) if (!sw.includes(`"${f}"`)) fail(`sw.js ASSETS lacks ${f}`);
+for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "mapui.js", "fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "site.css", "site.js", "forward.js"]) if (!sw.includes(`"${f}"`)) fail(`sw.js ASSETS lacks ${f}`);
 const wf = read(".github/workflows/update.yml");
-for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "site.css", "site.js", "forward.js", "favicon.svg", "apple-touch-icon.png"]) if (!wf.includes(f)) fail(`update.yml does not publish ${f}`);
+for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "mapui.js", "site.css", "site.js", "forward.js", "favicon.svg", "apple-touch-icon.png"]) if (!wf.includes(f)) fail(`update.yml does not publish ${f}`);
 
 // forward.js: which links go on to the app
 function run(hash, search, o = {}) {

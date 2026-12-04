@@ -154,6 +154,73 @@
   --glass: rgba(18,29,39,.94); --map-bg:#0b151d; --scrim: rgba(0,0,0,.55);
 }
 
+/* ================================ OPEN WATER (map page) ================================ */
+/* map.html sets <html class="ow">. Navy and amber, neutral greys by day, monospace readouts.
+   Same checks as above: body text >= 7:1, meta >= 5:1, score steps ordered by lightness.
+   Placed before BOAT so boat mode's sun palette still wins in the sun. */
+html.ow:root:root{
+  /* the console: the dark "Right now" readout, spot header, panel headers (same in light and dark) */
+  --con-bg:#082038; --con-2:#0c2946; --con-line:#1d3d5e; --con-ink:#eef3f8; --con-mu:#a6b8ca; --con-hi:#ffb54d;
+  --font-disp: "Inter Tight", var(--font-ui);
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --bg:#f3f5f7; --surface:#ffffff; --surface-2:#edf0f3; --surface-3:#dde3e8;
+  --ink:#0a1726; --ink-2:#2f3f50; --ink-3:#4a5a6a; --line:#d9dfe5; --line-strong:#64727f;
+  --accent:#9a5200; --on-accent:#ffffff; --accent-tint:#fbeedd; --focus:#9a5200;
+  --map-bg:#e3e8ec; --glass:rgba(255,255,255,.94); --info-bg:#edf0f3;
+  --pin-ring:#0a1726;
+  /* brand bar (header) */
+  --brand:#0a2a4a; --on-brand:#f3f6f9; --on-brand-2:#b9c7d4; --brand-line:#3e5d7c; --accent-on-brand:#ffb54d; --on-accent-brand:#1c1200;
+  /* score scale: 8 steps (pins, bars, dials); the 4 classes are steps 0, 1, 3 and 6 */
+  --pr0:#e5f8fa; --pr0-ink:#0a1726; --pr1:#c9ebe9; --pr1-ink:#0a1726; --pr2:#a8dcd2; --pr2-ink:#0a1726; --pr3:#85c9b5; --pr3-ink:#0a1726;
+  --pr4:#5db28e; --pr4-ink:#0a1726; --pr5:#279561; --pr5-ink:#0a1726; --pr6:#087240; --pr6-ink:#ffffff; --pr7:#074d29; --pr7-ink:#ffffff;
+  --score-0:#e5f8fa; --score-0-ink:#0a1726; --score-1:#c9ebe9; --score-1-ink:#0a1726; --score-2:#85c9b5; --score-2-ink:#0a1726; --score-3:#087240; --score-3-ink:#ffffff;
+  --st0:#62717b; --st1:#566c74; --st2:#48706e; --st3:#087240;
+  /* chart night/day treatment */
+  --chart-filter: saturate(.5) brightness(1.02);
+  --chart-bg: #e3e8ec;
+  --chart-grid: rgba(10,42,74,.16);
+}
+@media (prefers-color-scheme: dark){ html.ow:root:root:not([data-theme="light"]){
+  --bg:#05111d; --surface:#0a1b2d; --surface-2:#10253b; --surface-3:#18324c;
+  --ink:#edf2f7; --ink-2:#c0cdda; --ink-3:#9daebf; --line:#19304a; --line-strong:#5b7591;
+  --accent:#ffb54d; --on-accent:#1c1200; --accent-tint:#3a2a14; --focus:#ffb54d;
+  --map-bg:#06121e; --glass:rgba(10,27,45,.94); --info-bg:#10253b;
+  --go-bg:#0b2a2a; --caution-bg:#352a12; --nogo-bg:#3c1a22;
+  --pin-ring:#06121a;
+  --brand:#071e36; --on-brand:#eef3f8; --on-brand-2:#aebfd0; --brand-line:#36587a; --accent-on-brand:#ffb54d; --on-accent-brand:#1c1200;
+  --pr0:#183032; --pr0-ink:#ffffff; --pr1:#18413f; --pr1-ink:#ffffff; --pr2:#1b544b; --pr2-ink:#ffffff; --pr3:#246a59; --pr3-ink:#ffffff;
+  --pr4:#358d6a; --pr4-ink:#05111d; --pr5:#48b57d; --pr5-ink:#05111d; --pr6:#61e095; --pr6-ink:#05111d; --pr7:#b3feca; --pr7-ink:#05111d;
+  --score-0:#183032; --score-0-ink:#ffffff; --score-1:#18413f; --score-1-ink:#ffffff; --score-2:#246a59; --score-2-ink:#ffffff; --score-3:#61e095; --score-3-ink:#05111d;
+  --st0:#839194; --st1:#789192; --st2:#6a9a90; --st3:#61e095;
+  /* night chart: slate */
+  --chart-filter: brightness(.7) contrast(1.08) saturate(.8) invert(.92) hue-rotate(180deg) saturate(.2) sepia(.3) hue-rotate(175deg) saturate(1.5) brightness(.8) contrast(1.15);
+  --chart-bg: #0b1622;
+  --chart-grid: rgba(150,190,230,.13);
+}}
+html.ow:root:root[data-theme="dark"]{
+  --bg:#05111d; --surface:#0a1b2d; --surface-2:#10253b; --surface-3:#18324c;
+  --ink:#edf2f7; --ink-2:#c0cdda; --ink-3:#9daebf; --line:#19304a; --line-strong:#5b7591;
+  --accent:#ffb54d; --on-accent:#1c1200; --accent-tint:#3a2a14; --focus:#ffb54d;
+  --map-bg:#06121e; --glass:rgba(10,27,45,.94); --info-bg:#10253b;
+  --go-bg:#0b2a2a; --caution-bg:#352a12; --nogo-bg:#3c1a22;
+  --pin-ring:#06121a;
+  --brand:#071e36; --on-brand:#eef3f8; --on-brand-2:#aebfd0; --brand-line:#36587a; --accent-on-brand:#ffb54d; --on-accent-brand:#1c1200;
+  --pr0:#183032; --pr0-ink:#ffffff; --pr1:#18413f; --pr1-ink:#ffffff; --pr2:#1b544b; --pr2-ink:#ffffff; --pr3:#246a59; --pr3-ink:#ffffff;
+  --pr4:#358d6a; --pr4-ink:#05111d; --pr5:#48b57d; --pr5-ink:#05111d; --pr6:#61e095; --pr6-ink:#05111d; --pr7:#b3feca; --pr7-ink:#05111d;
+  --score-0:#183032; --score-0-ink:#ffffff; --score-1:#18413f; --score-1-ink:#ffffff; --score-2:#246a59; --score-2-ink:#ffffff; --score-3:#61e095; --score-3-ink:#05111d;
+  --st0:#839194; --st1:#789192; --st2:#6a9a90; --st3:#61e095;
+  /* night chart: slate */
+  --chart-filter: brightness(.7) contrast(1.08) saturate(.8) invert(.92) hue-rotate(180deg) saturate(.2) sepia(.3) hue-rotate(175deg) saturate(1.5) brightness(.8) contrast(1.15);
+  --chart-bg: #0b1622;
+  --chart-grid: rgba(150,190,230,.13);
+}
+/* boat mode in the sun: the 8 steps fall back onto the 4 sun-palette classes */
+html.ow.boat:root:not([data-theme="dark"]){
+  --pr0:var(--score-0); --pr1:var(--score-0); --pr2:var(--score-1); --pr3:var(--score-1); --pr4:var(--score-2); --pr5:var(--score-2); --pr6:var(--score-3); --pr7:var(--score-3);
+  --pr0-ink:var(--score-0-ink); --pr1-ink:var(--score-0-ink); --pr2-ink:var(--score-1-ink); --pr3-ink:var(--score-1-ink); --pr4-ink:var(--score-2-ink); --pr5-ink:var(--score-2-ink); --pr6-ink:var(--score-3-ink); --pr7-ink:var(--score-3-ink);
+  --chart-filter: none;
+}
+
 /* ===================================== BOAT ===================================== */
 /* Size/weight/target changes apply in any theme. Replaces `zoom:1.18` (which broke fixed
    positioning and the settings panel): everything sized from tokens grows by itself. */
