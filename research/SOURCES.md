@@ -33,7 +33,8 @@ Status: **used** = in the model now; **checked** = read or tested, not used (rea
 Farrell et al. 2014 (mahi); Hoolihan et al. 2014 (yellowfin depth/temperature); Rooker et al. 2012, 2013 (tunas, billfish, Loop Current);
 Karnauskas et al. 2017 (reef fish); Ramirez-Mendoza et al. 2024 (offshore habitat); Orbesen et al. 2017 and Oxenford 2003 (dolphinfish);
 Kitchens et al. 2014; Bolser et al. 2020; George et al. 2007; Meador & Kelso 1990 (bass and salinity, coastal Louisiana);
-Coutant 1985 (striped bass temperature/oxygen); Snedden 1999 (coastal Louisiana fish habitat).
+Coutant 1985 (striped bass temperature/oxygen); Snedden et al. 1999 (spotted gar, Atchafalaya); Heyman et al. 2005 (cubera full-moon spawning, Belize).
+Full "what came from where" table: Sources section of the review doc.
 
 ## Every file uploaded so far
 
