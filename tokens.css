@@ -1,0 +1,203 @@
+/* ============================ OceanCast design system (Nov 2026) ============================
+   tokens.css: one set of tokens (colours, type, space, targets) for light, dark and boat (sun) modes.
+   map.html loads it before app.css. The :root:root:root selectors outrank the older theme rules
+   still in app.css; older rules read these values through the aliases at the bottom of this file.
+   Only custom properties (and color-scheme) belong here, no element rules. */
+/* =====================================================================================
+   OceanCast design tokens  (drop-in :root block for map.html, index.html/site.css, spots/, fish/)
+   One source of truth. Every colour, size, space and radius in the app CSS and JS should be
+   a var() from this block; no raw hex anywhere else (JS reads tokens with getComputedStyle).
+
+   Modes (same mechanism the app already uses):
+     light      :root                                   (default)
+     dark       :root[data-theme="dark"]  or system dark with no explicit choice
+     boat       html.boat  = larger type, bigger targets, heavier weights, 2px borders.
+                With light (or "auto") it also switches to the SUN palette (pure white/black).
+                With an explicit dark theme it stays dark ("night on the water").
+   All text pairs are checked: body >= 7:1 (AAA), secondary >= 5.5:1, smallest meta >= 5:1,
+   control borders >= 3:1 (WCAG 2.2 1.4.11). Score classes are distinct under protan/deutan/tritan
+   simulation (min neighbouring CIEDE2000 >= 10) and ordered by lightness.
+   ===================================================================================== */
+:root:root:root{
+  color-scheme: light;
+
+  /* ---------- Type ---------- */
+  /* System fonts only: SF on Apple, Roboto on Android, Segoe UI on Windows. Zero download,
+     no render-blocking request, excellent small-size hinting, tabular figures built in. */
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-num: var(--font-ui);              /* always with font-variant-numeric: tabular-nums */
+  --fs-caption: 13px;   /* floor for any text: timestamps, sources, legal. Never smaller.   */
+  --fs-label:   14px;   /* chips, tab-bar labels, buttons in dense rows                        */
+  --fs-body-s:  15px;   /* secondary lines under a title (list subtitles)                     */
+  --fs-body:    17px;   /* body copy, list titles, buttons                                    */
+  --fs-title-s: 20px;   /* section headers ("Best bets today")                                */
+  --fs-title:   24px;   /* screen titles, spot name on the spot page                          */
+  --fs-num-l:   28px;   /* score numbers in cards                                             */
+  --fs-display: 44px;   /* the one big score on a spot page                                   */
+  --lh-tight: 1.2;  --lh-body: 1.45;
+  --fw-regular: 400; --fw-medium: 500; --fw-semi: 600; --fw-bold: 700; --fw-heavy: 800;
+  --tracking-tight: -0.015em;
+
+  /* ---------- Space (4px grid) ---------- */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
+  --gutter: 16px;                  /* page side padding on phones */
+
+  /* ---------- Shape ---------- */
+  --r-xs: 6px;      /* focus-ring corners on small things, table cells       */
+  --r-sm: 10px;     /* score badge, chip, input                              */
+  --r-md: 14px;     /* tiles inside a card, buttons                          */
+  --r-lg: 20px;     /* cards, sheets                                          */
+  --r-pill: 999px;  /* boat-safety verdict only (shape = meaning, see below) */
+  --bw: 1px;        /* border width; 2px in boat mode */
+
+  /* ---------- Targets & motion ---------- */
+  --tap: 48px;      /* min touch target (WCAG 2.5.8 floor is 24, Apple 44, Material 48) */
+  --tap-gap: 8px;
+  --dur: 160ms; --ease: cubic-bezier(.2,.7,.3,1);
+
+  /* ---------- Neutrals ---------- */
+  --bg:        #f1f4f6;   /* page                                                   */
+  --surface:   #ffffff;   /* cards, sheets, app bar                                 */
+  --surface-2: #eef2f5;   /* tiles inside a card, list rows, inputs                 */
+  --surface-3: #e1e8ee;   /* pressed / selected row                                 */
+  --ink:       #0b1014;   /* primary text            19.1:1 on surface               */
+  --ink-2:     #3a4651;   /* secondary text           9.7:1 on surface, 8.6 on s-2  */
+  --ink-3:     #56626d;   /* meta text (13-14px)      6.2:1 on surface, 5.6 on s-2  */
+  --line:      #d5dde3;   /* decorative dividers only (not a control boundary)      */
+  --line-strong:#6f7c88;  /* input/button/chip outlines  >=3.1:1 on all surfaces     */
+
+  /* ---------- Interactive accent (links, selected tab, primary button, focus) ---------- */
+  /* Blue, not amber: amber/red/green are reserved for boat safety and the score scale.
+     Brand amber stays in the logo/wordmark only. */
+  --accent:      #0a5cab;   /* 6.7:1 on surface */
+  --on-accent:   #ffffff;
+  --accent-tint: #e3eefa;   /* selected chip / row background */
+  --focus:       #0a5cab;
+  --focus-ring:  0 0 0 2px var(--surface), 0 0 0 5px var(--focus);   /* 2-tone: visible on any fill */
+
+  /* ---------- Fish score scale (4 classes, ordinal) ---------- */
+  /* Sequential slate -> sky -> teal -> deep green. In light mode "darker = better"
+     (dark-is-more bias, Schloss et al. 2019), so the best spots are also the highest-contrast
+     marks on a light map. Same tokens for map pins, list badges, cards, dial and bars. */
+  --score-0: #d9e6f5;  --score-0-ink: #0b1014;  /* Poor  0-34    ink 15.1:1 */
+  --score-1: #86c7ed;  --score-1-ink: #0b1014;  /* Fair  35-54   ink 10.4:1 */
+  --score-2: #008081;  --score-2-ink: #ffffff;  /* Good  55-74   ink 4.8:1 (bold >=15px) */
+  --score-3: #00642f;  --score-3-ink: #ffffff;  /* Excellent 75+ ink 7.3:1 */
+  --score-edge: rgba(11,16,20,.28);             /* 1px edge so pale badges keep their shape */
+  --score-na:   transparent; --score-na-ink: var(--ink-3); --score-na-edge: var(--line-strong);
+  --pin-ring: #0b1014;  --pin-halo: #ffffff;    /* map pins: dark ring + white halo, any basemap */
+
+  /* ---------- Boat-safety verdict (separate language: pill + icon + word, tinted) ---------- */
+  --go:       #006f4e;  --go-bg:      #e5f9ef;  --go-ink:      #00422b;
+  --caution:  #b86a00;  --caution-bg: #fff4d7;  --caution-ink: #563000;
+  --nogo:     #c92516;  --nogo-bg:    #ffeae8;  --nogo-ink:    #6f1915;
+  --unknown:  #6f7c88;  --unknown-bg: #eef2f5;  --unknown-ink: #3a4651;
+
+  /* ---------- Callouts / banners ---------- */
+  --info-bg: #e8f1fb; --info-line: #9cc0e6;
+  --warn-bg: var(--caution-bg); --warn-line: var(--caution);    --bad-line:  var(--nogo);
+
+  /* ---------- Elevation ---------- */
+  /* Flat by default. Light: separation by surface colour + hairline. Only floating things
+     (map buttons, sheets, menus, toasts) get a shadow. */
+  --elev-0: none;
+  --elev-1: 0 1px 2px rgba(16,32,48,.10), 0 2px 8px rgba(16,32,48,.08);   /* map controls   */
+  --elev-2: 0 4px 12px rgba(16,32,48,.14), 0 12px 32px rgba(16,32,48,.12); /* sheets, menus  */
+  --scrim:  rgba(5,10,14,.45);
+  --glass:  rgba(255,255,255,.94);   /* map overlays; >=.94 keeps text contrast over tiles */
+  --map-bg: #dfe9ee;
+}
+
+/* ===================================== DARK ===================================== */
+/* Tonal elevation: higher surfaces are lighter (Material 3); off-white text, not pure #fff,
+   to limit halation for astigmatic eyes; score scale flips to "brighter = better" so the best
+   spots stay the most salient marks on a dark map. */
+@media (prefers-color-scheme: dark){ :root:root:root:not([data-theme="light"]){
+  color-scheme: dark;
+  --bg:#0a121a; --surface:#121d27; --surface-2:#1a2733; --surface-3:#24364a;
+  --ink:#eef3f7; --ink-2:#c5d1db; --ink-3:#a3b2bf; --line:#263644; --line-strong:#6e8293;
+  --accent:#80c4ff; --on-accent:#06121a; --accent-tint:#14324d; --focus:#80c4ff;
+  --score-0:#34414f; --score-0-ink:#eef3f7;
+  --score-1:#2a73a0; --score-1-ink:#ffffff;
+  --score-2:#2dc3b9; --score-2-ink:#06121a;
+  --score-3:#86f09f; --score-3-ink:#06121a;
+  --score-edge: rgba(238,243,247,.22);
+  --pin-ring:#06121a; --pin-halo:rgba(238,243,247,.9);
+  --go:#40e3b1; --go-bg:#0d2d21; --go-ink:#c0f2db;
+  --caution:#fec348; --caution-bg:#38280a; --caution-ink:#fee5b3;
+  --nogo:#f0574e; --nogo-bg:#3f1917; --nogo-ink:#ffcfca;
+  --unknown:#a3b2bf; --unknown-bg:#1a2733; --unknown-ink:#c5d1db;
+  --info-bg:#122a40; --info-line:#2d5578;
+  --elev-1: 0 1px 2px rgba(0,0,0,.5), 0 4px 14px rgba(0,0,0,.35);
+  --elev-2: 0 8px 28px rgba(0,0,0,.55);
+  --glass: rgba(18,29,39,.94); --map-bg:#0b151d; --scrim: rgba(0,0,0,.55);
+}}
+:root:root:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0a121a; --surface:#121d27; --surface-2:#1a2733; --surface-3:#24364a;
+  --ink:#eef3f7; --ink-2:#c5d1db; --ink-3:#a3b2bf; --line:#263644; --line-strong:#6e8293;
+  --accent:#80c4ff; --on-accent:#06121a; --accent-tint:#14324d; --focus:#80c4ff;
+  --score-0:#34414f; --score-0-ink:#eef3f7;
+  --score-1:#2a73a0; --score-1-ink:#ffffff;
+  --score-2:#2dc3b9; --score-2-ink:#06121a;
+  --score-3:#86f09f; --score-3-ink:#06121a;
+  --score-edge: rgba(238,243,247,.22);
+  --pin-ring:#06121a; --pin-halo:rgba(238,243,247,.9);
+  --go:#40e3b1; --go-bg:#0d2d21; --go-ink:#c0f2db;
+  --caution:#fec348; --caution-bg:#38280a; --caution-ink:#fee5b3;
+  --nogo:#f0574e; --nogo-bg:#3f1917; --nogo-ink:#ffcfca;
+  --unknown:#a3b2bf; --unknown-bg:#1a2733; --unknown-ink:#c5d1db;
+  --info-bg:#122a40; --info-line:#2d5578;
+  --elev-1: 0 1px 2px rgba(0,0,0,.5), 0 4px 14px rgba(0,0,0,.35);
+  --elev-2: 0 8px 28px rgba(0,0,0,.55);
+  --glass: rgba(18,29,39,.94); --map-bg:#0b151d; --scrim: rgba(0,0,0,.55);
+}
+
+/* ===================================== BOAT ===================================== */
+/* Size/weight/target changes apply in any theme. Replaces `zoom:1.18` (which broke fixed
+   positioning and the settings panel): everything sized from tokens grows by itself. */
+html.boat:root:root{
+  --fs-caption:15px; --fs-label:16px; --fs-body-s:17px; --fs-body:19px;
+  --fs-title-s:22px; --fs-title:28px; --fs-num-l:32px; --fs-display:52px;
+  --fw-regular:500; --fw-medium:600; --fw-semi:700; --fw-bold:800;
+  --tap:56px; --tap-gap:12px; --bw:2px;
+  --focus-ring: 0 0 0 3px var(--surface), 0 0 0 7px var(--focus);
+}
+/* SUN palette: boat mode + light/auto. Pure white & black give the most contrast that survives
+   reflected sunlight; positive polarity (dark on light) reads better (Piepenbrock et al. 2013). */
+html.boat:root:root:not([data-theme="dark"]){
+  color-scheme: light;
+  --bg:#ffffff; --surface:#ffffff; --surface-2:#eff2f4; --surface-3:#dfe5ea;
+  --ink:#000000; --ink-2:#1c242b; --ink-3:#2b343c; --line:#9aa6b0; --line-strong:#4a5661;
+  --accent:#004c99; --on-accent:#ffffff; --accent-tint:#dcebfa; --focus:#004c99;
+  --score-0:#d9e6f5; --score-0-ink:#000000;
+  --score-1:#86c7ed; --score-1-ink:#000000;
+  --score-2:#007273; --score-2-ink:#ffffff;
+  --score-3:#00582a; --score-3-ink:#ffffff;
+  --score-edge:#2b343c;                       /* hard 2px edge on every badge in the sun */
+  --pin-ring:#000000; --pin-halo:#ffffff;
+  --go:#005c40; --go-bg:#dff6ea; --go-ink:#002f1f;
+  --caution:#9a5800; --caution-bg:#ffefc7; --caution-ink:#3d2200;
+  --nogo:#b01d10; --nogo-bg:#ffe1dd; --nogo-ink:#4d0f0b;
+  --unknown:#4a5661; --unknown-bg:#eff2f4; --unknown-ink:#1c242b;
+  --info-bg:#e3eefa; --info-line:#004c99;
+  --elev-1: 0 0 0 2px #000;                   /* outlines instead of soft shadows */
+  --elev-2: 0 0 0 2px #000, 0 8px 24px rgba(0,0,0,.25);
+  --glass:#ffffff; --map-bg:#e6eef2;
+}
+/* Night on the water (boat + explicit dark): dark palette above, plus dimmer top white. */
+html.boat:root:root[data-theme="dark"]{ --ink:#e8eef3; --ink-3:#b7c4cf; --line-strong:#8a9cab; }
+
+@media (prefers-reduced-motion: reduce){ :root:root:root{ --dur: 0ms; } }
+@media (prefers-contrast: more){ :root:root:root:not(.boat){ --ink-2: var(--ink); --ink-3: var(--ink-2); --line-strong: var(--ink-3); --score-edge: var(--ink); } }
+
+
+/* Score text on cards (numbers, dials, bars): readable versions of the same scale, >= 5:1 */
+:root:root:root{--st0:#4b5a68;--st1:#1c6a99;--st2:#007273;--st3:#00642f}
+@media (prefers-color-scheme: dark){ :root:root:root:not([data-theme="light"]){--st0:#a3b2bf;--st1:#6fb6e8;--st2:#2dc3b9;--st3:#86f09f}}
+:root:root:root[data-theme="dark"]{--st0:#a3b2bf;--st1:#6fb6e8;--st2:#2dc3b9;--st3:#86f09f}
+html.boat:root:root:not([data-theme="dark"]){--st0:#2b343c;--st1:#0f5680;--st2:#005f60;--st3:#00582a}
+/* Older names, pointed at the tokens */
+:root:root:root{--tx:var(--ink);--mu:var(--ink-2);--bd:var(--line);--hair:var(--line);--card:var(--surface);--s2:var(--surface-2);--s3:var(--surface-3);
+ --ac:var(--accent);--onac:var(--on-accent);--g:var(--go);--y:var(--caution);--o:var(--caution);--r:var(--nogo);--track:var(--surface-3);
+ --good-bg:var(--go-bg);--bad-bg:var(--nogo-bg);--pinedge:var(--pin-ring);--mapbg:var(--map-bg);--sys:var(--font-ui)}
