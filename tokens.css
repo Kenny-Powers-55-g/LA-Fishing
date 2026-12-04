@@ -67,12 +67,13 @@
   --line-strong:#6f7c88;  /* input/button/chip outlines  >=3.1:1 on all surfaces     */
 
   /* ---------- Interactive accent (links, selected tab, primary button, focus) ---------- */
-  /* Blue, not amber: amber/red/green are reserved for boat safety and the score scale.
-     Brand amber stays in the logo/wordmark only. */
-  --accent:      #0a5cab;   /* 6.7:1 on surface */
+  /* Amber, the brand colour: one accent for every action on the site (app and landing pages).
+     Score colours (blue to green) and boat-safety colours keep their own meanings. Caution is also
+     warm, so a caution verdict is always a tinted pill with an icon and a word, never a plain amber fill. */
+  --accent:      #9a5200;   /* 6.1:1 on surface, 5.2:1 on surface-2 */
   --on-accent:   #ffffff;
-  --accent-tint: #e3eefa;   /* selected chip / row background */
-  --focus:       #0a5cab;
+  --accent-tint: #fbeedd;   /* selected chip / row background */
+  --focus:       #9a5200;
   --focus-ring:  0 0 0 2px var(--surface), 0 0 0 5px var(--focus);   /* 2-tone: visible on any fill */
 
   /* ---------- Fish score scale (4 classes, ordinal) ---------- */
@@ -116,7 +117,7 @@
   color-scheme: dark;
   --bg:#0a121a; --surface:#121d27; --surface-2:#1a2733; --surface-3:#24364a;
   --ink:#eef3f7; --ink-2:#c5d1db; --ink-3:#a3b2bf; --line:#263644; --line-strong:#6e8293;
-  --accent:#80c4ff; --on-accent:#06121a; --accent-tint:#14324d; --focus:#80c4ff;
+  --accent:#ffb54d; --on-accent:#1c1200; --accent-tint:#3a2812; --focus:#ffb54d;
   --score-0:#34414f; --score-0-ink:#eef3f7;
   --score-1:#2a73a0; --score-1-ink:#ffffff;
   --score-2:#2dc3b9; --score-2-ink:#06121a;
@@ -136,7 +137,7 @@
   color-scheme: dark;
   --bg:#0a121a; --surface:#121d27; --surface-2:#1a2733; --surface-3:#24364a;
   --ink:#eef3f7; --ink-2:#c5d1db; --ink-3:#a3b2bf; --line:#263644; --line-strong:#6e8293;
-  --accent:#80c4ff; --on-accent:#06121a; --accent-tint:#14324d; --focus:#80c4ff;
+  --accent:#ffb54d; --on-accent:#1c1200; --accent-tint:#3a2812; --focus:#ffb54d;
   --score-0:#34414f; --score-0-ink:#eef3f7;
   --score-1:#2a73a0; --score-1-ink:#ffffff;
   --score-2:#2dc3b9; --score-2-ink:#06121a;
@@ -169,7 +170,7 @@ html.boat:root:root:not([data-theme="dark"]){
   color-scheme: light;
   --bg:#ffffff; --surface:#ffffff; --surface-2:#eff2f4; --surface-3:#dfe5ea;
   --ink:#000000; --ink-2:#1c242b; --ink-3:#2b343c; --line:#9aa6b0; --line-strong:#4a5661;
-  --accent:#004c99; --on-accent:#ffffff; --accent-tint:#dcebfa; --focus:#004c99;
+  --accent:#8a4600; --on-accent:#ffffff; --accent-tint:#fbe8cf; --focus:#8a4600;
   --score-0:#d9e6f5; --score-0-ink:#000000;
   --score-1:#86c7ed; --score-1-ink:#000000;
   --score-2:#007273; --score-2-ink:#ffffff;

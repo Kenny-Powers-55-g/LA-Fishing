@@ -68,6 +68,7 @@ function page(T, rel, title, desc, body) {
 <script src="../site.js"></script>
 <script src="../config.js" defer></script>
 <script src="../count.js" defer></script>
+<link rel="stylesheet" href="../tokens.css">
 <link rel="stylesheet" href="../site.css">
 </head>
 <body>
