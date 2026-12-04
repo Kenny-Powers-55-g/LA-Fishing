@@ -11,6 +11,7 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
 - `index.html` is the landing page, with `about.html`, `contact.html`, `terms.html` and `privacy.html`. They share `site.css`
   and `site.js`; `forward.js` sends old app links (deep links, sign-in links, installed icons) on to the app.
 - `map.html` is the app itself (the map, scores, accounts).
+- The app's styles are in `tokens.css` (the design system: colours, type scale, spacing, light/dark/boat palettes; custom properties only) and `app.css` (everything else). Change colours and sizes in `tokens.css`.
 - Terms and Privacy are drafts marked "needs legal review"; fill in each **[PLACEHOLDER]** on the About, Terms and Privacy pages.
 - To add the phone screenshot to the landing page, save it as `phone-map.png` and replace the `<div class="shot">` block
   (the HTML comment in `index.html` shows the exact `<img>`). Add `phone-map.png` to the `cp` list in `.github/workflows/update.yml` and to `ASSETS` in `sw.js`.
