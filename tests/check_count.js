@@ -18,7 +18,12 @@ async function load({ pathname = "/LA-Fishing/map.html", referrer = "", local = 
     window: {}, location: { pathname, hostname: "kenny-powers-55-g.github.io" }, document: { referrer, visibilityState: "visible", addEventListener() {} },
     navigator: { doNotTrack: dnt ? "1" : null, globalPrivacyControl: false }, localStorage: store(local), sessionStorage: store(session),
     addEventListener() {}, setTimeout: fn => { timers.push(fn); return timers.length; }, URL, Intl, JSON, Date: FakeDate,
-    fetch: (url, o) => { sent.push({ url, body: JSON.parse(o.body), headers: o.headers, credentials: o.credentials }); return Promise.resolve({ status: 204 }); },
+    fetch: (url, o) => {
+      // PostgREST matches body keys to the function's argument names: oc_count(p jsonb) needs {"p": batch},
+      // otherwise every call is a 404 (PGRST202) and nothing is ever counted.
+      const raw = JSON.parse(o.body);
+      if (Object.keys(raw).join() !== "p" || typeof raw.p !== "object") fail(`count body must be {"p": batch}, got ${o.body}`);
+      sent.push({ url, body: raw.p || {}, headers: o.headers, credentials: o.credentials }); return Promise.resolve({ status: 204 }); },
   };
   ctx.window = ctx;
   ctx.window.OC_CONFIG = { supabaseUrl: "https://example.supabase.co", supabaseKey: "sb_publishable_test" };

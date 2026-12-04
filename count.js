@@ -21,7 +21,7 @@
     if (q.r && room > 0) { b.r = q.r; q.r = null; }
     try {
       fetch(url, { method: "POST", keepalive: true, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
-        headers: { apikey: c.supabaseKey, "Content-Type": "application/json" }, body: JSON.stringify(b) })
+        headers: { apikey: c.supabaseKey, "Content-Type": "application/json" }, body: JSON.stringify({ p: b }) })
         .then(function (r) { if (r.status === 404) dead = true; })     // setup.sql not run yet: stop for this page
         .catch(function () {});
     } catch (e) {}
