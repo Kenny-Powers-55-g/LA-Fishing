@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-/COxzJcBEXkh0zXvfvNrBnkUtVhIqQmBEAI9jZxPdqY=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-KLdTMCb2/LnAOf43pqFfAsizze3udyyWE9e28lFLFoQ=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1389,7 +1389,7 @@ async function buildOverlay(k){
  if(k==="radar")return radarOverlay();
  if(k==="friends")return friendOverlay();
  const d=await ovData(OVF[k]);if(!d)return{layer:null,note:k==="deadzone"
-  ?"not available: NOAA has taken its Gulf Hypoxia Watch map offline. The layer comes back on its own if NOAA restores it."
+  ?"not available: no summer survey map yet (NOAA's Gulf Hypoxia Watch is offline; the LSU-LUMCON cruise map is added each August)."
   :"isn't available yet (it's added by the next data update)"};
  const R=L.canvas({padding:.5}),line=(lines,color,w,dash)=>L.polyline(lines,{renderer:R,color,weight:w,opacity:.95,dashArray:dash,interactive:false});
  if(k==="breaks"){const b=d.sst_breaks;if(!b||!b.lines.length)return{layer:null,note:"no strong temperature breaks found in the latest image"};
@@ -1470,13 +1470,13 @@ function divPanel(spot){
   ${open.length?`<div class="note" style="margin-top:4px">${esc(open.map(d=>d.name).join(" and "))} ${open.length>1?"are":"is"} putting river water into this area: expect fresher, muddier water near the outfall. Trout and reds slide toward saltier water; bass and catfish can move in.</div>`:""}
   <div class="note">Flow from USGS gauges.</div></div>`;
 }
-// ---- Dead zone (low bottom oxygen) from NOAA's summer survey ----
+// ---- Dead zone (low bottom oxygen) from the summer survey: NOAA's map, or the LSU-LUMCON cruise map traced by hand ----
 function deadzoneOverlay(d){
  const R=L.svg(),ls=[...(d.areas||[]).map(r=>L.polygon(r,{renderer:R,color:"#8e44ad",weight:1.5,fillOpacity:.25,interactive:false})),
   ...(d.lines||[]).map(p=>L.polyline(p,{renderer:R,color:"#8e44ad",weight:2,interactive:false}))];
  if(!ls.length)return{layer:null,note:"no survey data"};
  const yr=d.year,cur=yr===new Date().getFullYear();
- return{layer:L.layerGroup(ls),note:`<span class="legendline" style="border-color:#8e44ad"></span>low bottom oxygen${yr?`, NOAA survey ${yr}`:""}${cur?"":" (not this year's: shows where it usually forms)"} · forms each summer, gone by fall`};
+ return{layer:L.layerGroup(ls),note:`<span class="legendline" style="border-color:#8e44ad"></span>low bottom oxygen${yr?`, ${/LUMCON/.test(d.source||"")?"LSU-LUMCON cruise":"NOAA survey"} ${yr}`:""}${cur?"":" (not this year's: shows where it usually forms)"} · forms each summer, gone by fall`};
 }
 // ---- Compare spots side by side ----
 let CMP=null,CMP_Z=null;

@@ -509,6 +509,85 @@ class FullRun(unittest.TestCase):
         self.assertEqual(st["spots_failed"], [])
 
 
+class DeadZoneFallback(unittest.TestCase):
+    """NOAA's hypoxia service is offline; the LSU-LUMCON cruise map traced into deadzone_lumcon.json stands in."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.path = os.path.join(self.tmp, "deadzone.json")
+        self.lum = os.path.join(self.tmp, "deadzone_lumcon.json")
+        self.saved = (ingest.LUMCON_FILE, ingest.get_json, ingest.get_text)
+        ingest.LUMCON_FILE = self.lum
+        fakes.install(ingest)
+
+    def tearDown(self):
+        ingest.LUMCON_FILE, ingest.get_json, ingest.get_text = self.saved
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def lumcon(self, year):
+        with open(self.lum, "w") as f:
+            json.dump({"year": year, "areas": [[[28.3, -91.0], [28.3, -90.2], [28.8, -90.2], [28.8, -91.0]]], "lines": [],
+                       "source": "LSU-LUMCON shelfwide hypoxia cruise"}, f)
+
+    def noaa_down(self):
+        real = ingest.get_json
+        ingest.get_json = lambda url, *a, **k: None if "ypoxia" in url else real(url, *a, **k)
+
+    def test_noaa_down_uses_lumcon(self):
+        self.lumcon(2026); self.noaa_down()
+        dz = ingest.deadzone(fakes.now, self.path)
+        self.assertIn("LUMCON", dz["source"])
+        self.assertEqual(dz["year"], 2026)
+        with open(self.path) as f:
+            self.assertIn("LUMCON", json.load(f)["source"])           # kept for the weekly refresh
+
+    def test_noaa_down_and_no_lumcon_keeps_nothing(self):
+        self.noaa_down()
+        self.assertIsNone(ingest.deadzone(fakes.now, self.path))
+
+    def test_newer_survey_wins(self):
+        self.lumcon(fakes.now.year + 1)                               # LUMCON newer than NOAA's layer
+        self.assertIn("LUMCON", ingest.deadzone(fakes.now, self.path)["source"])
+        os.remove(self.path)
+        self.lumcon(fakes.now.year - 1)                               # NOAA newer
+        self.assertIn("NOAA", ingest.deadzone(fakes.now, self.path)["source"])
+
+    def test_same_year_prefers_noaa(self):
+        self.lumcon(fakes.now.year)
+        self.assertIn("NOAA", ingest.deadzone(fakes.now, self.path)["source"])
+
+    def test_kept_file_still_gives_way_to_newer_lumcon(self):
+        self.lumcon(fakes.now.year - 1)
+        ingest.deadzone(fakes.now, self.path)                         # NOAA this year, written today
+        self.lumcon(fakes.now.year + 1)
+        self.assertIn("LUMCON", ingest.deadzone(fakes.now, self.path)["source"])
+
+    def test_traced_2026_map(self):
+        """The committed 2026 trace: inside the Terrebonne patch is Low in July, the open shelf is OK."""
+        with open(self.saved[0]) as f:
+            dz = json.load(f)
+        self.assertEqual(dz["year"], 2026)
+        self.assertLess(abs(dz["area_km2"] - dz["stated_km2"]) / dz["stated_km2"], 0.15)   # matches LUMCON's 3449 km2
+        july = datetime(2026, 7, 31, tzinfo=timezone.utc)
+        inside = {"marine": True, "lat": 28.85, "lon": -90.55}
+        outside = {"marine": True, "lat": 28.3, "lon": -92.0}
+        self.assertEqual(ingest.hypoxia_flag(inside, dz, july), "Low")
+        self.assertEqual(ingest.hypoxia_flag(outside, dz, july), "OK")
+        self.assertIsNone(ingest.hypoxia_flag(inside, dz, july.replace(month=12)))      # out of season
+        self.assertIsNone(ingest.hypoxia_flag(inside, dz, july.replace(year=2027)))     # last year's survey
+
+    def test_lumcon_posted(self):
+        ingest.get_text = lambda url, **k: "<a>Bottom Dissolved Oxygen Map</a>"
+        self.assertTrue(ingest.lumcon_posted(2027))
+        ingest.get_text = lambda url, **k: "<p>Cruise planned</p>"
+        self.assertFalse(ingest.lumcon_posted(2027))
+        def nf(url, **k):
+            ingest._NOT_FOUND.add(url); return None
+        ingest.get_text = nf
+        self.assertFalse(ingest.lumcon_posted(2031))
+        ingest.get_text = lambda url, **k: None                        # site unreachable: unknown
+        self.assertIsNone(ingest.lumcon_posted(2032))
+
+
 class Tropical(unittest.TestCase):
     def test_service_down_keeps_last_file(self):
         tmp = tempfile.mkdtemp()

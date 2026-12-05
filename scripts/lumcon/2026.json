@@ -1,0 +1,20 @@
+{
+  "year": 2026,
+  "cruise": "2026-07-24/2026-07-30",
+  "page": "https://gulfhypoxia.net/shelfwide-cruise-2026/",
+  "image": "https://gulfhypoxia.net/wp-content/uploads/2026/08/2026_DO_Shelfwide_FINAL-scaled.jpg",
+  "image_size": [2560, 1978],
+  "stated_km2": 3449,
+  "stated_note": "LSU press release, 5 Aug 2026: 1332 sq mi (3449 sq km)",
+  "projection": "lonlat",
+  "points": {
+    "Beaumont":     [30.0802, -94.1266, 68.0, 273.0],
+    "Lake Charles": [30.2266, -93.2174, 460.8, 209.0],
+    "Lafayette":    [30.2241, -92.0198, 992.2, 212.8],
+    "Baton Rouge":  [30.4515, -91.1871, 1360.8, 114.2],
+    "New Orleans":  [29.9511, -90.0715, 1854.3, 332.3],
+    "Gulfport":     [30.3674, -89.0928, 2290.0, 147.1]
+  },
+  "skip_px": [[0, 1040, 480, 1978], [1910, 1560, 2560, 1978]],
+  "notes": "Control points are the city dots on the basemap (pixel centres of the grey dots). The map is drawn in plain longitude/latitude (equal degrees): fitting that gives 1.8 px RMS, Web Mercator 12.5 px. skip_px boxes are the legend and the logo panel (their red swatches are not data)."
+}

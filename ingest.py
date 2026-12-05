@@ -1930,7 +1930,9 @@ def collect(spot, now, cache):
         sg = cache["sargassum"]
         src["weed"] = {"source": sg["source"], "age_min": sg["age_days"] * 1440}
     if oxy:
-        src["oxy"] = {"source": "NOAA Hypoxia Watch", "age_min": 0}
+        dzs = cache.get("deadzone") or {}
+        src["oxy"] = {"source": f"LSU-LUMCON cruise {dzs.get('year')}" if "LUMCON" in str(dzs.get("source")) else "NOAA Hypoxia Watch",
+                      "age_min": 0}
 
     try:                                          # wind and waves from the NWS grid; optional
         sea = nws_grid(spot, cache, now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1))
@@ -2908,16 +2910,36 @@ def _layer_year(name):
     ys = [int(y) for y in re.findall(r"(?:19|20)\d\d", name or "")]
     return max(ys) if ys else None
 
+# NOAA's map service has been offline since 2026 (404). LSU-LUMCON run the same summer cruise and post the map as a
+# picture only, so each year's map is traced by hand (scripts/lumcon_trace.py) into this file, kept in the repo.
+LUMCON_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deadzone_lumcon.json")
+LUMCON_PAGE = "https://gulfhypoxia.net/shelfwide-cruise-{year}/"
+
+def _lumcon():
+    try:
+        with open(LUMCON_FILE) as f:
+            d = json.load(f)
+        return d if d.get("areas") and d.get("year") else None
+    except (OSError, ValueError):
+        return None
+
+def _newest(*dzs):
+    """The survey with the latest year (NOAA first on a tie: it's the published GIS layer)."""
+    dzs = [d for d in dzs if d and d.get("areas")]
+    return max(dzs, key=lambda d: d.get("year") or 0) if dzs else None
+
 def deadzone(now, path=DEADZONE):
-    """Newest bottom-oxygen (hypoxia) contours or areas from NOAA's Gulf Hypoxia Watch.
+    """Newest bottom-oxygen (hypoxia) contours or areas: NOAA's Gulf Hypoxia Watch, or the LSU-LUMCON
+    cruise map traced into deadzone_lumcon.json when that is newer (or NOAA is down).
     Refreshed weekly. Returns the parsed file (new or kept) or None."""
     try:
         with open(path) as f:
             old = json.load(f)
         if (now - parse_iso(old["generated"])).days < STATIC_DAYS:
-            return old
+            return _newest(old, _lumcon()) or old
     except (OSError, KeyError, ValueError, TypeError):
         old = None
+    lum = _lumcon()
     for svc in HYPOXIA_SERVICES:
         info = get_json(svc, dict(f="json"), tries=2)
         layers = (info or {}).get("layers") or []
@@ -2943,13 +2965,31 @@ def deadzone(now, path=DEADZONE):
                 continue
             out = {"generated": now.isoformat(), "layer": nm, "year": yr or None, "areas": areas, "lines": lines,
                    "source": "NOAA Gulf of Mexico Hypoxia Watch (summer survey)"}
+            if lum and (lum.get("year") or 0) > (out["year"] or 0):
+                break                                  # LUMCON's traced map is a newer survey
             with open(path + ".tmp", "w") as fh:
                 json.dump(out, fh, separators=(",", ":"))
             os.replace(path + ".tmp", path)
             log.info("deadzone.json: %s (%d areas, %d lines)", nm, len(areas), len(lines))
             return out
+    best = _newest(old, lum)
+    if best is lum and lum:
+        out = dict(lum, generated=now.isoformat())
+        with open(path + ".tmp", "w") as fh:
+            json.dump(out, fh, separators=(",", ":"))
+        os.replace(path + ".tmp", path)
+        log.info("deadzone.json: no newer NOAA layer; using the traced LSU-LUMCON %s cruise map", lum["year"])
+        return out
     log.warning("deadzone.json: no hypoxia layer answered")
     return old
+
+def lumcon_posted(year):
+    """True if LUMCON's page for that year's cruise shows a bottom-oxygen map, False if not, None if unknown."""
+    url = LUMCON_PAGE.format(year=year)
+    txt = get_text(url, quiet_404=True)
+    if txt is None:
+        return False if url in _NOT_FOUND else None
+    return bool(re.search(r"Bottom Dissolved Oxygen", txt, re.I))
 
 def hypoxia_flag(spot, dz, now):
     """'Low' if an offshore spot sits inside this summer's measured low-oxygen area, 'OK' if
@@ -3452,6 +3492,22 @@ def health(out_md="health.md"):
     check("NOAA tidal current predictions", cur)
     check("Freshwater diversions (USGS flow)", div)
     check("NWS radar map", radar)
+    def deadzone_map():
+        """The summer dead-zone survey (bottom oxygen). Only fails from August to October, when this year's
+        LSU-LUMCON map has been posted but not traced yet (scripts/lumcon_trace.py), so rig fish lose the factor."""
+        noaa = get_json(HYPOXIA_SERVICES[0], dict(f="json"), tries=1)
+        ny = max([_layer_year(L.get("name")) or 0 for L in (noaa or {}).get("layers") or []] or [0])
+        lum = _lumcon(); ly = (lum or {}).get("year") or 0
+        have = max(ny, ly)
+        where = f"NOAA layer {ny}" if ny >= ly and ny else f"traced LSU-LUMCON {ly} map" if ly else "no survey"
+        if not 8 <= now.month <= 10 or have >= now.year:
+            return True, f"{where}" + ("" if have >= now.year else " (next cruise late July)")
+        posted = lumcon_posted(now.year)
+        if posted:
+            return False, (f"LSU-LUMCON posted the {now.year} map ({LUMCON_PAGE.format(year=now.year)}): "
+                           f"trace it with scripts/lumcon_trace.py; using {where} until then")
+        return True, f"waiting for the {now.year} cruise map; using {where}"
+    check("Summer dead-zone map", deadzone_map)
     try:
         checks = map_checks()
     except Exception as e:                           # noqa: BLE001

@@ -25,7 +25,8 @@ Status: **used** = in the model now; **checked** = read or tested, not used (rea
 | SEAMAP trawl (SEAMAPDATAV3CSV.zip) | used | Sand seatrout highest <30 ft and off the delta. Shrimp/croaker not analysed yet. |
 | TPWD Caddo Lake 2021 and Toledo Bend 2023 survey reports | checked | Creel catch rates similar across lakes, so no lake factor added. |
 | USFWS Habitat Suitability Index models (largemouth bass, crappie, bluegill, channel catfish, etc.) | used | Freshwater temperature, depth, turbidity ranges. |
-| NOAA / NCEI Gulf Hypoxia Watch | used | Dead-zone flag (`hypoxia_flag` in ingest.py, `oxy` factor). |
+| NOAA / NCEI Gulf Hypoxia Watch | used | Dead-zone flag (`hypoxia_flag` in ingest.py, `oxy` factor). Map service offline since 2026 (gis.ngdc.noaa.gov answers "Service not found"); the update still tries it first and uses it again if it comes back. |
+| LSU-LUMCON summer shelfwide hypoxia cruise (gulfhypoxia.net, "Shelfwide Cruise <year>" pages; NOAA-funded) | used | Stand-in for NOAA's map: the bottom-oxygen map (<2 mg/L) is published only as an image, with a different layout each year, so it is traced by hand each August with `scripts/lumcon_trace.py` (control points in `scripts/lumcon/<year>.json`) into `deadzone_lumcon.json`. 2026 (cruise 24-30 July): traced 3414 km2 vs 3449 km2 stated; city-dot fit 3.5 px (~1 km). The daily health check fails from August to October once that year's map is posted but not yet traced. No terms of use stated; credited on about.html. |
 | USGS 07374000 Mississippi River at Baton Rouge | used | `miss_flow` in ingest.py; monthly normals in `MISS_FLOW_NORMAL_KCFS`. |
 
 ## Published studies (used for ranges and weights)
