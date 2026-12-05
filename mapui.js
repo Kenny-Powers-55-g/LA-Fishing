@@ -1,10 +1,11 @@
-// mapui.js: the map-first layout for map.html (Open Water theme, calm mode).
+// mapui.js: the floating-panel layout for map.html (Open Water theme, calm mode).
 // Runs after the page's main script and works through its globals (sp, sel, DATA, MAP, MK, SP,
 // pick, showPanel, openPicker, renderBestBets, ...). Adds:
 //   - header tabs (Map / My catches / Friends) and a More menu (desktop)
 //   - the fish and area switcher in the "Right now" console
 //   - Best now / Saved / Near me tabs over the spot cards, and "See all N spots"
-//   - one right-hand panel for a spot, the full list, catches or friends, with a full-page mode
+//   - one floating panel on the left: the answer and spot list, or a spot, the full list, catches or friends
+//     (with Back, a pager and a full-page mode)
 //   - pin treatment: 8-step colours, the top 3 ringed and named, only the 10 best numbered
 //   - a one-time tip, and a "?" score key with the map tools
 (() => {
@@ -109,7 +110,7 @@
       h.append(seg, all);
     }
     const n = rankIds().length || (DATA && DATA.spots ? DATA.spots.filter(x => !x.user).length : 0);
-    const all = document.querySelector(".nv-all"); if (all) all.innerHTML = phone() ? `All ${n} <span aria-hidden="true">→</span>` : `See all ${n} spots <span aria-hidden="true">→</span>`;
+    const all = document.querySelector(".nv-all"); if (all) { all.innerHTML = `All ${n} <span aria-hidden="true">→</span>`; all.setAttribute("aria-label", `See all ${n} spots`); }
     filterSeg();
     tip();
   }
@@ -145,6 +146,7 @@
       }
     } else lis.forEach(li => li.hidden = false);
     empty.hidden = !msg; empty.textContent = msg;
+    if (UI.seg !== "best") ["bbmore", "bbnogo"].forEach(id => { const x = $(id); if (x) x.hidden = true; });
   }
   const _rbb = renderBestBets;
   window.renderBestBets = function () { if (UI.seg !== "best") BBALL = true; const r = _rbb.apply(this, arguments); try { decorateBest(); } catch (e) { console.error(e); } return r; };
@@ -178,6 +180,7 @@
   function head(title, pager) {
     document.querySelectorAll(".nv-ph").forEach(x => x.remove());
     const p = mk("div", "nv-ph");
+    if (!phone()) { const bk = btn("nv-bk", '<span aria-hidden="true">‹</span> Back', "Back to the best spots"); bk.onclick = () => closePanel(); p.appendChild(bk); }
     p.appendChild(mk("div", "nv-pt", title));
     if (pager) {
       const pg = mk("div", "nv-pg");
@@ -186,12 +189,12 @@
       pg.append(prev, lab, next); p.appendChild(pg);
     }
     if (!phone()) {
-      const sz = UI.full ? btn("nv-sz nv-back", '<span aria-hidden="true">⤡</span> Back to map', "Back to the map view") : btn("nv-sz", '<span aria-hidden="true">⤢</span>', "Open as a full page");
+      const sz = UI.full ? btn("nv-sz nv-back", '<span aria-hidden="true">⤡</span> Smaller', "Show the map again") : btn("nv-sz", '<span aria-hidden="true">⤢</span>', "Open as a full page");
       if (!UI.full) sz.title = "Full page";
       sz.onclick = () => { UI.full = !UI.full; B.classList.toggle("nv-full", UI.full); render1(); };
       p.appendChild(sz);
     }
-    const x = btn("nv-x", "✕", "Close"); x.onclick = () => closePanel(); p.appendChild(x);
+    if (phone()) { const x = btn("nv-x", "✕", "Close"); x.onclick = () => closePanel(); p.appendChild(x); }
     return p;
   }
   function step(d) {
@@ -212,8 +215,7 @@
     const log = btn("", '<span aria-hidden="true">+</span>Log a catch');
     log.onclick = () => { quickLog(sp, sel); if (!phone()) openPanel("log", true); };
     a.append(save, dir, sh, log);
-    if (phone()) { const s = document.querySelector("#spotsheet .sheethead"); if (s) s.after(a); else $("spotsheet").prepend(a); }
-    else $("panel-fish").prepend(a);
+    const s = document.querySelector("#spotsheet .sheethead"); if (s) s.after(a); else $("spotsheet").prepend(a);
   }
   // draw the panel for UI.panel (no data changes)
   function render1() {
@@ -246,14 +248,15 @@
     if (phone() && k === "spot" && !B.classList.contains("spotopen")) { try { openSheet(); } catch (e) {} }
     render1();
     const p = k === "log" ? $("panel-log") : k === "friends" ? $("panel-friends") : $("panel-fish");
-    if (p && !phone()) { if (was !== k) p.scrollTop = 0; const h = p.querySelector(".nv-ph .nv-pt"); if (h && was !== k) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
-    if (k === "spot" && !phone()) { const s = spotOf(sel); try { if (s && s.lat != null) MAP.panTo([s.lat, s.lon + (UI.full ? 0 : .35 * Math.pow(2, 10 - MAP.getZoom()))]); } catch (e) {} }
+    if (p && !phone()) { if (was !== k || k === "spot") $("main").scrollTop = 0; const h = p.querySelector(".nv-ph .nv-pt"); if (h && was !== k) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+    if (k === "spot" && !phone()) { const s = spotOf(sel); try { if (s && s.lat != null) MAP.panTo(MAP.containerPointToLatLng(MAP.latLngToContainerPoint([s.lat, s.lon]).subtract([(parseFloat(getComputedStyle(B).getPropertyValue("--side")) || 408) / 2, 0]))); } catch (e) {} }
   }
   function closePanel() {
     const was = UI.panel; UI.panel = null; UI.full = false;
     if (was === "log" || was === "friends") showPanel("fish");
     if (phone() && B.classList.contains("spotopen")) { try { closeSheet(); } catch (e) {} }
     render1();
+    if (!phone()) $("main").scrollTop = 0;
   }
   // a tapped card, console, or row in the full list opens that spot (the page's own handlers set sel first)
   document.addEventListener("click", e => {
@@ -298,9 +301,9 @@
   }
 
   const dlg = $("spdlg"); if (dlg) dlg.addEventListener("close", () => B.classList.remove("nv-fishopen"));
-  // desktop: fit the start view inside the open map, clear of the console and the cards
+  // desktop: fit the start view in the open map beside the panel
   const _fit = fitStart;
-  window.fitStart = function () { if (phone() || !MAP || !DATA) return _fit.apply(this, arguments); try { MAP.fitBounds(startPoints(), { paddingTopLeft: [420, 130], paddingBottomRight: [80, 250], maxZoom: 10 }); } catch (e) { return _fit.apply(this, arguments); } };
+  window.fitStart = function () { if (phone() || !MAP || !DATA) return _fit.apply(this, arguments); try { MAP.fitBounds(startPoints(), { paddingTopLeft: [460, 60], paddingBottomRight: [80, 60], maxZoom: 10 }); } catch (e) { return _fit.apply(this, arguments); } };
   // switching between phone and desktop widths: re-draw the panel for the new layout
   let wasPhone = phone();
   addEventListener("resize", () => { if (phone() === wasPhone) return; wasPhone = phone(); if (UI.panel && UI.panel !== "spot") closePanel(); else render1(); decorateBest(); });
