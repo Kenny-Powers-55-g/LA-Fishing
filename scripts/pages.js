@@ -16,6 +16,10 @@ const loadScoring = () => require("./scoring")(["SP", "score", "closedNow", "reg
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")); } catch (e) { return d; } };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const band = v => (v >= 75 ? "Excellent" : v >= 55 ? "Good" : v >= 35 ? "Fair" : "Poor");
+// the boat verdict as a chip (Go / Caution / No-go), plain text otherwise
+const boatCell = t => { const m = /^(Go|Caution|No-go)\b/i.exec(t || ""); return m ? `<span class="bt bt-${m[1].toLowerCase()}">${esc(t)}</span>` : esc(t); };
+// a score as a coloured tile and its word, like the map's pins
+const tile = v => `<span class="sc b-${band(v).toLowerCase()}">${v}</span> <span class="sc-w">${band(v)}</span>`;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 // Search engines show about 160 characters; escaping (& becomes &amp;) must not push it past that
 const clip = (t, n) => { if (esc(t).length <= n) return t; let c = t.slice(0, n); while (esc(c + "…").length > n) c = c.slice(0, c.lastIndexOf(" ")); return c.replace(/[ ,.:;]+$/, "") + "…"; };
@@ -47,7 +51,7 @@ function template() {
 function page(T, rel, title, desc, body) {
   const url = T.base + rel;
   return `<!doctype html>
-<html lang="en">
+<html lang="en" class="ow">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -140,9 +144,9 @@ ${top ? `<div class="answer"><p class="answer-k">${FEATURED.includes(top[0]) ? "
 <p class="answer-v"><b>${esc(api.SP[top[0]].name)}: ${top[1].v}</b> <span class="band b-${band(top[1].v).toLowerCase()}">${band(top[1].v)}</span></p>
 <dl><dt>Best time</dt><dd>${esc(bt ? bt.when : "Open the map for hours")}</dd>${bt && bt.boat ? `<dt>Boating</dt><dd>${esc(bt.boat)}</dd>` : ""}${top[1].why ? `<dt>Why</dt><dd>${esc(top[1].why)}</dd>` : ""}</dl>
 <a class="btn" href="../map.html#${top[0]}/${s.id}">Open ${esc(s.name)} in the map</a></div>` : `<p>No fish has enough readings to score here right now. <a href="../map.html#redfish/${s.id}">Open it in the map</a>.</p>`}
-${wk.length ? `<h2>Next 7 days for ${esc(api.SP[top[0]].name.toLowerCase())}</h2><table class="days"><tr><th>Day</th><th>Best time</th><th>Score</th><th>Boat</th></tr>${wk.map(w => `<tr><td>${esc(dayWord(new Date(w.from).toLocaleDateString("en-US", { weekday: "short" }) + " x", now).replace(/ x$/, ""))}</td><td>${esc(api.winTxt(w, false).replace(/, [^,]* for your boat$/, ""))}</td><td>${w.v} ${band(w.v)}</td><td>${esc(boatTxt(s, w))}</td></tr>`).join("")}</table>` : ""}
+${wk.length ? `<h2>Next 7 days for ${esc(api.SP[top[0]].name.toLowerCase())}</h2><table class="days"><tr><th>Day</th><th>Best time</th><th>Score</th><th>Boat</th></tr>${wk.map(w => `<tr><td>${esc(dayWord(new Date(w.from).toLocaleDateString("en-US", { weekday: "short" }) + " x", now).replace(/ x$/, ""))}</td><td>${esc(api.winTxt(w, false).replace(/, [^,]* for your boat$/, ""))}</td><td>${tile(w.v)}</td><td>${boatCell(boatTxt(s, w))}</td></tr>`).join("")}</table>` : ""}
 ${reading.length ? `<h2>Conditions now</h2><table>${reading.map(([l, v]) => `<tr><td>${esc(l)}</td><td>${esc(v)}</td></tr>`).join("")}</table>` : ""}
-${list.length ? `<h2>Scores by fish</h2><table><tr><th>Fish</th><th>Score</th><th>Why</th></tr>${list.slice(0, 14).map(([k, r]) => `<tr><td><a href="../fish/${k}.html">${esc(api.SP[k].name)}</a></td><td>${r.v} ${band(r.v)}</td><td>${esc(r.why)}</td></tr>`).join("")}</table>` : ""}
+${list.length ? `<h2>Scores by fish</h2><table><tr><th>Fish</th><th>Score</th><th>Why</th></tr>${list.slice(0, 14).map(([k, r]) => `<tr><td><a href="../fish/${k}.html">${esc(api.SP[k].name)}</a></td><td>${tile(r.v)}</td><td>${esc(r.why)}</td></tr>`).join("")}</table>` : ""}
 ${near.length ? `<h2>Nearby spots</h2><ul class="near">${near.map(({ x, mi, t }) => `<li><a href="${x.id}.html">${esc(x.name)}</a>, about ${Math.round(mi)} miles${t ? `: ${esc(api.SP[t[0]].name.toLowerCase())} ${t[1].v} (${band(t[1].v)})` : ""}</li>`).join("")}</ul>` : ""}
 ${L && L.name ? `<h2>Nearest boat launch</h2><p>${esc(L.name)}, about ${esc(L.mi)} miles away${L.note ? ` (${esc(L.note)})` : ""}. From OpenStreetMap; check it's open before you tow.</p>` : ""}
 <p><a href="index.html">All spots and fish</a></p>`;
@@ -165,7 +169,7 @@ ${best.length ? `<div class="answer"><p class="answer-k">Best spot right now</p>
 <p class="answer-v"><b>${esc(best[0][0].name)}: ${best[0][1].v}</b> <span class="band b-${band(best[0][1].v).toLowerCase()}">${band(best[0][1].v)}</span></p>
 <dl><dt>Best time</dt><dd>${esc(fb ? fb.when : "Open the map for hours")}</dd>${fb && fb.boat ? `<dt>Boating</dt><dd>${esc(fb.boat)}</dd>` : ""}${best[0][1].why ? `<dt>Why</dt><dd>${esc(best[0][1].why)}</dd>` : ""}</dl>
 <a class="btn" href="../map.html#${k}/${best[0][0].id}">Open it in the map</a></div>
-<h2>Top spots right now</h2><table><tr><th>Spot</th><th>Score</th><th>Why</th></tr>${best.slice(0, 15).map(([s, r]) => `<tr><td><a href="../spots/${s.id}.html">${esc(s.name)}</a></td><td>${r.v} ${band(r.v)}</td><td>${esc(r.why)}</td></tr>`).join("")}</table>`
+<h2>Top spots right now</h2><table><tr><th>Spot</th><th>Score</th><th>Why</th></tr>${best.slice(0, 15).map(([s, r]) => `<tr><td><a href="../spots/${s.id}.html">${esc(s.name)}</a></td><td>${tile(r.v)}</td><td>${esc(r.why)}</td></tr>`).join("")}</table>`
       : `<p>No spot has a score for ${esc(lc)} right now${closed ? " (the season is closed)" : ""}.</p>`}
 ${R ? `<h2>Louisiana limits</h2><table><tr><td>Size</td><td>${esc(api.regSize(R))}${R.len && R.min ? ` (${esc(R.len)})` : ""}</td></tr><tr><td>Keep</td><td>${esc(R.bag)}</td></tr></table>${R.note ? `<p>${esc(R.note)}</p>` : ""}` : ""}
 ${P.tip ? `<h2>Tips</h2><p>${esc(P.tip)}</p>` : ""}

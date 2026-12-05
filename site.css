@@ -177,3 +177,82 @@ table.src td{color:var(--mu)}
 .b-excellent{background:#00642f;color:#fff}.b-good{background:#008081;color:#fff}.b-fair{background:#86c7ed;color:#0b1014}.b-poor{background:#d9e6f5;color:#0b1014}
 .near{padding-left:20px;line-height:1.7}
 .doc table.days td:nth-child(2){white-space:nowrap}
+
+/* ==== Open Water (Dec 2026): the map's look on every page. Pages set <html class="ow">; the colours come from
+   tokens.css (html.ow), so light, dark and automatic all follow the map. ==== */
+@font-face{font-family:"Inter Tight";src:url(fonts/inter-tight.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono.woff2) format("woff2");font-weight:100 800;font-display:swap}
+html.ow:root:root{--topo:#9cc8ff;--topo-o:.16;--fill:rgba(255,255,255,.1)}
+/* the logo keeps its daylight plate on the navy bar, as in the map; the wordmark goes light */
+html.ow .bar .logo{--lg-bg:#ffffff;--lg-ink:#0f2a3d;--lg-amber:#e07b00;--lg-w1:#0b3d6b;--lg-w2:#3a9fd8;--lg-w3:#79c2ec;--lg-w4:#1670b3}
+html.ow .bar .wm{color:var(--on-brand)}html.ow .bar .wm-c{color:var(--accent-on-brand)}
+html.ow body{background:var(--bg)}
+/* type: display headings, monospace labels */
+html.ow h1,html.ow h2,html.ow h3,html.ow .sect h2,html.ow .doc h1,html.ow .doc h2{font-family:var(--font-disp);letter-spacing:-.025em}
+html.ow .eyebrow,html.ow .answer-k,html.ow .demo-cap,html.ow .crumbs,html.ow .doc th,html.ow table.src thead th,html.ow .doc .meta,html.ow .scale-l{font-family:var(--font-mono);letter-spacing:.08em;text-transform:uppercase;font-size:11.5px}
+html.ow .crumbs{text-transform:none;letter-spacing:.02em;font-size:12.5px}
+html.ow .doc .meta{text-transform:none;letter-spacing:.02em;font-size:12.5px;color:var(--ink-3)}
+/* brand bar: navy, like the map's */
+html.ow .bar{background:var(--brand);color:var(--on-brand);border-bottom:1px solid var(--brand-line);-webkit-backdrop-filter:none;backdrop-filter:none}
+html.ow .bar .brand{color:var(--on-brand)}
+html.ow .bar .btn.sm{background:var(--accent-on-brand);color:var(--on-accent-brand);border-radius:10px}
+html.ow .bar .iconbtn{background:rgba(255,255,255,.08);color:var(--on-brand);border:1px solid var(--brand-line);border-radius:10px;width:44px;height:44px}
+html.ow .bar :focus-visible{outline-color:var(--accent-on-brand)}
+/* buttons and links */
+html.ow .btn{border-radius:10px}
+html.ow .btn.sm{border-radius:10px}
+html.ow .finds a{border-radius:10px;border-color:var(--line-strong);color:var(--ink)}
+html.ow .finds a:hover{border-color:var(--accent);color:var(--accent)}
+/* hero: navy over the photo */
+html.ow .hero{background:var(--brand)}
+html.ow .hero-photo::after{background:linear-gradient(100deg,rgba(5,17,29,.86) 0%,rgba(7,30,54,.72) 55%,rgba(7,30,54,.5) 100%)}
+html.ow .hero .eyebrow{color:var(--accent-on-brand);opacity:1}
+html.ow .hero .btn{background:var(--accent-on-brand);color:var(--on-accent-brand)}
+/* the live card and the spot pages' answer box: the console */
+html.ow .demo,html.ow .answer{background:var(--con-bg);color:var(--con-ink);border:1px solid var(--con-line);border-top:3px solid var(--accent-on-brand);border-radius:12px;box-shadow:0 18px 40px rgba(4,16,26,.35)}
+html.ow .demo-cap,html.ow .demo-fish,html.ow .demo-up,html.ow .answer-k,html.ow .answer dt,html.ow .demo-rows dt{color:var(--con-mu);opacity:1}
+html.ow .answer-k{color:var(--accent-on-brand)}
+html.ow .demo-why{color:var(--con-ink);border-top-color:var(--con-line)}
+html.ow .demo a,html.ow .demo-go,html.ow .answer a:not(.btn){color:var(--accent-on-brand)}
+html.ow .answer .btn{background:var(--accent-on-brand);color:var(--on-accent-brand)}
+html.ow .demo-live{background:var(--accent-on-brand);color:var(--on-accent-brand);font-family:var(--font-mono)}
+html.ow .demo-fishes button{border-color:var(--con-line);color:var(--con-ink);opacity:1;border-radius:999px}
+html.ow .demo-fishes button[aria-pressed="true"]{background:var(--accent-on-brand);color:var(--on-accent-brand)}
+html.ow .demo-score{font-family:var(--font-mono);font-weight:700;font-size:44px;display:grid;place-items:center;width:84px;height:84px;min-width:0;border-radius:6px;letter-spacing:-.04em;background:var(--con-2);color:var(--con-ink)}
+html.ow .demo-score.c-ex{background:#61e095;color:#05111d}html.ow .demo-score.c-gd{background:#85c9b5;color:#05111d}
+html.ow .demo-score.c-fr{background:#246a59;color:#fff}html.ow .demo-score.c-po{background:#183032;color:#fff}
+html.ow .demo .demo-band.c-ex{color:#61e095}html.ow .demo .demo-band.c-gd{color:#85c9b5}html.ow .demo .demo-band.c-fr{color:#8fd3c0}html.ow .demo .demo-band.c-po{color:var(--con-mu)}
+html.ow .demo-name{font-family:var(--font-disp);font-size:19px}
+html.ow .answer-v{font-family:var(--font-disp)}
+/* how it works: square numbers like the map's readouts */
+html.ow .steps li::before{border-radius:6px;font-family:var(--font-mono);background:var(--brand);color:var(--accent-on-brand)}
+/* sections, cards, questions */
+html.ow .sect-alt{background:var(--surface)}
+html.ow .faq details{background:var(--surface);border-color:var(--line);border-radius:10px}
+html.ow .faq summary::after{color:var(--accent)}
+html.ow .scale{border-radius:3px}
+html.ow .scale .b1{background:var(--pr1)}html.ow .scale .b2{background:var(--pr3)}html.ow .scale .b3{background:var(--pr5)}html.ow .scale .b4{background:var(--pr6)}
+/* tables on the spot and fish pages: score tiles, boat chips, steady numbers */
+html.ow .doc table{font-variant-numeric:tabular-nums}
+html.ow .doc tr:hover td{background:var(--surface-2)}
+html.ow .sc{display:inline-grid;place-items:center;min-width:36px;height:28px;padding:0 6px;margin-right:6px;border-radius:5px;font:700 14px/1 var(--font-mono);vertical-align:middle}
+html.ow .sc.b-excellent{background:var(--pr6);color:var(--pr6-ink)}html.ow .sc.b-good{background:var(--pr4);color:var(--pr4-ink)}
+html.ow .sc.b-fair{background:var(--pr2);color:var(--pr2-ink)}html.ow .sc.b-poor{background:var(--pr0);color:var(--pr0-ink);box-shadow:inset 0 0 0 1px var(--line)}
+html.ow .band{border-radius:5px;font-family:var(--font-mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;padding:4px 8px}
+html.ow .b-excellent{background:#61e095;color:#05111d}html.ow .b-good{background:#85c9b5;color:#05111d}html.ow .b-fair{background:#246a59;color:#fff}html.ow .b-poor{background:#183032;color:#fff}
+html.ow .doc .sc.b-excellent{background:var(--pr6);color:var(--pr6-ink)}html.ow .doc .sc.b-good{background:var(--pr4);color:var(--pr4-ink)}html.ow .doc .sc.b-fair{background:var(--pr2);color:var(--pr2-ink)}html.ow .doc .sc.b-poor{background:var(--pr0);color:var(--pr0-ink)}
+html.ow .bt{display:inline-block;padding:3px 8px;border-radius:5px;font-size:13px;font-weight:600;border:1px solid}
+html.ow .bt-go{color:var(--st3);border-color:currentColor;background:var(--go-bg,transparent)}
+html.ow .bt-caution{color:#8a5a00;border-color:#d9a640;background:var(--caution-bg,#fff4dc)}
+html.ow .bt-no-go{color:#b3261e;border-color:currentColor;background:var(--nogo-bg,#fdecea)}
+:root.ow[data-theme="dark"] .bt-caution{color:#ffcf7a;border-color:#8a6420}:root.ow[data-theme="dark"] .bt-no-go{color:#ff9a90}
+@media(prefers-color-scheme:dark){:root.ow:not([data-theme="light"]) .bt-caution{color:#ffcf7a;border-color:#8a6420}:root.ow:not([data-theme="light"]) .bt-no-go{color:#ff9a90}}
+/* footer: navy, closing the page like the header opens it */
+html.ow .foot{background:var(--brand);color:var(--on-brand);border-top:0;margin-top:0}
+html.ow .doc{padding-bottom:40px}
+html.ow .foot a{color:var(--accent-on-brand)}
+html.ow .foot-note,html.ow .foot-small{color:var(--on-brand-2)}
+html.ow .foot :focus-visible{outline-color:var(--accent-on-brand)}
+/* phones: the tile's colour carries the word, which stays for screen readers, so the tables fit */
+@media(max-width:560px){html.ow .sc-w{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ html.ow .sc{margin-right:0}html.ow .bt{font-size:12px;padding:2px 6px}html.ow .doc th,html.ow .doc td{padding-right:8px}}
