@@ -337,3 +337,27 @@ body.nv-calm.nv-keyon .hud{display:flex!important}
  .nvb main,.nvb main>:is(#panel-fish,#panel-log,#panel-friends){align-content:start!important}
  .nvb:not(.nv-open) main>#alertcard{display:none!important}
 }
+/* ---- fish and area switcher at the top of the panel ---- */
+.nv-pick{margin:0 0 12px}
+.nv-pr{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px}
+.nv-pb{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l c" "v c";align-items:center;text-align:left;gap:1px 8px;min-height:var(--tap,48px);padding:7px 12px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);cursor:pointer;font:inherit}
+.nv-pb:hover{border-color:var(--accent)}
+.nv-pb .nv-pl{grid-area:l;font:600 11px/1.1 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.nv-pb b{grid-area:v;font:700 16px/1.2 var(--font-disp);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv-pb .nv-car{grid-area:c;color:var(--accent);font-size:14px}
+.nv-qf{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.nv-qf[hidden]{display:none}
+.nv-qf button{font:600 13px/1 var(--font-ui);padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);cursor:pointer;min-height:34px}
+.nv-qf button:hover{border-color:var(--accent);color:var(--ink)}
+/* fish button in the panel headers */
+.nv-hf{display:inline-flex;align-items:center;gap:4px;margin-top:2px;padding:3px 8px!important;min-width:0!important;height:auto!important;font:700 13px/1.2 var(--font-ui)!important;color:var(--con-hi)!important;background:var(--con-2)!important;border:1px solid var(--con-line)!important;border-radius:5px!important;cursor:pointer;align-self:flex-start;text-transform:none!important;letter-spacing:0!important}
+.nv-pt{align-items:flex-start}
+/* ---- spot page: jump row, stuck under the header ---- */
+.nv-jump{position:sticky;z-index:3;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 -14px 12px;padding:8px 14px;background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.nv-jump::-webkit-scrollbar{display:none}
+.nv-jump button{flex:none;font:600 12px/1 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;padding:9px 11px;border-radius:5px;border:1px solid transparent;background:none;color:var(--ink-2);cursor:pointer}
+.nv-jump button:hover{background:var(--surface-2);color:var(--ink)}
+.nv-jump button.on{background:var(--accent-tint);border-color:var(--accent);color:var(--ink)}
+@media(max-width:899px){.nv-jump{margin:0 -12px 10px;padding:8px 12px}}
+/* a spot gets a wider panel */
+@media(min-width:900px){body.nv-spot{--side:500px}}
