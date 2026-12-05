@@ -224,11 +224,21 @@ Tests: `node tests/check_count.js`.
 
 ## Keeping it running
 
-- The update is scheduled at :15 and :45, and either slot only does the work when the live data is at least
-  45 minutes old (a run started by hand always does). GitHub starts scheduled runs 15-50 minutes late, so the
-  two slots cover for each other and the site updates about once an hour (usually 45 to 90 minutes apart, about
-  22 times a day). Once a day
-  it re-enables both scheduled workflows, because GitHub switches schedules off after 60 days without a commit.
+- The update is scheduled six times an hour (:05, :15, ... :55), and each slot only does the work when the live
+  data is at least 45 minutes old (a run started by hand always does), so most slots stop after a few seconds and
+  the site updates about once an hour. GitHub starts scheduled runs late and drops them when it's busy (two slots
+  an hour once left gaps of 5 and 9 hours), hence the extra slots. Once a day it re-enables both scheduled
+  workflows, because GitHub switches schedules off after 60 days without a commit.
+- **Keeping the data on time (recommended):** a free outside timer can knock as well, with the same 45-minute rule,
+  so a day when GitHub drops scheduled runs doesn't leave the site hours behind.
+  1. GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token. Repository access: only
+     this repository. Permissions: **Contents: Read and write** (needed to send the knock; the timer can't change
+     any file with it, but keep it private). Expiry: up to a year (put a reminder in your calendar).
+  2. At cron-job.org (free), create a job: URL `https://api.github.com/repos/Kenny-Powers-55-g/LA-Fishing/dispatches`,
+     every 20 minutes, method **POST**, headers `Authorization: Bearer <the token>`,
+     `Accept: application/vnd.github+json`, `Content-Type: application/json`, body `{"event_type":"tick"}`.
+     Use "Test run": GitHub answers 204, and a run named "Update fishing data" (event: repository_dispatch) appears
+     under Actions.
 - It stops (and leaves the live site as it is) if it can't fetch the live history, trends or alert state,
   if far fewer spots than usual came in, if the forecast is missing for most spots, if readings are out of
   physical range, or if the history would shrink by half.
