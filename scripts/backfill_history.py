@@ -44,19 +44,20 @@ def get(url, params=None, tries=4, timeout=90, headers=None, raw=False):
 # ---------------------------------------------------------------- weather: Open-Meteo archive (ERA5)
 def weather():
     daily = "temperature_2m_mean,temperature_2m_min,temperature_2m_max,wind_speed_10m_mean,wind_speed_10m_max,precipitation_sum,cloud_cover_mean,pressure_msl_mean"
+    ids = list(SPOTS)
     with open(os.path.join(OUT, "weather.csv"), "w", newline="") as f:
         w = csv.writer(f); w.writerow(["spot", "date", "tmean", "tmin", "tmax", "wind", "wmax", "rain", "cloud", "pres"])
-        for sid, (la, lo, _) in SPOTS.items():
-            for y in range(Y0, Y1 + 1):               # a year per call keeps each request light
-                j = get("https://archive-api.open-meteo.com/v1/archive", dict(
-                    latitude=la, longitude=lo, start_date=f"{y}-01-01", end_date=f"{y}-12-31", daily=daily,
-                    timezone="America/Chicago", temperature_unit="fahrenheit", wind_speed_unit="mph", precipitation_unit="inch"))
-                if not j or "daily" not in j: continue
-                d = j["daily"]
-                for i, t in enumerate(d["time"]):
+        for y in range(Y0, Y1 + 1):               # every spot in one request per year (Open-Meteo takes lists)
+            j = get("https://archive-api.open-meteo.com/v1/archive", dict(
+                latitude=",".join(str(SPOTS[i][0]) for i in ids), longitude=",".join(str(SPOTS[i][1]) for i in ids),
+                start_date=f"{y}-01-01", end_date=f"{y}-12-31", daily=daily, timezone="America/Chicago",
+                temperature_unit="fahrenheit", wind_speed_unit="mph", precipitation_unit="inch"), tries=6, timeout=180)
+            if j is None: continue
+            for sid, loc in zip(ids, j if isinstance(j, list) else [j]):
+                d = loc.get("daily") or {}
+                for i, t in enumerate(d.get("time", [])):
                     w.writerow([sid, t] + [d[k][i] for k in daily.split(",")])
-                time.sleep(1.5)
-            log("weather", sid, "done")
+            log("weather", y, "done"); time.sleep(5)
 
 # ---------------------------------------------------------------- USGS daily values in the coastal box
 WD = "https://api.waterdata.usgs.gov/ogcapi/v1/collections/%s/items"
@@ -114,7 +115,7 @@ def in_box(s):
 def coops():
     with open(os.path.join(OUT, "coops.csv"), "w", newline="") as f:
         w = csv.writer(f); w.writerow(["station", "lat", "lon", "date", "product", "value"])
-        for typ, prod in (("watertemp", "water_temperature"), ("conductivity", "conductivity")):
+        for typ, prod in (("watertemp", "water_temperature"),):
             st = [s for s in (get(MD, dict(type=typ)) or {}).get("stations", []) if in_box(s)]
             log("coops", typ, "stations:", len(st), [s["id"] for s in st])
             for s in st:
@@ -135,8 +136,11 @@ def coops():
                 log("coops", prod, s["id"], "days", rows)
 
 def tides():
-    st = [s for s in (get(MD, dict(type="tidepredictions")) or {}).get("stations", []) if in_box(s)]
-    log("tide prediction stations:", len(st))
+    allst = [s for s in (get(MD, dict(type="tidepredictions")) or {}).get("stations", []) if in_box(s)]
+    d2 = lambda s, la, lo: (s["lat"] - la) ** 2 + ((s["lng"] - lo) * 0.87) ** 2
+    pick = {min(allst, key=lambda s: d2(s, la, lo))["id"] for la, lo, _ in SPOTS.values()} if allst else set()
+    st = [s for s in allst if s["id"] in pick]
+    log("tide prediction stations:", len(allst), "using", sorted(pick))
     with open(os.path.join(OUT, "tides.csv"), "w", newline="") as f:
         w = csv.writer(f); w.writerow(["station", "lat", "lon", "date", "range_ft"])
         for s in st:

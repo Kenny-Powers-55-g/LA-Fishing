@@ -1,18 +1,19 @@
 name: Backfill history (one-off, full-score test)
 
-# Runs only when this branch is pushed. Downloads 2014-2025 daily conditions and uploads them as an artifact.
-# It never touches the site, the data branch or the hourly update.
+# Runs only when this branch is pushed. Downloads 2014-2025 daily conditions and commits them, gzipped, to this
+# branch (with [skip ci], so that commit doesn't start another run). It never touches main, the site or the
+# hourly update.
 on:
   push:
     branches: [history-backfill]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   backfill:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,9 +23,12 @@ jobs:
         env:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}
         run: python3 scripts/backfill_history.py history
-      - uses: actions/upload-artifact@v4
+      - name: Save to this branch
         if: always()
-        with:
-          name: history
-          path: history/
-          retention-days: 14
+        run: |
+          gzip -f history/*.csv || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898099+github-actions[bot]@users.noreply.github.com"
+          git add -f history/
+          git commit -m "History download results [skip ci]" || exit 0
+          git push origin HEAD:history-backfill
