@@ -21,7 +21,7 @@ Status: **used** = in the model now; **checked** = read or tested, not used (rea
 | LDWF coastwide fish and shellfish monitoring project document + field manual | used | How LDWF gill net / seine / trawl sampling works. |
 | LDWF 2026 recreational regulations | used | Season closures (`closedTxt`). |
 | CPRA 2017 Coastal Master Plan HSI models, Attachment C3-16 (adult spotted seatrout) | used | `cpraTrout` temperature + salinity curve. |
-| SEAMAP bottom longline (SEAMAPBLCSV.zip, GSMFC + NOAA) | used | Bull red temperature, depth (>50 ft ~6%), month, longitude (`bullLonRR`). GLM: scratch `research/seamap_bll/glm.py`. |
+| SEAMAP bottom longline (SEAMAPBLCSV.zip, GSMFC + NOAA) | used | Bull red temperature, depth (3 red drum in 157 sets at 50 ft or deeper), month, longitude (`bullLonRR`). Negative binomial GLM: `scripts/seamap_bullred_glm.py` (refit Dec 2026 on the March 2026 release: 1,498 sets, 1,830 red drum, 88.8-94 W, 2007-2025). |
 | SEAMAP trawl (SEAMAPDATAV3CSV.zip) | used | Sand seatrout highest <30 ft and off the delta. Shrimp/croaker not analysed yet. |
 | TPWD Caddo Lake 2021 and Toledo Bend 2023 survey reports | checked | Creel catch rates similar across lakes, so no lake factor added. |
 | USFWS Habitat Suitability Index models (largemouth bass, crappie, bluegill, channel catfish, etc.) | used | Freshwater temperature, depth, turbidity ranges. |
@@ -44,6 +44,9 @@ Full citations with DOIs: References section of the review doc.
 | Source | Status | What it gave us / where it's used |
 |---|---|---|
 | Stanley & Wilson 2004, hypoxia and fish at a Louisiana platform (NAJFM 24:662-671) | checked | Direct evidence that rig fish crowd above hypoxic water; supports the .35 dead-zone value for rig fish. |
+| Farrell et al. 2014 (sargassum finding) | used | 73% of recreational dolphinfish caught at sargassum; fish over ~82 cm more often away from mats. Main support for the mahi `weed` factor. |
+| Merten et al. 2023, Caribbean J. Sci. 53(2):336-352, doi:10.18475/cjos.v53i2.a15 | used | Satellite floating-algae index vs dolphinfish catch, Puerto Rico 2018: 87% of catch at sargassum. Supports the mahi `weed` factor. |
+| Wells & Rooker 2004, Bull. Mar. Sci. 74:81-99 (fishes on sargassum mats, NW Gulf) | checked | Only 1 dolphinfish in 10,518 fish: no help for the mahi factor. |
 | Munnelly et al. 2019, habitat suitability for platform fishes in nearshore Louisiana (MEPS 608:199-219) | checked | Fish avoid hypoxic bottom water at nearshore platforms. Not used for a setting yet. |
 | LA Creel hold-out test (Dec 2026), `scripts/lacreel_validate.py` | used | Leave-one-year-out check of month and basin weights; led to the 2022-2025 flounder month curve. |
 
