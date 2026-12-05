@@ -2,12 +2,14 @@ name: Update fishing data
 
 on:
   schedule:
-    # Hourly is enough for water and weather, but GitHub often starts scheduled runs 15-50 minutes late.
-    # Two slots, and each one updates only when the live data is at least 45 minutes old (the "fresh" job
-    # below), so they cover for each other and the site updates about once an hour (usually 45-90 minutes apart).
-    # (When the :15 slot always ran, the late starts made both slots run: about twice an hour.)
-    - cron: "15 * * * *"
-    - cron: "45 * * * *"
+    # Hourly is enough for water and weather, but GitHub starts scheduled runs late and, when it's busy,
+    # drops them altogether (in Dec 2026 two slots an hour left gaps of 5 and 9 hours). So: six slots an
+    # hour, and each one updates only when the live data is at least 45 minutes old (the "fresh" job below),
+    # so most of them stop after a few seconds and the site still updates about once an hour.
+    - cron: "5,15,25,35,45,55 * * * *"
+  # An outside timer can also knock (README, "Keeping the data on time"): same 45-minute rule.
+  repository_dispatch:
+    types: [tick]
   workflow_dispatch:
 
 permissions:
@@ -34,8 +36,8 @@ jobs:
       - name: Is the live data recent enough to skip this run?
         id: age
         run: |
-          # Runs started by hand always update. Scheduled runs (either slot) only update data 45+ minutes old.
-          if [ "${{ github.event_name }}" != "schedule" ]; then
+          # Runs started by hand always update. Scheduled runs and the outside timer only update data 45+ minutes old.
+          if [ "${{ github.event_name }}" != "schedule" ] && [ "${{ github.event_name }}" != "repository_dispatch" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           owner="${GITHUB_REPOSITORY%%/*}"; repo="${GITHUB_REPOSITORY#*/}"
