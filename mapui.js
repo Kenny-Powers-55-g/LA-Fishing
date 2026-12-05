@@ -60,20 +60,47 @@
     else if (e.key === "ArrowUp") { e.preventDefault(); its[(i - 1 + its.length) % its.length].focus(); }
   });
 
+  // ---------------- choosing the fish and the area ----------------
+  // The best-spots list follows the first of "my fish" when there are any, so a switch puts the new fish first there
+  // too (and the picker's own choice does the same while it was opened from here).
+  const bbFish = () => (typeof setupFish === "function" ? setupFish() : sp);
+  function switchFish(k) {
+    if (!SP[k]) return;
+    const mf = getMyFish(); if (mf.length && mf[0] !== k) setMyFish([k, ...mf.filter(x => x !== k)].slice(0, 12));
+    BBALL = false; setSpecies(k); renderBestBets();
+  }
+  function pickFish() { UI.fromSwitch = true; B.classList.add("nv-fishopen"); openPicker(); }
+  function pickArea() { openSetup(); try { SU.step = 2; drawSetup(); } catch (e) {} }
+  const _ss = setSpecies;
+  window.setSpecies = function (k) {
+    if (UI.fromSwitch) { UI.fromSwitch = false; const mf = getMyFish(); if (SP[k] && mf.length && mf[0] !== k) setMyFish([k, ...mf.filter(x => x !== k)].slice(0, 12)); BBALL = false; const r = _ss.apply(this, arguments); renderBestBets(); return r; }
+    return _ss.apply(this, arguments);
+  };
+  function drawPick() {
+    const bb = $("bestbets"); if (!bb) return;
+    let box = bb.querySelector(".nv-pick");
+    if (!box) {
+      box = mk("div", "nv-pick"); box.setAttribute("role", "group"); box.setAttribute("aria-label", "Fish and area");
+      box.innerHTML = '<div class="nv-pr"><button type="button" class="nv-pb nv-pf"></button><button type="button" class="nv-pb nv-pa"></button></div><div class="nv-qf"></div>';
+      box.querySelector(".nv-pf").onclick = pickFish; box.querySelector(".nv-pa").onclick = pickArea;
+      box.querySelector(".nv-qf").onclick = e => { const b = e.target.closest("[data-fish]"); if (b) switchFish(b.dataset.fish); };
+      bb.prepend(box);
+    }
+    const f = bbFish(), a = typeof AREAS !== "undefined" && AREAS.find(x => x.k === getArea());
+    const fn = (SP[f] && SP[f].name) || "", an = a ? a.n : "All areas";
+    const pf = box.querySelector(".nv-pf"), pa = box.querySelector(".nv-pa");
+    pf.innerHTML = `<span class="nv-pl">Fish</span><b>${esc(fn)}</b><span class="nv-car" aria-hidden="true">▾</span>`; pf.setAttribute("aria-label", `Fish: ${fn}. Change fish`);
+    pa.innerHTML = `<span class="nv-pl">Area</span><b>${esc(an)}</b><span class="nv-car" aria-hidden="true">▾</span>`; pa.setAttribute("aria-label", `Area: ${an}. Change area`);
+    const quick = [...new Set([...getMyFish(), ...(typeof getRecent === "function" ? getRecent() : [])])].filter(k => k !== f && SP[k]).slice(0, 4);
+    box.querySelector(".nv-qf").innerHTML = quick.map(k => `<button type="button" data-fish="${esc(k)}">${esc(SP[k].name)}</button>`).join("");
+    box.querySelector(".nv-qf").hidden = !quick.length;
+  }
+
   // ---------------- the console, the timeline and the spot cards ----------------
   function decorateBest() {
     const ans = document.querySelector("#bbanswer .bb-ans");
-    // the kicker becomes the fish and area switcher
-    const kick = document.querySelector("#bbanswer .bb-kick");
-    if (kick) {
-      const a = typeof AREAS !== "undefined" && AREAS.find(x => x.k === getArea());
-      const row = mk("div", "nv-kick"), pill = mk("div", "nv-fish");
-      const f = btn("nv-fb", `<span class="nv-l">Fishing for</span> <b>${esc(fishName())}</b>`, `Fishing for ${fishName()}. Change fish`);
-      const ar = btn("nv-ab", `${esc(a ? a.n : "All areas")} <span class="nv-car" aria-hidden="true">▾</span>`, `${a ? a.n : "All launch areas"}. Change area`);
-      f.onclick = () => { B.classList.add("nv-fishopen"); openPicker(); };
-      ar.onclick = () => { openSetup(); try { SU.step = 2; drawSetup(); } catch (e) {} };
-      pill.append(f, mk("span", "nv-dotsep", "·"), ar); row.append(pill); kick.replaceWith(row);
-    }
+    // fish and area: a clear switcher at the top of the panel, with one-tap chips for the fish used most
+    drawPick();
     // big score and the readout grid (the grid shows when the console is expanded)
     if (ans && !ans.querySelector(".rd-sc")) {
       const v = parseInt(ans.querySelector(".score") && ans.querySelector(".score").textContent, 10);
@@ -197,6 +224,43 @@
     if (phone()) { const x = btn("nv-x", "✕", "Close"); x.onclick = () => closePanel(); p.appendChild(x); }
     return p;
   }
+  const fishBtn = () => `<button type="button" class="nv-hf" aria-label="Fish: ${esc(fishName())}. Change fish">${esc(fishName())} <span aria-hidden="true">▾</span></button>`;
+  document.addEventListener("click", e => { if (e.target.closest(".nv-hf")) pickFish(); });
+  // ---- spot page: a row of jump buttons to its main parts; the one in view is lit ----
+  const JUMPS = [["Now", () => document.querySelector("#detail .big")], ["Hourly", () => $("hourly")], ["Tides", () => sec(/^Tides/)],
+    ["Wind", () => sec(/^Wind and waves/)], ["Rules", () => sec(/^Limits/)], ["7 days", () => $("outlook")]];   // page order
+  function sec(re) { return [...document.querySelectorAll("#detail details.dsec")].find(d => re.test((d.querySelector("summary") || {}).textContent ? d.querySelector("summary").textContent.trim() : "")); }
+  const scroller = () => phone() ? $("spotsheet") : $("main");
+  function jumpOffset() {
+    const ph = document.querySelector(".nv-ph"), sh = document.querySelector("#spotsheet .sheethead"), bar = document.querySelector(".nv-jump");
+    const top = phone() ? (sh ? sh.offsetHeight : 0) : (ph ? ph.offsetHeight - 14 : 0);
+    if (bar) bar.style.top = top + "px";
+    return top + (bar ? bar.offsetHeight : 0) + 8;
+  }
+  function jumps() {
+    document.querySelectorAll(".nv-jump").forEach(x => x.remove());
+    const items = JUMPS.map(([l, f]) => [l, f()]).filter(([, el]) => el && el.getBoundingClientRect().height > 0);
+    if (items.length < 2) return;
+    const bar = mk("nav", "nv-jump"); bar.setAttribute("aria-label", "Jump to");
+    items.forEach(([l, el], i) => { const b = btn(i ? "" : "on", esc(l)); b.onclick = () => {
+      if (el.tagName === "DETAILS") el.open = true;
+      el.style.scrollMarginTop = jumpOffset() + "px"; el.scrollIntoView({ block: "start", behavior: "smooth" });
+      const h = el.querySelector("summary,h3,.dh"); if (h) { h.tabIndex = h.tabIndex < 0 ? -1 : h.tabIndex; }
+    }; bar.appendChild(b); });
+    const act = document.querySelector("#spotsheet .nv-act"); if (act) act.after(bar); else $("spotsheet").prepend(bar);
+    jumpOffset(); lightJump();
+  }
+  function lightJump() {
+    const bar = document.querySelector(".nv-jump"); if (!bar) return;
+    const sc = scroller(), lim = sc.getBoundingClientRect().top + jumpOffset() + 4;
+    const els = JUMPS.map(([l, f]) => [l, f()]).filter(([, el]) => el && el.getBoundingClientRect().height > 0);
+    let cur = els.length ? els[0][0] : "";
+    let best = -Infinity; els.forEach(([l, el]) => { const t = el.getBoundingClientRect().top; if (t <= lim && t > best) { best = t; cur = l; } });
+    bar.querySelectorAll("button").forEach(b => { const on = b.textContent === cur; if (b.classList.contains("on") !== on) { b.classList.toggle("on", on); if (on) { const l = b.offsetLeft - bar.offsetLeft, r = l + b.offsetWidth; if (l < bar.scrollLeft || r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = l - 14; } /* not scrollIntoView: it would stop the panel's own smooth scroll */ } b.setAttribute("aria-current", on ? "true" : "false"); });
+  }
+  let jq = 0; const onScroll = () => { if (!jq) jq = requestAnimationFrame(() => { jq = 0; if (UI.panel === "spot") lightJump(); }); };
+  $("main") && $("main").addEventListener("scroll", onScroll, { passive: true });
+  $("spotsheet") && $("spotsheet").addEventListener("scroll", onScroll, { passive: true });
   function step(d) {
     const ids = rankIds(); if (!ids.length) return;
     let i = ids.indexOf(sel); i = (i + d + ids.length) % ids.length;
@@ -228,8 +292,9 @@
     if (k !== "spot") document.querySelectorAll(".nv-act").forEach(x => x.remove());
     if (k === "spot") {
       actions();
-      if (!phone()) { const i = rankIds().indexOf(sel); $("panel-fish").prepend(head(`<span class="nv-k">Best spots now · ${esc(fishName())}</span>`, i >= 0 ? `${i + 1} of ${n}` : "")); }
-    } else if (k === "list") $("panel-fish").prepend(head(`<b>All ${n} spots</b><span class="nv-k">${esc(fishName())} · best first</span>`));
+      if (!phone()) { const i = rankIds().indexOf(sel); $("panel-fish").prepend(head(`<span class="nv-k">Best spots now</span>${fishBtn()}`, i >= 0 ? `${i + 1} of ${n}` : "")); }
+      jumps();
+    } else if (k === "list") $("panel-fish").prepend(head(`<b>All ${n} spots</b><span class="nv-k">Best first · ${fishBtn()}</span>`));
     else if (k === "log") $("panel-log").prepend(head('<b>My catches</b><span class="nv-k">Your log, on top of the map</span>'));
     else if (k === "friends") $("panel-friends").prepend(head('<b>Friends</b><span class="nv-k">Shared spots and catches</span>'));
     document.querySelectorAll("#bblist .bb-row").forEach(r => r.classList.toggle("nv-sel", k === "spot" && r.dataset.id === sel));
@@ -251,7 +316,7 @@
     if (p && !phone()) { if (was !== k || k === "spot") $("main").scrollTop = 0; const h = p.querySelector(".nv-ph .nv-pt"); if (h && was !== k) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
     if (k === "spot" && !phone()) { const s = spotOf(sel); try { if (s && s.lat != null) MAP.panTo(MAP.containerPointToLatLng(MAP.latLngToContainerPoint([s.lat, s.lon]).subtract([(parseFloat(getComputedStyle(B).getPropertyValue("--side")) || 408) / 2, 0]))); } catch (e) {} }
   }
-  function closePanel() {
+  function closePanel() { 
     const was = UI.panel; UI.panel = null; UI.full = false;
     if (was === "log" || was === "friends") showPanel("fish");
     if (phone() && B.classList.contains("spotopen")) { try { closeSheet(); } catch (e) {} }
@@ -270,7 +335,18 @@
   window.closeSheet = function () { const r = _cs.apply(this, arguments); if (UI.panel === "spot" && phone()) { UI.panel = null; render1(); } return r; };
   // the spot page re-renders on every change; keep the panel's header and buttons in step
   const _render = render;
-  window.render = function () { const r = _render.apply(this, arguments); if (UI.panel === "spot" || UI.panel === "list") { try { render1(); } catch (e) {} } return r; };
+  // a link to one spot (shared, or this page reloaded) opens that spot's panel, as the page already does on phones;
+  // the page sets OC_LINK when it followed one, which can be before or after this file runs
+  let linkDone = false;
+  const followLink = () => { if (linkDone || !window.OC_LINK) return; linkDone = true; if (!phone() && !UI.panel) setTimeout(() => openPanel("spot"), 0); };
+  window.render = function () {
+    const r = _render.apply(this, arguments);
+    followLink();
+    if (UI.panel === "spot" || UI.panel === "list") { try { render1(); } catch (e) {} }
+    return r;
+  };
+  const _os = openSheet;   // phones: the page opens the spot sheet itself for a link; give it the panel's buttons too
+  window.openSheet = function () { const r = _os.apply(this, arguments); if (phone() && UI.panel !== "spot") openPanel("spot"); return r; };
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
     if (!menu.hidden) { setMenu(false); more.focus(); return; }
@@ -300,12 +376,12 @@
     fabs.appendChild(k);
   }
 
-  const dlg = $("spdlg"); if (dlg) dlg.addEventListener("close", () => B.classList.remove("nv-fishopen"));
+  const dlg = $("spdlg"); if (dlg) dlg.addEventListener("close", () => { B.classList.remove("nv-fishopen"); setTimeout(() => { UI.fromSwitch = false; }, 0); });
   // desktop: fit the start view in the open map beside the panel
   const _fit = fitStart;
   window.fitStart = function () { if (phone() || !MAP || !DATA) return _fit.apply(this, arguments); try { MAP.fitBounds(startPoints(), { paddingTopLeft: [460, 60], paddingBottomRight: [80, 60], maxZoom: 10 }); } catch (e) { return _fit.apply(this, arguments); } };
   // switching between phone and desktop widths: re-draw the panel for the new layout
   let wasPhone = phone();
   addEventListener("resize", () => { if (phone() === wasPhone) return; wasPhone = phone(); if (UI.panel && UI.panel !== "spot") closePanel(); else render1(); decorateBest(); });
-  if (DATA) { renderBestBets(); tagScores(); }
+  if (DATA) { renderBestBets(); tagScores(); followLink(); }
 })();
