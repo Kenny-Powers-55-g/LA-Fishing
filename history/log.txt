@@ -1,0 +1,79 @@
+coops watertemp stations: 17 ['8747437', '8760721', '8760922', '8761305', '8761724', '8761927', '8761955', '8762482', '8764044', '8764227', '8764314', '8766072', '8767816', '8767961', '8768094', '8770475', '8770822']
+coops water_temperature 8747437 days 3950
+coops water_temperature 8760721 days 4250
+coops water_temperature 8760922 days 3114
+coops water_temperature 8761305 days 4262
+coops water_temperature 8761724 days 4376
+coops water_temperature 8761927 days 4122
+coops water_temperature 8761955 days 4347
+coops water_temperature 8762482 days 4377
+coops water_temperature 8764044 days 4078
+coops water_temperature 8764227 days 4334
+coops water_temperature 8764314 days 3531
+coops water_temperature 8766072 days 3422
+coops water_temperature 8767816 days 4078
+coops water_temperature 8767961 days 3998
+coops water_temperature 8768094 days 4229
+coops water_temperature 8770475 days 3178
+coops water_temperature 8770822 days 3255
+tide prediction stations: 109 using ['8761305', '8761687', '8761899', '8761927', '8762481', '8762928', '8763843', '8764227', '8765251', '8765551', '8767911', '8768094', '8769858']
+tides 8761305 done
+tides 8761687 done
+tides 8761899 done
+tides 8761927 done
+tides 8762481 done
+tides 8762928 done
+tides 8763843 done
+tides 8764227 done
+tides 8765251 done
+tides 8765551 done
+tides 8767911 done
+tides 8768094 done
+tides 8769858 done
+usgs sites in box: 10000
+usgs 00010 2014 rows so far 21073
+usgs 00010 2015 rows so far 40798
+usgs 00010 2016 rows so far 58474
+usgs 00010 2017 rows so far 75260
+usgs 00010 2018 rows so far 89601
+usgs 00010 2019 rows so far 103154
+usgs 00010 2020 rows so far 116254
+usgs 00010 2021 rows so far 128670
+usgs 00010 2022 rows so far 141337
+usgs 00010 2023 rows so far 154049
+usgs 00010 2024 rows so far 166935
+usgs 00010 2025 rows so far 177757
+usgs 00095 2014 rows so far 196879
+usgs 00095 2015 rows so far 215085
+usgs 00095 2016 rows so far 231842
+usgs 00095 2017 rows so far 248056
+usgs 00095 2018 rows so far 263375
+usgs 00095 2019 rows so far 278090
+usgs 00095 2020 rows so far 291722
+usgs 00095 2021 rows so far 304742
+usgs 00095 2022 rows so far 318055
+usgs 00095 2023 rows so far 331114
+usgs 00095 2024 rows so far 344010
+usgs 00095 2025 rows so far 354458
+usgs stage 07374000 done
+usgs stage 07381600 done
+weather 2014 done
+weather 2015 done
+  retry 1 https://archive-api.open-meteo.com/v1/archive?latitude=29.88%2C29.85%2C29.765%2C29.72%2C29.6%2C29.5%2C29.26%2C29.15%2C29.3%2C29.27%2C29.67%2 HTTP Error 429: Too Many Requests
+weather 2016 done
+weather 2017 done
+  retry 1 https://archive-api.open-meteo.com/v1/archive?latitude=29.88%2C29.85%2C29.765%2C29.72%2C29.6%2C29.5%2C29.26%2C29.15%2C29.3%2C29.27%2C29.67%2 HTTP Error 429: Too Many Requests
+  retry 2 https://archive-api.open-meteo.com/v1/archive?latitude=29.88%2C29.85%2C29.765%2C29.72%2C29.6%2C29.5%2C29.26%2C29.15%2C29.3%2C29.27%2C29.67%2 HTTP Error 429: Too Many Requests
+weather 2018 done
+weather 2019 done
+  retry 1 https://archive-api.open-meteo.com/v1/archive?latitude=29.88%2C29.85%2C29.765%2C29.72%2C29.6%2C29.5%2C29.26%2C29.15%2C29.3%2C29.27%2C29.67%2 HTTP Error 429: Too Many Requests
+  retry 2 https://archive-api.open-meteo.com/v1/archive?latitude=29.88%2C29.85%2C29.765%2C29.72%2C29.6%2C29.5%2C29.26%2C29.15%2C29.3%2C29.27%2C29.67%2 HTTP Error 429: Too Many Requests
+weather 2020 done
+weather 2021 done
+  retry 1 https://archive-api.open-meteo.com/v1/archive?latitude=29.88%2C29.85%2C29.765%2C29.72%2C29.6%2C29.5%2C29.26%2C29.15%2C29.3%2C29.27%2C29.67%2 HTTP Error 429: Too Many Requests
+weather 2022 done
+weather 2023 done
+  retry 1 https://archive-api.open-meteo.com/v1/archive?latitude=29.88%2C29.85%2C29.765%2C29.72%2C29.6%2C29.5%2C29.26%2C29.15%2C29.3%2C29.27%2C29.67%2 HTTP Error 429: Too Many Requests
+  retry 2 https://archive-api.open-meteo.com/v1/archive?latitude=29.88%2C29.85%2C29.765%2C29.72%2C29.6%2C29.5%2C29.26%2C29.15%2C29.3%2C29.27%2C29.67%2 HTTP Error 429: Too Many Requests
+weather 2024 done
+weather 2025 done
