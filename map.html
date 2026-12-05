@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-NucCiFO/nNurPdW3wIcDNIfmc87XEfconcHMoXXpCMM=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-8zL08/TdW82WQzojak2qXnBhWARFWLILQbLxZnwqh4k=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -740,7 +740,7 @@ const LA_CREEL_MON={
  redfish:[.75,.75,.8,.85,.9,.8,.7,.8,1,1,.85,.75],               // steady all year, dip Jul-Aug
  sheepshead:[.8,.65,1,.5,.3,.25,.25,.25,.25,.35,.75,.8],   // Nov-Mar, March spawning run
  drum:[.55,.6,.7,.65,.55,.5,.45,.5,.75,1,.9,.75],              // Oct-Nov
- flounder:[.35,.45,.5,.55,.55,.4,.45,.5,.75,.85,1,.6],       // fall run Sep-Nov (closed Oct 15-Nov 30)
+ flounder:[.4,.75,.85,.8,.85,.6,.65,.8,1,.55,.3,.6],        // 2022-2025 only (since the Oct 15-Nov 30 closure): Sep peak, spring strong
  mangrove:[.05,.1,.05,.1,.4,.8,1,.95,.45,.25,.05,.05],       // gray snapper: Jun-Aug
  gar:[.05,.15,.55,1,1,.75,.5,.35,.25,.15,.05,.05],             // Apr-May
  mahi:[.05,.05,.05,.2,.7,1,.75,.4,.25,.15,.05,.05],          // May-Jul

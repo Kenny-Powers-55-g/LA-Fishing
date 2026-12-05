@@ -5,6 +5,8 @@
 Catch per trip by month for each fish, with each basin's trips weighted by the share of that fish's catch it
 holds, smoothed over neighbouring months (more for small samples), floored for fish present all year.
 Several years of exports can be joined into one file each (keep one header row).
+Flounder: map.html uses a curve fitted on 2022-2025 only (since the Oct 15-Nov 30 closure moved the season);
+rebuild it from exports filtered to those years.
 Prints per-trip profiles, then the weights to paste into LA_CREEL_MON."""
 import csv,collections,sys
 if len(sys.argv) != 3:

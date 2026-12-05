@@ -30,10 +30,22 @@ Status: **used** = in the model now; **checked** = read or tested, not used (rea
 
 ## Published studies (used for ranges and weights)
 
-Farrell et al. 2014 (mahi); Hoolihan et al. 2014 (yellowfin depth/temperature); Rooker et al. 2012, 2013 (tunas, billfish, Loop Current);
-Karnauskas et al. 2017 (reef fish); Ramirez-Mendoza et al. 2024 (offshore habitat); Orbesen et al. 2017 and Oxenford 2003 (dolphinfish);
-Kitchens et al. 2014; Bolser et al. 2020; George et al. 2007; Meador & Kelso 1990 (bass and salinity, coastal Louisiana);
-Coutant 1985 (striped bass temperature/oxygen); Snedden 1999 (coastal Louisiana fish habitat).
+Farrell et al. 2014 (mahi; northwest Atlantic, not the Gulf); Hoolihan et al. 2014 (yellowfin depth/temperature);
+Rooker et al. 2012, 2013 (LARVAL billfish, swordfish, blackfin, mahi and sailfish at Loop Current and eddy features);
+Karnauskas et al. 2017 (red snapper, natural habitat and artificial structures); Ramirez-Mendoza et al. 2024 (yellowfin and eddies);
+Orbesen et al. 2017 (longline catch rates by time of day and moon: swordfish at night; yellowfin, wahoo, dolphinfish by day);
+Oxenford, Murray & Luckhurst 2003 (WAHOO biology; Oxenford's dolphinfish review is a different paper, 1999);
+Kitchens & Rooker 2014 (larval mahi were LESS common in heavy sargassum, juveniles more: does not support the adult sargassum factor);
+Bolser et al. 2020 (oxygen predicted platform height for red snapper only); George 2007; Meador & Kelso 1989, 1990a, 1990b
+(bass and salinity: behaviour, growth, physiology); Coutant 1985 (striped bass temperature/oxygen, a hypothesis paper);
+Snedden et al. 1999 (spotted gar, lower Atchafalaya); Vinson & Angradi 2014 (not 2011) and Shaw et al. 2021 (moon/weather vs catch).
+Full citations with DOIs: References section of the review doc.
+
+| Source | Status | What it gave us / where it's used |
+|---|---|---|
+| Stanley & Wilson 2004, hypoxia and fish at a Louisiana platform (NAJFM 24:662-671) | checked | Direct evidence that rig fish crowd above hypoxic water; supports the .35 dead-zone value for rig fish. |
+| Munnelly et al. 2019, habitat suitability for platform fishes in nearshore Louisiana (MEPS 608:199-219) | checked | Fish avoid hypoxic bottom water at nearshore platforms. Not used for a setting yet. |
+| LA Creel hold-out test (Dec 2026), `scripts/lacreel_validate.py` | used | Leave-one-year-out check of month and basin weights; led to the 2022-2025 flounder month curve. |
 
 ## Still wanted
 
