@@ -361,3 +361,8 @@ body.nv-calm.nv-keyon .hud{display:flex!important}
 @media(max-width:899px){.nv-jump{margin:0 -12px 10px;padding:8px 12px}}
 /* a spot gets a wider panel */
 @media(min-width:900px){body.nv-spot{--side:500px}}
+/* the higher score passed over for your boat, under the answer */
+.bb-alt{display:block;width:100%;margin-top:10px;padding:9px 0 0;border:0;border-top:1px solid var(--con-line);background:none;color:var(--con-mu);font:500 13px/1.35 var(--font-ui);text-align:left;cursor:pointer}
+.bb-alt b{color:var(--con-ink);font-weight:700}
+.bb-alt:hover,.bb-alt:focus-visible{color:var(--con-ink)}
+.nvb #bbanswer .bb-alt{padding-right:40px}
