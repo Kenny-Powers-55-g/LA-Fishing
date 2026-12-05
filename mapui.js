@@ -326,7 +326,7 @@
   // a tapped card, console, or row in the full list opens that spot (the page's own handlers set sel first)
   document.addEventListener("click", e => {
     if (e.target.closest(".nv-act,.nv-ph")) return;
-    const row = e.target.closest("#bblist [data-id], #bbanswer .bb-ans, #ranks .rk-open");
+    const row = e.target.closest("#bblist [data-id], #bbanswer .bb-ans, #bbanswer .bb-alt, #ranks .rk-open");
     if (!row) return;
     setTimeout(() => openPanel("spot"), 0);
   }, true);   // capture: the page's own handler redraws the cards, detaching the clicked one

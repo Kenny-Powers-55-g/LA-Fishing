@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-NucCiFO/nNurPdW3wIcDNIfmc87XEfconcHMoXXpCMM=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-BS5LI15N3SodirQ9eIXUAX9ZbMtkqv94NBdK8y5Vqkk=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2188,7 +2188,7 @@ function sheetInert(on){INERT.forEach(el=>el.inert=false);INERT=[];if(!on)return
  for(let el=$("spotsheet");el&&el!==document.body;el=el.parentElement)
   for(const sib of el.parentElement.children)if(sib!==el&&!sib.inert&&!["SCRIPT","STYLE","DIALOG","HEADER","NAV"].includes(sib.tagName)&&sib.id!=="bnav"&&sib.id!=="appear"){sib.inert=true;INERT.push(sib)}}
 // The answer card opens its spot like a list row
-document.addEventListener("click",e=>{const b=e.target.closest(".bb-ans");if(!b)return;sp=b.dataset.k;sel=b.dataset.id;pick()});
+document.addEventListener("click",e=>{const b=e.target.closest(".bb-ans,.bb-alt");if(!b)return;sp=b.dataset.k;sel=b.dataset.id;pick()});
 // Skip link: move focus to the best spots without touching the address (the hash is a spot link)
 document.addEventListener("click",e=>{if(e.target.closest("#skiplink")){e.preventDefault();const b=$("bestbets");if(b){b.focus();b.scrollIntoView({block:"start"})}}});
 document.addEventListener("click",e=>{if(e.target.closest("#sheetback"))closeSheet();else if(e.target.closest("#sheetfish"))openPicker()});
@@ -2455,6 +2455,11 @@ function renderBestBets(){
    <span class="bb-meta"><span class="score" data-s="${SCN(pick.v)}">${pick.v} ${lab(pick.v)}</span>${boatChip(pick.lv,false,BBDAY==="now")}${pick.lv!=null&&boat()!=="none"?`<span class="note">for a ${esc(BOAT_SHORT[boat()]||"boat")}</span>`:""}${pick.mi!=null?`<span class="note">· ${Math.round(pick.mi)} mi</span>`:""}</span>
    ${BBDAY==="now"&&pick.win?`<span class="note">Best window: ${esc(winPlain(pick.win))}${thenChip(pick.wlv)}</span>`:""}</button>`}
  else ans.hidden=true;
+ // The top score was passed over for being rough for your boat: say so, so the higher number above isn't a puzzle
+ const top=ok[0],bs=esc(BOAT_SHORT[boat()]||"boat");
+ if(pick&&top&&top!==pick&&top.v>pick.v){
+  const why=top.lv===1?`caution for a ${bs}${BBDAY==="now"?" now":""}`:top.wlv!=null?`${LV_TXT[top.wlv].toLowerCase()} for a ${bs} in its best hours`:"";
+  if(why)ans.insertAdjacentHTML("beforeend",`<button type="button" class="bb-alt" data-id="${esc(top.x.id)}" data-k="${esc(fish)}">Top score: <b>${top.v}</b> at ${esc(top.x.name)}, but ${why} <span aria-hidden="true">›</span></button>`)}
  $("bbtitle").textContent=BBDAY==="now"?"Best spots now":`Best spots ${day.n==="Today"?"today":new Date(day.t).toLocaleDateString([],{weekday:"long"})}`;
  $("bbsub").textContent=`${SP[fish].name} · ${a?a.n:"all launch areas"}${BBDAY==="now"?"":" · each spot's best 3 hours that day"}`;
  const row=o=>{const d=BBDAY==="now"?trendOf(o.x,fish,o.v):null;
