@@ -28,6 +28,10 @@ Status: **used** = in the model now; **checked** = read or tested, not used (rea
 | NOAA / NCEI Gulf Hypoxia Watch | used | Dead-zone flag (`hypoxia_flag` in ingest.py, `oxy` factor). Map service offline since 2026 (gis.ngdc.noaa.gov answers "Service not found"); the update still tries it first and uses it again if it comes back. |
 | LSU-LUMCON summer shelfwide hypoxia cruise (gulfhypoxia.net, "Shelfwide Cruise <year>" pages; NOAA-funded) | used | Stand-in for NOAA's map: the bottom-oxygen map (<2 mg/L) is published only as an image, with a different layout each year, so it is traced by hand each August with `scripts/lumcon_trace.py` (control points in `scripts/lumcon/<year>.json`) into `deadzone_lumcon.json`. 2026 (cruise 24-30 July): traced 3414 km2 vs 3449 km2 stated; city-dot fit 3.5 px (~1 km). The daily health check fails from August to October once that year's map is posted but not yet traced. No terms of use stated; credited on about.html. |
 | USGS 07374000 Mississippi River at Baton Rouge | used | `miss_flow` in ingest.py; monthly normals in `MISS_FLOW_NORMAL_KCFS`. |
+| USGS daily values 2014-2025, Louisiana coast 88.8-94 W (water temperature 00010, specific conductance 00095; gage height 00065 at 07374000 and 07381600), Water Data OGC API | used | Full-score test (Dec 2026): water temperature and salinity at the nearest reporting gauge to each of 15 test spots; river stage at Baton Rouge and Morgan City. Download `scripts/backfill_history.py`; the 2014-2025 download is saved on the `history-backfill` branch (`history/*.csv.gz`). |
+| NOAA CO-OPS water temperature (hourly, 17 stations) and tide predictions (hi/lo), 2014-2025 | used | Full-score test: water temperature where a tide station is nearest; daily predicted tide range. The CO-OPS metadata service has no "conductivity" station type, so salinity came from USGS. |
+| Open-Meteo historical weather API (Zippenfenig 2023, doi:10.5281/zenodo.7970649), built on ECMWF ERA5 (Hersbach et al. 2020, QJRMS 146:1999-2049, doi:10.1002/qj.3803) | used | Full-score test: daily air temperature, wind, rain, cloud and pressure at the 15 test spots, 2014-2025. |
+| USACE New Orleans District, Bonnet Carre Spillway operation information | used | Full-score test: opening dates 2016-01-10..31, 2018-03-08..30, 2019-02-27..04-11, 2019-05-10..07-27, 2020-04-03..05-01 (none 2021-2025). |
 
 ## Published studies (used for ranges and weights)
 
@@ -50,6 +54,8 @@ Full citations with DOIs: References section of the review doc.
 | Wells & Rooker 2004, Bull. Mar. Sci. 74:81-99 (fishes on sargassum mats, NW Gulf) | checked | Only 1 dolphinfish in 10,518 fish: no help for the mahi factor. |
 | Munnelly et al. 2019, habitat suitability for platform fishes in nearshore Louisiana (MEPS 608:199-219) | checked | Fish avoid hypoxic bottom water at nearshore platforms. Not used for a setting yet. |
 | LA Creel hold-out test (Dec 2026), `scripts/lacreel_validate.py` | used | Leave-one-year-out check of month and basin weights; led to the 2022-2025 flounder month curve. |
+| Full-score test (Dec 2026): `scripts/backfill_history.py`, `fullscore_build.py`, `fullscore_score.js`, `fullscore_test.py` | used | Every day 2014-2025 at 15 coastal spots scored with map.html's own scorer, compared with LA Creel catch per trip by basin-month. The water, weather and tide factors ranked basin-months worse than the month and basin factors alone, for all six fish tested. |
+| Full-score diagnostics and held-out tuning (Dec 2026): `fullscore_diag.js`, `fullscore_analyze.py`, `fullscore_anom.py`, `fullscore_exp.js`, `fullscore_tune.py` | used (proposals only) | Leave-one-factor-out; unusual conditions vs unusual catch with year trends removed; changes chosen on 2014-2019 and judged on 2020-2025. Proposed, NOT yet in map.html: sand trout and flounder temperature best 60-88 F; month + basin weights x4 for trout, redfish, sheepshead, sand trout; no river factor for sheepshead. |
 
 ## Still wanted
 
@@ -63,3 +69,4 @@ Full citations with DOIs: References section of the review doc.
 - wlf.louisiana.gov blocks automated downloads. Ask the user to download PDFs in a browser and upload them.
 - The SEAMAP data portal refuses plain scripted requests. Don't work around it; the user downloads the zips.
 - SEAMAP data are public (GSMFC/NOAA); credit them on about.html. Using them on a paid site is fine with attribution.
+- From the Claude workspace, NOAA (CO-OPS, NDBC, ERDDAP), USGS and Open-Meteo are blocked, and GitHub Actions artifacts can't be downloaded either. For bulk history, run the download in Actions on a side branch and commit the gzipped results to that branch (see `history-backfill`).
