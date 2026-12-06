@@ -11,9 +11,14 @@ Tests, per fish:
   C  anomalies: environment-only score minus its basin x calendar-month average, against log catch per trip
      minus its basin x calendar-month average. Does a better-than-usual month for conditions bring
      better-than-usual catch? This is the test the fitted factors cannot pass on their own.
-Spearman rank correlations; p-values from 2,000 permutations within basin x calendar month (C) or plain (A, B).
+  MB the month and basin factors alone, combined as the model combines them (weighted geometric mean with
+     the fish's own month and basin weights), over the same basin-months as A. Fitted on this survey, so
+     flattered.
+Spearman rank correlations; p-values are one-sided (is the correlation positive?), from 2,000 permutations
+within basin x calendar month (C) or plain (A, B).
+"Catch" here is LA Creel landings (fish kept) per angler trip.
 """
-import csv, json, math, random, statistics as st, sys
+import csv, json, math, os, random, statistics as st, subprocess, sys
 from collections import defaultdict
 
 S, LF, EF, OUT = sys.argv[1:5]
@@ -67,6 +72,23 @@ def perm_p(a, b, groups=None, n=2000, seed=1):
         if spear(a, bb) >= obs: hits += 1
     return (hits + 1) / (n + 1)
 
+def month_basin():
+    """Each fish's month curve, basin shares and the two factors' weights, read from map.html via scoring.js."""
+    js = f"""const a=require({json.dumps(os.path.join(os.path.dirname(os.path.abspath(__file__)), "scoring"))})(["SP"]);
+const h=require("fs").readFileSync({json.dumps(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "map.html"))},"utf8");
+const area=eval("("+h.match(/const LAC_AREA=(\\{{[\\s\\S]*?\\}}\\}});/)[1]+")"),o={{}};
+for(const f of {json.dumps(list(NAMES))}){{const F=a.SP[f].factors,m=F.filter(x=>x.k==="mon").pop(),b=F.filter(x=>x.k==="lacb").pop();
+ o[f]={{wm:m.w,wb:b.w,mon:[1,2,3,4,5,6,7,8,9,10,11,12].map(i=>m.f(i)),area:area[f]}}}}
+console.log(JSON.stringify(o))"""
+    return json.loads(subprocess.check_output(["node", "-e", js]))
+
+MBF = month_basin()
+
+def mb_score(f, k):
+    """Score from the month and basin factors alone: weighted geometric mean, subscores floored at .02 as in the model."""
+    w = MBF[f]; sm = max(w["mon"][k[2] - 1], .02); sb = .7 + .3 * w["area"].get(k[0], .5)
+    return math.exp((w["wm"] * math.log(sm) + w["wb"] * math.log(sb)) / (w["wm"] + w["wb"]))
+
 R = {}
 for f in NAMES:
     full, env = month_scores("full", f), month_scores("env", f)
@@ -87,7 +109,8 @@ for f in NAMES:
         for k, l in zip(ks, le):
             ka.append(k); ea.append(env[k] - me); ca.append(l - mc); grp.append(gk)
     C = spear(ea, ca)
-    R[f] = dict(n=len(keys), A=round(A, 2), B=round(B, 2), B_by_basin=B_by, C=round(C, 2), C_n=len(ka),
+    MB = spear([mb_score(f, k) for k in keys], [cpue[k] for k in keys])
+    R[f] = dict(n=len(keys), A=round(A, 2), MB=round(MB, 2), B=round(B, 2), B_by_basin=B_by, C=round(C, 2), C_n=len(ka),
                 C_p=round(perm_p(ea, ca, grp), 3), A_p=round(perm_p([full[k] for k in keys], [cpue[k] for k in keys], n=500), 3),
                 B_p=round(perm_p([env[k] for k in keys], [cpue[k] for k in keys], n=500), 3))
     print(f, R[f], flush=True)

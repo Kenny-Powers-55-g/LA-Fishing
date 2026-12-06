@@ -9,7 +9,9 @@ pooled Spearman rho of basin-month score against catch per trip:
   2. the temperature curve (trapezoid grid)
   3. weight multipliers (0, .5, 1) on each other factor, greedy coordinate search
 Then every stage is scored on 2020-2025 (pooled rho, seasons within basins, basins, and anomaly rho within
-basin x calendar month).
+basin x calendar month). The search itself uses only 2014-2019, but the 2020-2025 scores are printed beside
+it, so a choice made from this output is not blind. The review doc's proposal was such a choice (more cautious
+than the search's own picks); fullscore_final.py scores it.
 """
 import csv, json, math, os, statistics as st, subprocess, sys, tempfile, itertools
 from collections import defaultdict
@@ -67,7 +69,7 @@ def run(f, cfg):
     if key in CACHE: return CACHE[key]
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as t: json.dump(cfg, t); cp = t.name
     out = cp + ".out"
-    subprocess.run(["node", "scripts/fullscore_exp.js", CF, f, cp, out], check=True)
+    subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fullscore_exp.js"), CF, f, cp, out], check=True)
     d = {tuple([k.split("|")[0], int(k.split("|")[1]), int(k.split("|")[2])]): v for k, v in json.load(open(out)).items()}
     os.unlink(cp); os.unlink(out); CACHE[key] = d; return d
 
@@ -87,46 +89,51 @@ def metrics(f, sc, years):
         for k in ks: xa.append(sc[k] - mx); ya.append(math.log(cp[k] + 1e-4) - my)
     return dict(pooled=round(pooled, 3), seasons=round(st.mean(ws), 3), basins=round(basins, 3), anomaly=round(sp(xa, ya), 3), n=len(keys))
 
-R = {}
-for f in FISHES:
-    base = {"mon": fit_month(f, TRAIN), "lacb": fit_basin(f, TRAIN)}
-    obj = lambda cfg: metrics(f, run(f, cfg), TRAIN)["pooled"]
-    stages = [("current factors, month/basin curves refit on 2014-2019", dict(base))]
-    # 1. temperature curve first (fixes a curve that disagrees with the season), at the current weights
-    best_v, cfg, best_t = obj(base), dict(base), None
-    for b, c in itertools.product((40, 45, 50, 55, 60, 65), (75, 78, 81, 84, 88, 92)):
-        if c - b < 10: continue
-        t = [b - 12, b, c, c + 8]
-        v = obj({**base, "trap": {"temp": t}})
-        if v > best_v + .01: best_t, best_v = t, v
-    if best_t: cfg = {**base, "trap": {"temp": best_t}}
-    stages.append((f"temperature curve {best_t or 'unchanged'}", json.loads(json.dumps(cfg))))
-    # 2. month + basin weight multiplier: every value reported, the best on 2014-2019 kept
-    scan = {}
-    for a in (1, 1.5, 2, 3, 4, 6, 8, 12):
-        c_ = {**cfg, "w": {"mon": a, "lacb": a}}
-        scan[a] = (metrics(f, run(f, c_), TRAIN)["pooled"], metrics(f, run(f, c_), TEST)["pooled"])
-    best_a = max(scan, key=lambda a: (round(scan[a][0], 2), -a))       # ties go to the smaller multiplier
-    cfg = {**cfg, "w": {"mon": best_a, "lacb": best_a}}; best_v = scan[best_a][0]
-    stages.append((f"month and basin weights x{best_a}", json.loads(json.dumps(cfg))))
-    # 3. greedy weight multipliers on the other factors
-    others = ["wind", "trange", "clar", "rain", "riv", "divert", "sal", "dtemp", "cold", "shrimp", "ts", "wl_anom", "tcur", "temp"]
-    changed = True; w = dict(cfg["w"])
-    while changed:
-        changed = False
-        for k in others:
-            for m in (0, .5, 1):
-                if w.get(k, 1) == m: continue
-                v = obj({**cfg, "w": {**w, k: m}})
-                if v > best_v + .01: best_v, w, changed = v, {**w, k: m}, True
-        cfg = {**cfg, "w": w}
-    stages.append((f"weights {dict((k, v) for k, v in w.items() if k not in ('mon', 'lacb'))}", json.loads(json.dumps(cfg))))
-    R[f] = []
-    print(f"\n=== {f}   month curve (2014-19 fit): {base['mon']}")
-    print("  month/basin weight scan (train, TEST pooled rho): " + "  ".join(f"x{a}: {v[0]:.2f}/{v[1]:.2f}" for a, v in scan.items()))
-    for name, c in stages:
-        tr, te = metrics(f, run(f, c), TRAIN), metrics(f, run(f, c), TEST)
-        R[f].append(dict(stage=name, cfg=c, train=tr, test=te))
-        print(f"  {name}\n      train {tr}\n      TEST  {te}", flush=True)
-    R[f + "_scan"] = {str(a): v for a, v in scan.items()}
-json.dump(R, open(OUT, "w"), indent=1)
+def main():
+    R = {}
+    for f in FISHES:
+        base = {"mon": fit_month(f, TRAIN), "lacb": fit_basin(f, TRAIN)}
+        obj = lambda cfg: metrics(f, run(f, cfg), TRAIN)["pooled"]
+        stages = [("current factors, month/basin curves refit on 2014-2019", dict(base))]
+        # 1. temperature curve first (fixes a curve that disagrees with the season), at the current weights
+        best_v, cfg, best_t = obj(base), dict(base), None
+        for b, c in itertools.product((40, 45, 50, 55, 60, 65), (75, 78, 81, 84, 88, 92)):
+            if c - b < 10: continue
+            t = [b - 12, b, c, c + 8]
+            v = obj({**base, "trap": {"temp": t}})
+            if v > best_v + .01: best_t, best_v = t, v
+        if best_t: cfg = {**base, "trap": {"temp": best_t}}
+        stages.append((f"temperature curve {best_t or 'unchanged'}", json.loads(json.dumps(cfg))))
+        # 2. month + basin weight multiplier: every value reported, the best on 2014-2019 kept
+        scan = {}
+        for a in (1, 1.5, 2, 3, 4, 6, 8, 12):
+            c_ = {**cfg, "w": {"mon": a, "lacb": a}}
+            scan[a] = (metrics(f, run(f, c_), TRAIN)["pooled"], metrics(f, run(f, c_), TEST)["pooled"])
+        best_a = max(scan, key=lambda a: (round(scan[a][0], 2), -a))       # ties go to the smaller multiplier
+        cfg = {**cfg, "w": {"mon": best_a, "lacb": best_a}}; best_v = scan[best_a][0]
+        stages.append((f"month and basin weights x{best_a}", json.loads(json.dumps(cfg))))
+        # 3. greedy weight multipliers on the other factors
+        others = ["wind", "trange", "clar", "rain", "riv", "divert", "sal", "dtemp", "cold", "shrimp", "ts", "wl_anom", "tcur", "temp"]
+        changed = True; w = dict(cfg["w"])
+        while changed:
+            changed = False
+            for k in others:
+                for m in (0, .5, 1):
+                    if w.get(k, 1) == m: continue
+                    v = obj({**cfg, "w": {**w, k: m}})
+                    if v > best_v + .01: best_v, w, changed = v, {**w, k: m}, True
+            cfg = {**cfg, "w": w}
+        stages.append((f"weights {dict((k, v) for k, v in w.items() if k not in ('mon', 'lacb'))}", json.loads(json.dumps(cfg))))
+        R[f] = []
+        print(f"\n=== {f}   month curve (2014-19 fit): {base['mon']}")
+        print("  month/basin weight scan (train, TEST pooled rho): " + "  ".join(f"x{a}: {v[0]:.2f}/{v[1]:.2f}" for a, v in scan.items()))
+        for name, c in stages:
+            tr, te = metrics(f, run(f, c), TRAIN), metrics(f, run(f, c), TEST)
+            R[f].append(dict(stage=name, cfg=c, train=tr, test=te))
+            print(f"  {name}\n      train {tr}\n      TEST  {te}", flush=True)
+        R[f + "_scan"] = {str(a): v for a, v in scan.items()}
+    json.dump(R, open(OUT, "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()
