@@ -12,6 +12,20 @@
   var off = !url || !c.supabaseKey || navigator.globalPrivacyControl === true || navigator.doNotTrack === "1" || window.doNotTrack === "1";
   try { if (localStorage.getItem("oc-nocount") === "1") off = true; } catch (e) {}
   var NAME = /^[a-z0-9:_./-]{1,60}$/, q = { v: [], u: [], e: [], r: null }, timer = null, dead = false;
+  // What this device remembers once a "u" item has been counted. It's only written after oc_count accepted the
+  // batch, so a send that fails (no signal, server down) is tried again on the next page instead of being lost.
+  var mark = {};
+  function remember(u) {
+    try {
+      var s = JSON.parse(localStorage.getItem("oc-seen") || "{}") || {};
+      u.forEach(function (k) {
+        if (k === "visit") sessionStorage.setItem("oc-visit", "1");
+        else if (mark[k]) s[k.charAt(0)] = mark[k];
+      });
+      s.v = 2;
+      localStorage.setItem("oc-seen", JSON.stringify(s));
+    } catch (e) {}
+  }
 
   function flush() {
     timer = null;
@@ -22,7 +36,10 @@
     try {
       fetch(url, { method: "POST", keepalive: true, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
         headers: { apikey: c.supabaseKey, "Content-Type": "application/json" }, body: JSON.stringify({ p: b }) })
-        .then(function (r) { if (r.status === 404) dead = true; })     // setup.sql not run yet: stop for this page
+        .then(function (r) {
+          if (r.status === 404) dead = true;                            // setup.sql not run yet: stop for this page
+          else if (r.ok && b.u) remember(b.u);
+        })
         .catch(function () {});
     } catch (e) {}
     if (q.v.length || q.u.length || q.e.length || q.r) timer = setTimeout(flush, 500);
@@ -56,14 +73,17 @@
       d0.setUTCDate(d0.getUTCDate() - ((d0.getUTCDay() + 6) % 7));
       var week = d0.toISOString().slice(0, 10), month = day.slice(0, 7);
       var s = JSON.parse(localStorage.getItem("oc-seen") || "{}") || {};
+      // Before 4 Dec 2026 every send failed but the device still remembered being counted, so a device last seen
+      // then was never counted for that week or month. Count it again.
+      if (s.v !== 2 && !(s.d >= "2026-12-04")) { s.w = null; s.m = null; }
+      mark = { day: day, week: week, month: month };
       if (s.d !== day) add("u", "day");
       if (s.w !== week) add("u", "week");
       if (s.m !== month) add("u", "month");
-      localStorage.setItem("oc-seen", JSON.stringify({ d: day, w: week, m: month }));
     } catch (e) {}
     // A new visit, and where it came from
     var newVisit = false;
-    try { newVisit = !sessionStorage.getItem("oc-visit"); sessionStorage.setItem("oc-visit", "1"); } catch (e) {}
+    try { newVisit = !sessionStorage.getItem("oc-visit"); } catch (e) {}
     if (newVisit) {
       add("u", "visit");
       var ref = "direct";

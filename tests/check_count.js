@@ -9,7 +9,7 @@ const fail = m => { bad++; console.error("FAIL: " + m); };
 
 // One page load. `local` and `session` are Maps that persist between calls (one device, one browser tab).
 async function load({ pathname = "/LA-Fishing/map.html", referrer = "", local = new Map(), session = new Map(), now = "2026-12-02T18:00:00Z",
-                      dnt = false, events = [] } = {}) {
+                      dnt = false, events = [], status = 204 } = {}) {
   const sent = [], timers = [];
   const store = m => ({ getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) });
   const RealDate = Date, fixed = Date.parse(now);
@@ -23,7 +23,7 @@ async function load({ pathname = "/LA-Fishing/map.html", referrer = "", local = 
       // otherwise every call is a 404 (PGRST202) and nothing is ever counted.
       const raw = JSON.parse(o.body);
       if (Object.keys(raw).join() !== "p" || typeof raw.p !== "object") fail(`count body must be {"p": batch}, got ${o.body}`);
-      sent.push({ url, body: raw.p || {}, headers: o.headers, credentials: o.credentials }); return Promise.resolve({ status: 204 }); },
+      sent.push({ url, body: raw.p || {}, headers: o.headers, credentials: o.credentials }); return Promise.resolve({ status, ok: status >= 200 && status < 300 }); },
   };
   ctx.window = ctx;
   ctx.window.OC_CONFIG = { supabaseUrl: "https://example.supabase.co", supabaseKey: "sb_publishable_test" };
@@ -31,7 +31,7 @@ async function load({ pathname = "/LA-Fishing/map.html", referrer = "", local = 
   vm.runInContext(SRC, ctx);
   for (const e of events) ctx.ocCount.event(e);
   while (timers.length) timers.shift()();          // let the batching timer fire
-  await Promise.resolve();
+  for (let i = 0; i < 5; i++) await Promise.resolve();   // let the reply be handled
   return { sent, api: ctx.ocCount, local, session };
 }
 const all = sent => sent.reduce((a, s) => ({ v: [...a.v, ...(s.body.v || [])], u: [...a.u, ...(s.body.u || [])], e: [...a.e, ...(s.body.e || [])], r: s.body.r || a.r }), { v: [], u: [], e: [], r: null });
@@ -78,6 +78,22 @@ const all = sent => sent.reduce((a, s) => ({ v: [...a.v, ...(s.body.v || [])], u
     r = await load({ referrer: ref });
     if (all(r.sent).r !== want) fail(`referrer ${ref} should count as ${want}, got ${all(r.sent).r}`);
   }
+
+  // 10. A send that fails isn't remembered as counted: the next page tries again
+  {
+    const local = new Map(), session = new Map();
+    r = await load({ local, session, status: 503 });
+    if (local.has("oc-seen") || session.has("oc-visit")) fail("a failed send must not be remembered as counted");
+    r = await load({ local, session, pathname: "/LA-Fishing/about.html", referrer: "https://kenny-powers-55-g.github.io/LA-Fishing/map.html" });
+    if (JSON.stringify(all(r.sent).u.sort()) !== '["day","month","visit","week"]') fail("after a failed send the next page counts again: " + JSON.stringify(all(r.sent).u));
+    r = await load({ local, session, pathname: "/LA-Fishing/terms.html" });
+    if (all(r.sent).u.length) fail("once accepted, not counted again: " + JSON.stringify(all(r.sent).u));
+  }
+  // 11. Devices that "remembered" a count while every send failed (before 4 Dec 2026) are counted for the week and month
+  r = await load({ local: new Map([["oc-seen", JSON.stringify({ d: "2026-12-02", w: "2026-11-30", m: "2026-12" })]]), now: "2026-12-06T18:00:00Z" });
+  if (JSON.stringify(all(r.sent).u.sort()) !== '["day","month","visit","week"]') fail("an old record from before the fix counts week and month again: " + JSON.stringify(all(r.sent).u));
+  r = await load({ local: new Map([["oc-seen", JSON.stringify({ d: "2026-12-05", w: "2026-11-30", m: "2026-12" })]]), now: "2026-12-06T18:00:00Z" });
+  if (JSON.stringify(all(r.sent).u.sort()) !== '["day","visit"]') fail("a record from after the fix is trusted: " + JSON.stringify(all(r.sent).u));
 
   // Every page loads it, the policies allow the Supabase project, and the deploy ships it
   const cfg = fs.readFileSync(path.join(ROOT, "config.js"), "utf8"), origin = new URL((/supabaseUrl:\s*"([^"]*)"/.exec(cfg) || [])[1]).origin;
