@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-KLdTMCb2/LnAOf43pqFfAsizze3udyyWE9e28lFLFoQ=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-6igaLpv+MMfIncBFE0TYy7HR3sgeJFPNLzKSi7zRneQ=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1152,7 +1152,7 @@ function condFor(spot,ts=Date.now(),depth=userDepth()){
  if(m&&m.key===key&&m.src===spot.conditions)return m.c;
  const c={...spot.conditions,zone:spot.zone,spot:spot.base||spot.id,area:areaOfC(spot),alerts:(spot.alerts||[]).map(a=>a.event).join("|"),light:lightNow(spot,ts),moon:moonInfo(spot,ts),mon:monthOf(ts)};
  if(depth!=null)c.depth=depth;
- if(spot.zone==="offshore"&&spot.depth_ft!=null)c.bdepth=spot.depth_ft;
+ if(spot.zone==="offshore"&&spot.depth_ft>0)c.bdepth=spot.depth_ft;
  addCtx(c,spot,ts);COND_CACHE.set(spot,{key,src:spot.conditions,c});return c;
 }
 function score(spId,spot,ts=Date.now(),depth=userDepth()){return scoreC(spId,condFor(spot,ts,depth),spot.quality||{},ts)}
@@ -1161,7 +1161,7 @@ const FC_KEYS=["temp","wind","cloud","pres","tide","trange","front","dtemp","rai
 function fcConditions(spot,f,i,ts,depth){
  const c={...spot.conditions,zone:spot.zone,spot:spot.base||spot.id,area:areaOfC(spot),light:lightNow(spot,ts),moon:moonInfo(spot,ts),mon:monthOf(ts)};
  if(depth!=null)c.depth=depth;
- if(spot.zone==="offshore"&&spot.depth_ft!=null)c.bdepth=spot.depth_ft;
+ if(spot.zone==="offshore"&&spot.depth_ft>0)c.bdepth=spot.depth_ft;
  for(const k of FC_KEYS)c[k]=f[k]?f[k][i]:null;
  return addCtx(c,spot,ts);
 }
@@ -1650,7 +1650,7 @@ const MY_KEY="la-fish-myspots";
 // Saved pins can arrive from another device, a backup file or a friend, so only keep well-formed ones
 function cleanMy(m){if(!m||typeof m!=="object")return null;const lat=+m.lat,lon=+m.lon;
  if(!isFinite(lat)||!isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
- const d=m.depth_ft==null||m.depth_ft===""?null:+m.depth_ft;
+ const d=m.depth_ft==null||m.depth_ft===""?null:+m.depth_ft;   // 0 or less = no survey there, so unknown
  return{id:/^u[a-z0-9]{1,20}$/.test(m.id)?m.id:"u"+Math.abs(Math.round(lat*1e5)^Math.round(lon*1e5)).toString(36),
   name:String(m.name??"My spot").replace(/[\u0000-\u001f]/g,"").slice(0,40)||"My spot",lat,lon,depth_ft:isFinite(d)&&Math.round(d)>0?Math.round(d):null}}
 function getMy(){try{const a=JSON.parse(localStorage.getItem(MY_KEY)||"[]");return Array.isArray(a)?a.map(cleanMy).filter(Boolean):[]}catch(e){return[]}}
@@ -2640,7 +2640,7 @@ function render(){
  // ---- 3. The readings that matter most for this kind of water; everything else one tap away
  const lakeAvg=/^lake average/.test(spot.depth_src||""),chan=spot.depth_src==="channel",areaD=/^area /.test(spot.depth_src||"");
  const dOnly=/ only$/.test(spot.depth_range||""),dRange=spot.depth_range?String(spot.depth_range).replace(/ only$/,"").replace("-","–"):null,dNote=spot.depth_note?esc(spot.depth_note):"";
- const depthTxt=spot.depth_ft!=null?(areaD?`${dOnly?`${dRange} ft`:`about ${spot.depth_ft} ft typical${dRange?` (${dRange} ft)`:""}`} <span class="note">(${/NOAA/.test(spot.depth_src)?"NOAA depth model, sampled around the spot":/local/.test(spot.depth_src)?"local anglers":"published sources"}${dNote?"; "+dNote:""})</span>`:chan?`about ${spot.depth_ft} ft in the channel <span class="note">(maintained depth; much shallower outside it)</span>`:lakeAvg?`about ${spot.depth_ft} ft average <span class="note">(${/LDWF/.test(spot.depth_src)?"LDWF survey":"published"}; deeper in channels and holes)</span>`
+ const depthTxt=spot.depth_ft>0?(areaD?`${dOnly?`${dRange} ft`:`about ${spot.depth_ft} ft typical${dRange?` (${dRange} ft)`:""}`} <span class="note">(${/NOAA/.test(spot.depth_src)?"NOAA depth model, sampled around the spot":/local/.test(spot.depth_src)?"local anglers":"published sources"}${dNote?"; "+dNote:""})</span>`:chan?`about ${spot.depth_ft} ft in the channel <span class="note">(maintained depth; much shallower outside it)</span>`:lakeAvg?`about ${spot.depth_ft} ft average <span class="note">(${/LDWF/.test(spot.depth_src)?"LDWF survey":"published"}; deeper in channels and holes)</span>`
   :`${spot.depth_ft.toLocaleString()} ft <span class="note">(${spot.depth_src==="published"?"published":"model"})</span>`):null;
  const ln=spot.launch,launchTxt=ln?`${esc(ln.name)} <span class="note">${ln.mi} mi${ln.note?" · "+esc(ln.note):""} · <a href="https://www.google.com/maps/dir/?api=1&destination=${(+ln.lat).toFixed(5)},${(+ln.lon).toFixed(5)}" target="_blank" rel="noopener">Directions</a></span>`:null;
  const fullGrid=`<div class="grid">${launchTxt?cell("Nearest launch",launchTxt):""}${depthTxt?cell(chan?"Channel depth":lakeAvg||areaD?"Typical depth":"Depth here",depthTxt):""}${cell("Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?" (est.)":""))}${cell("Wind",windShown(spot,c))}${cell("Wind dir",wdirTxt)}${cell("Pressure",c.pres)}
@@ -3548,9 +3548,9 @@ function friendOverlay(){
  const list=friendSpots();if(!list.length)return{layer:null,note:"no friends are sharing spots yet"};
  return{layer:L.layerGroup(list.map(m=>L.marker([m.lat,m.lon],{icon:L.divIcon({className:"fpin",iconSize:[14,14]}),keyboard:false,title:`${m.name} (${m.who})`})
    .bindPopup(()=>{const d=document.createElement("div");d.className="fpop";
-    d.innerHTML=`<b>${esc(m.name||"Spot")}</b><div class="note">Shared by ${esc(m.who)}${m.depth_ft!=null?` · about ${esc(m.depth_ft)} ft`:""}</div><button type="button" class="t">Save to my spots</button>`;
+    d.innerHTML=`<b>${esc(m.name||"Spot")}</b><div class="note">Shared by ${esc(m.who)}${+m.depth_ft>0?` · about ${esc(m.depth_ft)} ft`:""}</div><button type="button" class="t">Save to my spots</button>`;
     d.querySelector("button").onclick=e=>{const a=getMy();if(a.some(x=>Math.abs(x.lat-m.lat)<1e-5&&Math.abs(x.lon-m.lon)<1e-5)){e.target.textContent="Already in your spots";return}
-     const id="u"+Date.now().toString(36);a.push({id,name:String(m.name||"Friend's spot").slice(0,40),lat:+m.lat,lon:+m.lon,depth_ft:m.depth_ft??null});saveMy(a);
+     const id="u"+Date.now().toString(36);a.push({id,name:String(m.name||"Friend's spot").slice(0,40),lat:+m.lat,lon:+m.lon,depth_ft:+m.depth_ft>0?+m.depth_ft:null});saveMy(a);
      addMySpots();const s=DATA&&DATA.spots.find(x=>x.id===id);if(s)addMarker(s);e.target.textContent="Saved to your spots";e.target.disabled=true};
     return d}))),
   note:`<span class="legendline" style="border-color:#b36bff"></span>${list.length} spot${list.length>1?"s":""} shared by friends`};
