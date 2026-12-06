@@ -10,5 +10,7 @@ described in that doc changes, update the doc too.
 ## Workflow
 - Run `node scripts/csp.js map.html` (and about.html) after editing those pages.
 - Tests: `for t in tests/check_*.js; do node $t; done` and `python3 -m pytest -q tests/test_ingest.py`.
+- After layout or style changes, `node scripts/screens.js map <dir>` and `node scripts/screens.js pages <dir>` screenshot
+  every map panel state and site page (light/dark, desktop/phone) and report page errors and overflow. Look at the shots.
 - Bump the version in `sw.js` on each deploy. Merge to main and deploy only when the user says so.
 - Never commit secrets (VAPID_PRIVATE_KEY, SUPABASE_SECRET_KEY); don't write to live Supabase from tests.

@@ -16,7 +16,7 @@ function hashes(html) {
 function withHashes(html) {
   const meta = /(<meta http-equiv="Content-Security-Policy" content="[^"]*?script-src 'self')((?: 'sha256-[A-Za-z0-9+/=]+')*)/;
   if (!meta.test(html)) throw new Error("No Content-Security-Policy meta tag with script-src 'self' found");
-  return html.replace(meta, (_, head) => head + " " + hashes(html).join(" "));
+  return html.replace(meta, (_, head) => head + hashes(html).map(h => " " + h).join(""));
 }
 
 const html = fs.readFileSync(file, "utf8"), out = withHashes(html);
