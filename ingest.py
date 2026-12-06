@@ -935,7 +935,8 @@ def clarity_label(turb, wind, sal, rain=None, chl=None):
         return "Clear", "estimated"
     return "Stained", "estimated"
 
-# Satellite water color (chlorophyll), tried in order. In late 2026 NOAA moved these datasets from
+# Satellite water color (chlorophyll). Since these daily composites stopped updating on 19 Nov 2026, spots on
+# the shelf use chl_composite() (single NOAA-20/21 passes) and these are only the fallback, tried in order. In late 2026 NOAA moved these datasets from
 # coastwatch.pfeg.noaa.gov to coastwatch.noaa.gov under new names; the old addresses redirect there.
 # PolarWatch serves the same datasets. coastwatch.pfeg.noaa.gov also answers GitHub's servers with
 # "403 Forbidden", so it is the last resort.
@@ -971,10 +972,132 @@ def sat_fresh(kind, when, now):
 _SAT_FAILS = 0
 _SAT_DISABLED = False
 
-def sat_chlorophyll(lat, lon, cache):
-    """Near-real-time VIIRS chlorophyll-a (mg/m3) from NOAA CoastWatch ERDDAP.
-    Uses [last] timestep only (fast). Returns (value, time_iso) or None."""
+# Since 19 Nov 2026 the daily chlorophyll composites above have stopped updating. NOAA-20's and NOAA-21's own
+# daily passes over the US (CoastWatch "SectorUS") are still current, but one pass is mostly cloud on many days, so
+# the shelf is built from each satellite's last week of passes: the newest cloud-free value in each cell, within
+# SAT_MAX_AGE_D. A week of passes is ~9 MB, so passes already fetched are kept in CHL_FILE (saved between runs with
+# the station cache) and each run asks only for the list of pass times, fetching a pass it hasn't seen (about two a day).
+CHL_PASSES = (("noaacwN20VIIRSchlaSectorUSDaily", "NOAA-20"), ("noaacwN21VIIRSchlaSectorUSDaily", "NOAA-21"))
+CHL_SERVERS = ("https://coastwatch.noaa.gov/erddap", "https://polarwatch.noaa.gov/erddap")
+CHL_N, CHL_STRIDE = 7, 8          # last 7 passes of each; every 8th cell of the 750 m grid (about 6 km)
+CHL_FILE = "chl_passes.json"
+_CHL_COMP, _CHL_LOCK = {}, threading.Lock()
+
+def _chl_get(path):
+    for base in CHL_SERVERS:
+        j = get_json(f"{base}/griddap/{path}", tries=1, timeout=90)
+        if j:
+            return j
+    return None
+
+def _chl_pass(ds, t, box):
+    """One pass over the box as {"lat,lon": value} (clear cells only), or None if it couldn't be fetched."""
+    lat0, lat1, lon0, lon1 = box
+    j = _chl_get(f"{ds}.json?chlor_a[({t})][(0.0)][({lat1}):{CHL_STRIDE}:({lat0})][({lon0}):{CHL_STRIDE}:({lon1})]")
+    try:
+        names, rows = j["table"]["columnNames"], j["table"]["rows"]
+        ilat, ilon = names.index("latitude"), names.index("longitude")
+    except (TypeError, KeyError, ValueError):
+        return None
+    return {f"{r[ilat]:.4f},{r[ilon]:.4f}": round(float(r[-1]), 3) for r in rows
+            if isinstance(r[-1], (int, float)) and r[-1] == r[-1] and 0 < r[-1] < 80}
+
+def chl_composite(now, box=None, path=None):
+    """{"lats","lons","val","t","sats","newest"} over BOX (lats ascending; val/t None where no recent clear
+    pass), or None. Computed once per run."""
+    with _CHL_LOCK:
+        if "c" in _CHL_COMP:
+            return _CHL_COMP["c"]
+        box, path = box or BOX, path or CHL_FILE
+        try:
+            with open(path) as f:
+                store = json.load(f)
+            if store.get("box") != list(box) or store.get("stride") != CHL_STRIDE:
+                store = {}
+        except (OSError, ValueError):
+            store = {}
+        passes = store.get("passes") or {}                       # "<dataset>|<time>": {"sat", "t", "v"}
+        keep = set()
+        for ds, sat in CHL_PASSES:
+            j = _chl_get(f"{ds}.json?time[last-{CHL_N - 1}:1:last]")
+            try:
+                times = [r[0] for r in j["table"]["rows"]]
+            except (TypeError, KeyError, IndexError):
+                times = None                                     # server down: use the passes already kept
+                log.warning("satellite chlorophyll: no %s pass list; using kept passes", sat)
+            if times is None:
+                keep |= {k for k in passes if k.startswith(ds + "|")}
+                continue
+            for t in times:
+                k = f"{ds}|{t}"
+                try:
+                    if now - parse_iso(t) > timedelta(days=SAT_MAX_AGE_D):
+                        continue
+                except (TypeError, ValueError):
+                    continue
+                if k not in passes:
+                    v = _chl_pass(ds, t, box)
+                    if v is None:
+                        continue                                 # try again next run
+                    passes[k] = {"sat": sat, "t": t, "v": v}
+                keep.add(k)
+        passes = {k: v for k, v in passes.items() if k in keep and now - parse_iso(v["t"]) <= timedelta(days=SAT_MAX_AGE_D)}
+        try:
+            with open(path + ".tmp", "w") as f:
+                json.dump({"box": list(box), "stride": CHL_STRIDE, "passes": passes}, f, separators=(",", ":"))
+            os.replace(path + ".tmp", path)
+        except OSError:
+            log.warning("satellite chlorophyll: couldn't save %s", path)
+        cells = {}
+        for ps in passes.values():
+            t = parse_iso(ps["t"])
+            for key, v in ps["v"].items():
+                if key not in cells or t > cells[key][0]:
+                    cells[key] = (t, v)
+        comp = None
+        if cells:
+            ks = {k: tuple(float(x) for x in k.split(",")) for k in cells}
+            lats, lons = sorted({a for a, _ in ks.values()}), sorted({b for _, b in ks.values()})
+            li, lj = {v: i for i, v in enumerate(lats)}, {v: i for i, v in enumerate(lons)}
+            val = [[None] * len(lons) for _ in lats]
+            tt = [[None] * len(lons) for _ in lats]
+            for k, (t, v) in cells.items():
+                a, b = ks[k]
+                val[li[a]][lj[b]], tt[li[a]][lj[b]] = v, t
+            sats = sorted({ps["sat"] for ps in passes.values()})
+            comp = {"lats": lats, "lons": lons, "val": val, "t": tt, "sats": sats,
+                    "newest": max(t for t, _ in cells.values())}
+            log.info("satellite chlorophyll: %d clear cells from %d passes (%s), newest %s", len(cells), len(passes),
+                     " + ".join(sats), comp["newest"].date())
+        _CHL_COMP["c"] = comp
+        return comp
+
+def chl_near(comp, lat, lon, reach=(0.07, 0.14)):
+    """Median chlorophyll of the composite's clear cells near a point, widening once: (value, time_iso) or None."""
+    if not comp:
+        return None
+    for r in reach:
+        got = [(comp["val"][i][j], comp["t"][i][j])
+               for i, la in enumerate(comp["lats"]) if abs(la - lat) <= r
+               for j, lo in enumerate(comp["lons"]) if abs(lo - lon) <= r and comp["val"][i][j] is not None]
+        if got:
+            vs = sorted(v for v, _ in got)
+            return round(vs[len(vs) // 2], 2), max(t for _, t in got).isoformat()
+    return None
+
+def sat_chlorophyll(lat, lon, cache, now=None):
+    """Recent VIIRS chlorophyll-a (mg/m3) near a spot: (value, time_iso) or None. The multi-pass composite over
+    the shelf first; then the older daily composites (left in case NOAA restarts them)."""
     global _SAT_FAILS, _SAT_DISABLED
+    lat0, lat1, lon0, lon1 = BOX
+    if lat0 <= lat <= lat1 and lon0 <= lon <= lon1:
+        try:
+            c = chl_near(chl_composite(now or datetime.now(UTC)), lat, lon)
+        except Exception:                               # noqa: BLE001 - fall back to the older datasets
+            log.exception("satellite chlorophyll composite failed")
+            c = None
+        if c:
+            return c
     if _SAT_DISABLED:
         return None
     # Snap to ~4km grid so nearby spots share one request
@@ -1780,7 +1903,7 @@ def collect(spot, now, cache):
             got["front"], src["front"] = (wx["air_d24"], wx["time"], None), wsrc
 
     # Satellite chlorophyll (water color / clarity proxy) — skip when inland freshwater-only spots prefer gauges
-    chl_pack = sat_chlorophyll(spot["lat"], spot["lon"], cache)
+    chl_pack = sat_chlorophyll(spot["lat"], spot["lon"], cache, now)
     if chl_pack:
         chl_val, chl_t = chl_pack
         try:
@@ -1792,7 +1915,7 @@ def collect(spot, now, cache):
         age = max(0, (now - chl_dt).total_seconds() / 60)
         if sat_fresh("chlorophyll", chl_dt, now):
             got["chl"], src["chl"] = (chl_val, chl_dt, None), {
-                "source": "viirs-nrt (NOAA CoastWatch)", "age_min": round(age)
+                "source": "VIIRS NOAA-20/21 passes (NOAA CoastWatch)", "age_min": round(age)
             }
 
     if spot.get("marine"):                    # satellite sea temperature and temperature breaks
@@ -2164,11 +2287,10 @@ def ocean_features(now):
         if _layer_fresh("sea temperature (map lines)", t, now):
             out["sst_breaks"] = {"time": t, "lines": breaks(gr, la, lo, 1.0, 0.08)}
     # color lines: where chlorophyll crosses 0.3 and 1 mg/m3 (blue to green-blue to green water)
-    g = griddap_box("https://coastwatch.noaa.gov/erddap", "noaacwN20VIIRSchlaDaily", "chlor_a",
-                    lat0, lat1, lon0, lon1, stride=1)
-    if g:
-        t, la, lo, gr = g
-        if _layer_fresh("chlorophyll (map color lines)", t, now):   # this dataset stopped on 17 Nov 2026
+    comp = chl_composite(now)                           # newest clear pass per cell (see CHL_PASSES)
+    if comp:
+        t, la, lo, gr = comp["newest"].isoformat(), comp["lats"], comp["lons"], comp["val"]
+        if _layer_fresh("chlorophyll (map color lines)", t, now):
             lg = [[None if v is None or v <= 0 else math.log10(v) for v in row] for row in gr]
             out["color_lines"] = {"time": t, "levels": {
                 "0.3": join_segments(contour(lg, la, lo, math.log10(0.3))),

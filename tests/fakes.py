@@ -1,6 +1,8 @@
 """Canned responses for every data source ingest.py calls, so the whole pipeline can be
 tested offline. install() swaps them into the ingest module; calls are counted in CALLS."""
 import math
+import os
+import tempfile
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse, parse_qs
 
@@ -8,6 +10,7 @@ UTC = timezone.utc
 now = datetime.now(UTC).replace(second=0, microsecond=0)
 f = lambda t: t.strftime("%Y-%m-%d %H:%M")
 CALLS = {}
+TMP = tempfile.mkdtemp()
 STATE = {"kd": "fresh", "usgs_key_sent": None}
 
 def bump(k):
@@ -100,6 +103,8 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
     if "/griddap/" in url and "AFAI" in url:
         bump("afai")
         return fake_grid(url) if STATE.get("afai", "ok") == "ok" else None
+    if "/griddap/" in url and "SectorUSDaily" in url:
+        return fake_chl(url)
     if "/griddap/" in url and ("(26.4)" in url or "(30.5)" in url or "SSH_GoA" in url):   # ocean_features boxes only
         bump("griddap"); return fake_grid(url)
     if "mapservices.weather.noaa.gov/tropical" in url:
@@ -162,6 +167,30 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
         return None
     if "erddap" in url: bump("erddap"); return None
     return None
+def fake_chl(url):
+    """VIIRS single passes: a list of the last few pass times, or one pass over the box (some cells cloudy)."""
+    import re
+    ds = url.split("/griddap/")[1].split(".json")[0]
+    sat = 20 if "N20" in ds else 21
+    if STATE.get("chl_down"):
+        bump("chl-down"); return None
+    if "time[" in url:
+        bump("chl-times")
+        times = [now - timedelta(days=d, hours=sat - 18) for d in STATE.get("chl_days", (6, 5, 4, 3, 2, 1, 0))]
+        return {"table": {"columnNames": ["time"], "rows": [[t.strftime("%Y-%m-%dT%H:%M:%SZ")] for t in times]}}
+    bump("chl-pass")
+    t = url.split("chlor_a[(")[1].split(")")[0]
+    la1, la0, lo0, lo1 = [float(x) for x in re.findall(r"\((-?\d+\.?\d*)\)", url.split("[(0.0)]")[1])]
+    day = int(t[8:10])
+    rows, n = [], 12
+    for i in range(n):
+        la = la1 - (la1 - la0) * i / (n - 1)
+        for j in range(n):
+            lo = lo0 + (lo1 - lo0) * j / (n - 1)
+            cloudy = (i + j + day + sat) % 3 == 0
+            rows.append([t, 0.0, round(la, 4), round(lo, 4), None if cloudy else round(0.2 + 0.1 * (la - la0) + 0.01 * day, 3)])
+    return {"table": {"columnNames": ["time", "altitude", "latitude", "longitude", "chlor_a"], "rows": rows}}
+
 def fake_grid(url):
     """A small grid with a warm eddy and a temperature front for any griddap box request."""
     import re
@@ -285,4 +314,8 @@ def install(ingest):
     ingest.get_bytes = fake_bytes
     ingest.urlopen = no_network
     ingest.USGS_KEY = "test-key"
+    ingest._CHL_COMP.clear()
+    ingest.CHL_FILE = os.path.join(TMP, "chl_passes.json")
+    if os.path.exists(ingest.CHL_FILE):
+        os.remove(ingest.CHL_FILE)
     CALLS.clear()

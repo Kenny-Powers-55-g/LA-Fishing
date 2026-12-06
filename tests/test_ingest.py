@@ -127,6 +127,82 @@ class SatelliteAge(unittest.TestCase):
         self.assertFalse(ingest._layer_fresh("test", "not a time", now))
 
 
+class ChlorophyllPasses(unittest.TestCase):
+    """Water colour comes from a composite of recent single VIIRS passes, kept between runs in chl_passes.json."""
+
+    def setUp(self):
+        fakes.install(ingest)
+        fakes.STATE.pop("chl_down", None); fakes.STATE.pop("chl_days", None)
+        self.now = datetime.now(timezone.utc)
+
+    def tearDown(self):
+        fakes.STATE.pop("chl_down", None); fakes.STATE.pop("chl_days", None)
+        ingest._CHL_COMP.clear()
+
+    def rerun(self):
+        ingest._CHL_COMP.clear(); fakes.CALLS.clear()
+        return ingest.chl_composite(self.now)
+
+    def test_composite_fills_clouds_from_other_passes(self):
+        c = ingest.chl_composite(self.now)
+        self.assertEqual(fakes.CALLS.get("chl-times"), 2)
+        self.assertEqual(fakes.CALLS.get("chl-pass"), 14, "7 passes from each satellite")
+        self.assertEqual(c["sats"], ["NOAA-20", "NOAA-21"])
+        self.assertEqual(c["lats"], sorted(c["lats"]))
+        self.assertTrue(all(v is not None for row in c["val"] for v in row), "every cell clear in some pass")
+        self.assertGreater(c["newest"], self.now - timedelta(days=1))
+        self.assertIs(ingest.chl_composite(self.now), c, "worked out once per run")
+        v, t = ingest.chl_near(c, 28.5, -89.5)
+        self.assertTrue(0.1 < v < 2)
+        self.assertGreater(ingest.parse_iso(t), self.now - timedelta(days=3))
+
+    def test_kept_passes_are_not_fetched_again(self):
+        ingest.chl_composite(self.now)
+        self.assertTrue(os.path.exists(ingest.CHL_FILE))
+        c = self.rerun()
+        self.assertEqual(fakes.CALLS.get("chl-times"), 2)
+        self.assertIsNone(fakes.CALLS.get("chl-pass"))
+        self.assertIsNotNone(c)
+        fakes.STATE["chl_days"] = (5, 4, 3, 2, 1, 0, -0.5)       # one new pass each
+        self.rerun()
+        self.assertEqual(fakes.CALLS.get("chl-pass"), 2)
+        with open(ingest.CHL_FILE) as f:
+            self.assertEqual(len(json.load(f)["passes"]), 14, "passes that left the list are dropped")
+
+    def test_server_down_uses_kept_passes(self):
+        ingest.chl_composite(self.now)
+        fakes.STATE["chl_down"] = True
+        c = self.rerun()
+        self.assertIsNotNone(c)
+        self.assertEqual(c["sats"], ["NOAA-20", "NOAA-21"])
+        self.assertIsNotNone(ingest.chl_near(c, 28.5, -89.5))
+
+    def test_old_passes_are_dropped(self):
+        fakes.STATE["chl_days"] = (13, 12, 11, 3)
+        c = ingest.chl_composite(self.now)
+        self.assertEqual(fakes.CALLS.get("chl-pass"), 2, "only the 3-day-old pass from each satellite")
+        fakes.STATE["chl_down"] = True
+        self.now += timedelta(days=8)
+        self.assertIsNone(self.rerun(), "kept passes age out too")
+        self.assertIsNone(ingest.chl_near(None, 28.5, -89.5))
+
+    def test_near_takes_the_median_and_widens_once(self):
+        t0, t1 = self.now - timedelta(days=2), self.now - timedelta(days=1)
+        c = {"lats": [28.44, 28.5, 28.56], "lons": [-89.56, -89.5, -89.44],
+             "val": [[None, 0.2, None], [0.3, 0.9, 0.4], [None, None, None]],
+             "t": [[None, t0, None], [t1, t0, t0], [None, None, None]]}
+        v, t = ingest.chl_near(c, 28.5, -89.5)
+        self.assertEqual(v, 0.4, "median of 0.2, 0.3, 0.4, 0.9 (upper middle)")
+        self.assertEqual(t, t1.isoformat(), "time of the newest cell used")
+        self.assertEqual(ingest.chl_near(c, 28.5, -89.5, reach=(0.01,))[0], 0.9)
+        self.assertEqual(ingest.chl_near(c, 28.63, -89.5)[0], 0.4, "no clear cell within 0.07: widened to 0.14")
+        self.assertIsNone(ingest.chl_near(c, 29.5, -89.5))
+
+    def test_spots_outside_the_box_use_the_old_datasets(self):
+        self.assertIsNotNone(ingest.sat_chlorophyll(28.5, -89.5, {}, self.now))
+        self.assertIsNotNone(fakes.CALLS.get("chl-pass"))
+
+
 class GaugeTemperatureHold(unittest.TestCase):
     """A gauge that misses one run keeps its last water temperature (up to 6 hours) instead of the spot
     jumping to the air-temperature estimate for an hour."""
