@@ -1,0 +1,530 @@
+13:54:03 1392 pieces, 296 already done, 1096 to fetch
+14:14:52   chlorophyll noaacwNPPVIIRSSQchlaDaily off65 2017: HTTP 408: <!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+<html><head>
+<title>408 Unknown Reason</title>
+</head><body>
+<h1>Unknown Reason</h1>
+<p>Server timeout waiting for the HTTP request from the client.</p>
+</body></html>
+14:15:32   chlorophyll noaacwNPPVIIRSSQchlaDaily off65 2016: TimeoutError: The read operation timed out
+14:18:32   chlorophyll noaacwNPPVIIRSSQchlaDaily off65 2020: RemoteDisconnected: Remote end closed connection without response
+14:20:47   chlorophyll noaacwNPPVIIRSSQchlaDaily off65 2021: HTTP 408: <!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+<html><head>
+<title>408 Unknown Reason</title>
+</head><body>
+<h1>Unknown Reason</h1>
+<p>Server timeout waiting for the HTTP request from the client.</p>
+</body></html>
+14:23:50   chlorophyll noaacwNPPVIIRSSQchlaDaily off65 2022: HTTP 408: <!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+<html><head>
+<title>408 Unknown Reason</title>
+</head><body>
+<h1>Unknown Reason</h1>
+<p>Server timeout waiting for the HTTP request from the client.</p>
+</body></html>
+14:27:17   chlorophyll noaacwNPPVIIRSSQchlaDaily off65 2024: HTTP 408: <!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+<html><head>
+<title>408 Unknown Reason</title>
+</head><body>
+<h1>Unknown Reason</h1>
+<p>Server timeout waiting for the HTTP request from the client.</p>
+</body></html>
+14:29:30   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2014: HTTP 408: <!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+<html><head>
+<title>408 Unknown Reason</title>
+</head><body>
+<h1>Unknown Reason</h1>
+<p>Server timeout waiting for the HTTP request from the client.</p>
+</body></html>
+14:30:05   chlorophyll noaacwNPPVIIRSSQchlaDaily off65 2025: HTTP 408: <!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+<html><head>
+<title>408 Unknown Reason</title>
+</head><body>
+<h1>Unknown Reason</h1>
+<p>Server timeout waiting for the HTTP request from the client.</p>
+</body></html>
+14:34:29   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2015: TimeoutError: The read operation timed out
+14:38:52   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2016: TimeoutError: The read operation timed out
+14:42:01   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2017: TimeoutError: The read operation timed out
+14:42:35   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2018: TimeoutError: The read operation timed out
+14:47:00   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2019: TimeoutError: The read operation timed out
+14:51:22   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2020: TimeoutError: The read operation timed out
+14:54:31   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2021: TimeoutError: The read operation timed out
+14:55:05   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2022: TimeoutError: The read operation timed out
+14:55:05   25/1096 done
+14:59:30   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2023: TimeoutError: The read operation timed out
+15:01:29   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2015: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:31   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2016: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:32   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2017: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:35   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2018: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:36   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2019: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:37   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2020: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:38   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2021: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:39   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2022: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:40   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2023: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:41   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2024: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:42   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2025: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:43   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2014: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:44   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2025: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:44   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2015: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:45   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2016: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:46   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2017: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:46   chlorophyll noaacwNPPVIIRSSQchlaDaily off90 2024: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:47   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2018: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:48   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2019: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:48   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2020: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:49   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2021: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:49   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west40 2014: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:50   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2023: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:50   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2022: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:50   50/1096 done
+15:01:51   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2024: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:51   chlorophyll noaacwNPPVIIRSSQchlaDaily off_west70 2025: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:52   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2014: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:52   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2015: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:53   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2016: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:53   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2017: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:54   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2018: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:54   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2019: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:55   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2020: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:55   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2021: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:56   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2022: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:56   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2023: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:58   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2024: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:58   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat40 2025: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:59   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2014: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:01:59   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2015: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:00   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2016: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:00   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2017: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:01   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2018: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:01   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2019: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:02   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2020: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:02   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2021: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:03   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2022: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:03   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2023: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:04   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2024: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:04   75/1096 done
+15:02:04   chlorophyll noaacwNPPVIIRSSQchlaDaily off_barat70 2025: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:05   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2014: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:05   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2015: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:06   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2016: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:07   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2017: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:08   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2018: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:08   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2019: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:09   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2020: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:09   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2021: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:10   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2022: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:10   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2023: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:11   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2024: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:11   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta40 2025: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:12   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta70 2014: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:02:12   chlorophyll noaacwNPPVIIRSSQchlaDaily off_delta70 2015: HTTP 404: <!DOCTYPE html>
+<html lang="en" dir="ltr" class="h-100">
+  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
+<head>
+    <meta charset="utf-8" />
+<meta name="description" content="Sorry, but you&#039;ve gone too deep.. The page you have requested cannot be found. Here are your opti
+15:04:46   100/1096 done
+15:10:18   125/1096 done
+15:16:30   150/1096 done
+15:21:20   175/1096 done
+15:25:27   200/1096 done
+15:31:22   225/1096 done
+15:36:00   250/1096 done
+15:39:22   275/1096 done
+15:42:06   300/1096 done
+15:45:15   325/1096 done
+15:46:59   350/1096 done
+15:48:25   375/1096 done
+15:51:35   400/1096 done
+15:53:18   425/1096 done
+15:54:45   450/1096 done
+15:57:55   475/1096 done
+15:59:38   500/1096 done
+16:02:48   525/1096 done
+16:04:15   550/1096 done
+16:06:07   575/1096 done
+16:10:37   600/1096 done
+16:12:22   625/1096 done
+16:15:31   650/1096 done
+16:18:44   675/1096 done
+16:21:52   700/1096 done
+16:23:17   725/1096 done
+16:26:28   750/1096 done
+16:28:13   775/1096 done
+16:31:23   800/1096 done
+16:43:09   FAILED sst_off40_2014: URLError: <urlopen error [Errno 101] Network is unreachable>
+16:44:26   FAILED sst_off40_2015: URLError: <urlopen error [Errno 101] Network is unreachable>
+16:44:26   FAILED sst_off40_2016: URLError: <urlopen error [Errno 101] Network is unreachable>
+16:44:26   FAILED sst_off40_2017: URLError: <urlopen error [Errno 101] Network is unreachable>
+16:52:38   FAILED sst_off40_2018: URLError: <urlopen error [Errno 101] Network is unreachable>
+16:52:38   825/1096 done
+16:53:31   FAILED sst_off40_2019: URLError: <urlopen error [Errno 101] Network is unreachable>
+16:53:56   FAILED sst_off40_2020: URLError: <urlopen error [Errno 101] Network is unreachable>
+16:53:56   FAILED sst_off40_2021: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:02:07   FAILED sst_off40_2022: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:03:01   FAILED sst_off40_2023: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:03:25   FAILED sst_off40_2024: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:03:25   FAILED sst_off40_2025: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:11:37   FAILED sst_off65_2014: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:12:30   FAILED sst_off65_2015: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:12:54   FAILED sst_off65_2016: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:12:54   FAILED sst_off65_2017: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:21:06   FAILED sst_off65_2018: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:21:59   FAILED sst_off65_2019: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:22:24   FAILED sst_off65_2020: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:22:24   FAILED sst_off65_2021: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:30:35   FAILED sst_off65_2022: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:31:29   FAILED sst_off65_2023: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:31:53   FAILED sst_off65_2024: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:31:53   FAILED sst_off65_2025: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:40:05   FAILED sst_off90_2014: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:40:58   FAILED sst_off90_2015: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:41:22   FAILED sst_off90_2016: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:41:22   FAILED sst_off90_2017: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:49:34   FAILED sst_off90_2018: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:50:27   FAILED sst_off90_2019: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:50:27   850/1096 done
+17:50:52   FAILED sst_off90_2020: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:50:52   FAILED sst_off90_2021: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:59:03   FAILED sst_off90_2022: URLError: <urlopen error [Errno 101] Network is unreachable>
+17:59:57   FAILED sst_off90_2023: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:00:25   FAILED sst_off90_2024: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:00:25   FAILED sst_off90_2025: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:08:33   FAILED sst_off_west40_2014: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:09:26   FAILED sst_off_west40_2015: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:09:55   FAILED sst_off_west40_2016: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:09:55   FAILED sst_off_west40_2017: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:18:02   FAILED sst_off_west40_2018: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:18:55   FAILED sst_off_west40_2019: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:19:24   FAILED sst_off_west40_2020: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:19:24   FAILED sst_off_west40_2021: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:27:31   FAILED sst_off_west40_2022: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:28:25   FAILED sst_off_west40_2023: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:28:53   FAILED sst_off_west40_2024: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:28:53   FAILED sst_off_west40_2025: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:37:01   FAILED sst_off_west70_2014: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:37:54   FAILED sst_off_west70_2015: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:38:23   FAILED sst_off_west70_2016: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:38:23   FAILED sst_off_west70_2017: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:46:30   FAILED sst_off_west70_2018: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:47:23   FAILED sst_off_west70_2019: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:47:52   FAILED sst_off_west70_2020: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:47:52   875/1096 done
+18:47:52   FAILED sst_off_west70_2021: URLError: <urlopen error [Errno 101] Network is unreachable>
+18:54:05 wrote offshore_history.json.gz (1.0 MB; 276 pieces missing)
