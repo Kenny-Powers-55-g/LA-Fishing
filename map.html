@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-wu310qWa9zjgdECDurbtlp2fz0QAAh+k1nddUreK1fo=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-rT/g7RCghN37QFFRtZGd3KoPoA7GXfmFWk0cISH/nZw=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1250,11 +1250,15 @@ function scoreC(spId,c,q,ts=Date.now()){
  const na=q.not_applicable||[];
  // moon is always available when we inject it
  let usable=p.factors.filter(F=>!na.includes(F.k)&&(!F.months||F.months.includes(c.mon))&&(!F.when||F.when(c)));
- // Wind is its own score (Dec 7 2026): it says whether the water is fishable, not whether fish bite, so it stays out
- // of the fish score. Taking it out cost nothing measurable against LA Creel for any fish tested (research/
- // experiments-2026-12.md, F1). Each fish keeps its own wind curve for the wind score.
- const WF=usable.find(F=>F.k==="wind"),wind=WF&&c.wind!=null?(v=>({v,score:Math.round(100*v),txt:WF.t(c.wind)}))(WF.f(c.wind)):null;
- usable=usable.filter(F=>F.k!=="wind");
+ // Wind and waves are their own score (Dec 7 2026): they say whether the water is fishable, not whether fish bite,
+ // so they stay out of the fish score. Taking wind out cost nothing measurable against LA Creel for any fish tested
+ // (research/experiments-2026-12.md, F1). Each fish keeps its own wind and wave curves and weights, combined the same
+ // way as the fish score (weighted geometric mean).
+ const WW=usable.filter(F=>(F.k==="wind"||F.k==="wave")&&c[F.k]!=null),wind=WW.length?(()=>{
+  const parts=WW.map(F=>({k:F.k,l:F.l,w:F.w,v:F.f(c[F.k]),txt:F.t(c[F.k])})),sw=parts.reduce((a,x)=>a+x.w,0)||1;
+  const v=Math.exp(parts.reduce((a,x)=>a+x.w*Math.log(Math.max(x.v,.02)),0)/sw);
+  return{v,score:Math.round(100*v),parts,txt:parts.map(x=>facName(x.l).toLowerCase()+" "+x.txt).join(", ")}})():null;
+ usable=usable.filter(F=>F.k!=="wind"&&F.k!=="wave");
  const have=usable.filter(F=>c[F.k]!=null);
  if(!have.length)return{gate:"Not enough data right now"};
  // Factors are combined as a weighted geometric mean: one really bad condition (water far too cold,
@@ -1565,7 +1569,8 @@ function compareSpots(){
  const top=Math.max(...R.map(x=>x.r.gate?-1:x.r.total));
  const rows=[["Score now",x=>x.r.gate?`<span class="note">${esc(x.r.gate)}</span>`:`<b style="color:${col(x.r.total)}">${x.r.total}</b> ${lab(x.r.total)}`],
   ["Best 3 hours (next 36 h)",x=>x.w?`<b style="color:${col(x.w.v)}">${x.w.v}</b> ${esc(winTxt(x.w))}`:"—"],
-  ["Wind",x=>x.c.wind!=null?`${x.r.wind?`<b style="color:${col(x.r.wind.score)}">${x.r.wind.score}</b> · `:""}${x.c.wind} mph${x.c.wdir!=null?" "+windCompass(x.c.wdir):""}`:"—"],
+  ["Wind &amp; waves score",x=>x.r.wind?`<b style="color:${col(x.r.wind.score)}">${x.r.wind.score}</b> ${lab(x.r.wind.score)}`:"—"],
+  ["Wind",x=>x.c.wind!=null?`${x.c.wind} mph${x.c.wdir!=null?" "+windCompass(x.c.wdir):""}`:"—"],
   ["Water temp",x=>x.c.temp!=null?x.c.temp+"°F":"—"],
   ["Visibility",x=>x.c.vis!=null?x.c.vis+" ft":"—"],
   ["Salinity",x=>x.c.sal!=null?x.c.sal+" ppt":"—"],
@@ -2662,7 +2667,7 @@ function render(){
   ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${LV_TXT[B.lv]}${B.old?"":" now"} for a ${B.boat}: ${esc(B.why)}. Open wind and waves">${LV_TXT[B.lv]}${B.old?"":" now"} · ${B.boat}</button> <span class="note">${B.why?esc(B.why):""}</span></div>`:"")(boatNow(spot,c))}
   ${BW&&!BW.safe&&BW.lv!=null&&boat()!=="none"?`<div class="gorow"><span class="ww-b l${BW.lv}">${LV_TXT[BW.lv]} at best time</span> <span class="note">${esc(winPlain(winTxt(BW)))}, when fishing scores highest</span></div>`:""}
   ${r.gate?`<span class="pill" style="background:var(--surface-2);color:var(--ink-2);border:var(--bw) solid var(--line-strong)">Not applicable</span> <span class="note">${esc(r.gate)}</span>`
-  :`<span class="pill" data-s="${SCN(r.total)}">${lab(r.total)}</span>${r.wind?` <span class="pill windsc" data-s="${SCN(r.wind.score)}" title="Wind score for ${esc(p.name)}: ${esc(r.wind.txt)}. Wind is scored on its own and isn't part of the fishing score.">Wind ${r.wind.score}</span>`:""}
+  :`<span class="pill" data-s="${SCN(r.total)}">${lab(r.total)}</span>${r.wind?` <span class="pill windsc" data-s="${SCN(r.wind.score)}" title="Wind and waves score for ${esc(p.name)}: ${esc(r.wind.txt)}. Scored on its own; not part of the fishing score.">Wind &amp; waves ${r.wind.score}</span>`:""}
      <span class="conf ${confClass(r.coverage)}${(scoreAge(r,q)||0)>180?" stale":""}" title="How many of the readings this score uses are available, and how old they are"><span class="dot"></span>${confLabel(r.coverage)}${scoreAge(r,q)!=null?` · ${ageTxt(scoreAge(r,q))}`:""}</span>
      <span class="moon" title="Moon">${mi.txt}</span>${r.tuned?` <span class="tuned" title="Weights adjusted from your catch log. Turn off under My catches.">Tuned to your catches</span>`:""}${r.comm?` <span class="tuned" title="Weights adjusted a little from ${r.comm.caught+r.comm.slow} anonymous trips${r.comm.area!=="all"?" in "+esc(areaName(r.comm.area)):""}. See Community reports under My catches.">Community-tuned</span>`:""}
      <p class="verdict">${verdictTxt(r)}</p>`}</div></div>`;
@@ -2752,11 +2757,11 @@ function render(){
   const frow=x=>{const pc=Math.round(x.v*100),s1=(q.sources||{})[SRC[x.k]];
    const src=x.k==="clar"&&c.vis!=null&&q.vis_method?`<span class="src-k" aria-hidden="true">◌</span> estimated from ${esc(q.vis_method.replace(/^estimated from /,""))}`:s1?srcPlain(s1):"";
    return`<div class="f"><div class="row"><span><b>${esc(facName(x.l))}</b>: ${esc(x.txt)}</span><span style="color:${col(pc)};font-weight:700">${grade(x.v)}</span></div>
-   <div class="bar"><i style="width:${Math.max(4,pc)}%;background:${col(pc)}"></i></div><div class="note">${x.sep?"Wind score: whether the water is fishable for this fish. Not part of the fishing score":weightWord(x.w)}${src?" · "+src:""}</div></div>`};
+   <div class="bar"><i style="width:${Math.max(4,pc)}%;background:${col(pc)}"></i></div><div class="note">${x.sep?"Part of the wind and waves score, not the fishing score":weightWord(x.w)}${src?" · "+src:""}</div></div>`};
   const by=[...r.rows].sort((a,b)=>b.w-a.w),grp=(t,a)=>a.length?`<h4 class="why-g">${t}</h4>`+a.map(frow).join(""):"";
   h+=sec("why","Why this score",`<p class="note" style="margin:0 0 6px">Every reading this score uses, the biggest factors first. ● measured · ◷ tide tables · ◆ forecast or model · ◌ estimated. <button type="button" class="linkbtn" data-howto>How scores work</button></p>`+
    grp("Working for you",by.filter(x=>x.v>=.7))+grp("So-so",by.filter(x=>x.v>.4&&x.v<.7))+grp("Working against you",by.filter(x=>x.v<=.4))+
-   (r.wind?`<h4 class="why-g">Scored separately</h4>`+frow({l:"Wind",txt:r.wind.txt,v:r.wind.v,w:0,k:"wind",sep:1}):"")+
+   (r.wind?`<h4 class="why-g">Scored separately: wind &amp; waves ${r.wind.score}</h4>`+r.wind.parts.map(x=>frow({...x,sep:1})).join(""):"")+
    (r.missing.length&&r.coverage>=0.7?`<div class="note" style="margin-top:8px">Not included (no data): ${esc(r.missing.join(", "))}.</div>`:""),false);
  }
  if(!r.gate)h+=`<div class="share-row"><button type="button" class="t on" id="quickLogBtn">Log a catch here</button><button type="button" class="t" data-alerts="${esc(spot.id)}" data-al-sp0="${esc(sp)}">Alert me</button>${ACCT.user&&ACCT.profile&&!ACCT.noTrips?`<button type="button" class="t" data-plantrip="${esc(spot.id)}">Plan a trip</button>`:""}<button type="button" class="t" id="shareBtn">Share this score</button><span class="note" id="shareMsg" role="status" style="align-self:center"></span></div>`;
@@ -4287,7 +4292,7 @@ $("install").onclick=()=>{if(ip){ip.prompt();ip=null;$("install").hidden=true}};
    <li><b>Grades are weighted.</b> What matters most for that fish counts more: for redfish, water temperature and tide movement count several times as much as moon phase.</li>
    <li><b>The weighted grades are combined</b> into the score, so one really bad reading (water far too cold, a dead slack tide, rough seas) pulls the score down instead of being averaged away. 75 and up is Excellent, 55 to 74 Good, 35 to 54 Fair, under 35 Poor.</li>
   </ol>
-  <p><b>Wind has its own score.</b> Wind decides whether you can fish a spot comfortably more than whether the fish bite, so it isn't part of the fishing score. "Wind" next to the score grades the wind from 0 to 100 for that fish (some, like speckled trout, like a little chop). Boat limits for wind and waves are checked separately too.</p>
+  <p><b>Wind and waves have their own score.</b> They decide whether you can fish a spot comfortably more than whether the fish bite, so they aren't part of the fishing score. "Wind &amp; waves" next to the score grades them together from 0 to 100 for that fish (some, like speckled trout, like a little chop). Your boat's wind and wave limits are checked separately too.</p>
   <p>"What's driving the score" shows the readings that count most. "Why this score" lists every one, with its weight and where it came from.</p>
   <h4>Data quality</h4>
   <p><b>Solid data</b> means at least three quarters of the readings this fish needs are available; <b>Partial</b> means half or more; <b>Low</b> means less. The age is how old the readings are. When some are missing, the score uses only the ones it has, so treat Partial and Low scores with more caution.</p>

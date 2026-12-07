@@ -336,5 +336,6 @@ Reece decided the items left open above:
   list is therefore no longer pending.
 - Yellowfin river-flow weight lowered from 2 to 1 (O1 did not confirm it on 2014-2018).
 - Black drum keeps x12.
-- Daily spread: wind is taken out of every fish score and shown as its own 0-100 wind score (each fish's own wind
-  curve), per F1 (no measurable cost). Boat wind and wave limits are unchanged.
+- Daily spread: wind and waves are taken out of every fish score and shown together as one 0-100 "wind & waves"
+  score (each fish's own wind and wave curves and weights, combined as a weighted geometric mean)
+  per F1 for wind (no measurable cost; waves were not tested). Boat wind and wave limits are unchanged.

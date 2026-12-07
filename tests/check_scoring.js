@@ -155,7 +155,7 @@ const at = d => Date.parse(d + "T18:00:00Z");
   const fresh = { zone: "inshore", sal: 0.1, wind: 8, clar: "Stained", cloud: 50, light: "Dawn", temp: 70, mon: 3, level: "Steady", pres: "Steady" };
   if (!(api.scoreC("catfish", { ...fresh, doxy: 6 }, {}, d).total - api.scoreC("catfish", { ...fresh, doxy: 1 }, {}, d).total >= 15)) fail("water with almost no oxygen must sink a catfish score");
   const beach = { zone: "inshore", sal: 30, temp: 75, wind: 8, clar: "Stained", tide: "Incoming", light: "Dawn", mon: 4 };
-  if (!(api.scoreC("pompano", { ...beach, wave: 1 }, {}, at("2027-04-15")).total > api.scoreC("pompano", { ...beach, wave: 5 }, {}, at("2027-04-15")).total + 10)) fail("heavy surf should hurt pompano");
+  if (!(api.scoreC("pompano", { ...beach, wave: 1 }, {}, at("2027-04-15")).wind.score > api.scoreC("pompano", { ...beach, wave: 5 }, {}, at("2027-04-15")).wind.score + 10)) fail("heavy surf should lower pompano's wind and waves score");
   const wb = m => api.scoreC("whitebass", { ...fresh, mon: m, temp: 62, level: "Rising" }, {}, at(`2027-${String(m).padStart(2, "0")}-15`)).total - api.scoreC("whitebass", { ...fresh, mon: m, temp: 62, level: "Falling" }, {}, at(`2027-${String(m).padStart(2, "0")}-15`)).total;
   if (!(wb(3) > wb(8))) fail(`rising water matters most for the spring white bass run (March ${wb(3)}, August ${wb(8)})`);
 }
@@ -204,7 +204,7 @@ const at = d => Date.parse(d + "T18:00:00Z");
   if (api.tuneFor("redfish")) fail("switching tuning off must stop it");
 }
 
-// ---- December 7 2026: wind is its own score; redfish and sand trout basin months; yellowfin river weight 1 ----
+// ---- December 7 2026: wind and waves are their own score; redfish and sand trout basin months; yellowfin river weight 1 ----
 {
   const api = load(), d = at("2026-10-15");
   const c = { zone: "inshore", sal: 15, clar: "Stained", cloud: 50, light: "Dawn", trange: 1, tcur: .6, temp: 72, mon: 10, tide: "Incoming", pres: "Steady" };
@@ -213,6 +213,10 @@ const at = d => Date.parse(d + "T18:00:00Z");
   if (calm.rows.some(x => x.k === "wind")) fail("wind must not be listed among the fish score's factors");
   if (!(calm.wind && gale.wind && calm.wind.score > gale.wind.score && gale.wind.score < 20)) fail(`the wind score must fall with wind (${JSON.stringify([calm.wind, gale.wind])})`);
   if (api.scoreC("redfish", c, {}, d).wind !== null) fail("no wind reading means no wind score");
+  const off = { zone: "offshore", temp: 80, cur: .5, vis: 40, light: "Dawn", mon: 6, bdepth: 300, oxy: "OK", wind: 8 };
+  const flat = api.scoreC("snapper", { ...off, wave: 1 }, {}, at("2026-06-15")), rough = api.scoreC("snapper", { ...off, wave: 7 }, {}, at("2026-06-15"));
+  if (flat.gate || flat.total !== rough.total || flat.rows.some(x => x.k === "wave")) fail(`waves must not change the fish score (${flat.total}, ${rough.total})`);
+  if (!(flat.wind.parts.length === 2 && flat.wind.score > rough.wind.score)) fail(`wind and waves must combine into one score that falls with waves (${JSON.stringify([flat.wind, rough.wind])})`);
   for (const k of ["redfish", "whitetrout", "trout"]) if (!api.SP[k].factors.some(F => F.k === "monb")) fail(`${k} should have a month curve for each basin`);
   const yf = api.SP.yft.factors.find(F => F.k === "mflow");
   if (!yf || yf.w !== 1) fail(`yellowfin's river-flow weight should be 1 (got ${yf && yf.w})`);
