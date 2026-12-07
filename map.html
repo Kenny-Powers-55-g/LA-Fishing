@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-REJZj+bKacb7ZnQeNIJSZBBSkZfuIauWG7XTpSDEUVA=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-wu310qWa9zjgdECDurbtlp2fz0QAAh+k1nddUreK1fo=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -656,7 +656,9 @@ function cpraTrout(tF,s){const T=Math.min((tF-32)*5/9,25),S=T>=25?Math.min(s,25)
 const tsTrout=w=>({k:"ts",l:"Temp and salinity together (LDWF gill nets)",w,f:v=>cpraTrout(v.t,v.s),t:v=>`${v.t}°F, ${v.s} ppt`});
 // Mississippi flow vs normal for the month (Baton Rouge). LA Creel offshore catch per trip, 2019-2025 (80 months):
 // yellowfin about 30% lower per +39% flow (survives a year trend), mahi about double (survives a year trend and leaving
-// out any one year). Muddy water and weedlines at the plume edge are the likely reasons. Weight 2: a clear effect, but from one dataset.
+// out any one year). Muddy water and weedlines at the plume edge are the likely reasons. Mahi weight 2:
+// it held on 2014-2018, years the fit never saw (rho +.26, p .02). Yellowfin weight 1 (was 2 until Dec 7 2026): on
+// 2014-2018 the sign held but weakly (rho -.08, p .28; research/experiments-2026-12.md, O1).
 const mflowTxt=v=>`${Math.round(v*100)}% of normal for the month`;
 const mflowYft=w=>({k:"mflow",l:"Mississippi River flow",w,f:v=>v<=.8?1:Math.max(.55,1-.45*Math.log2(v/.8)/1.3),t:mflowTxt});
 const mflowMahi=w=>({k:"mflow",l:"Mississippi River flow",w,f:v=>Math.max(.55,Math.min(1,.8+.2*Math.log2(v)/.6)),t:mflowTxt});
@@ -715,7 +717,7 @@ const SP_TUNE={
  trigger:{pres:[0],cur:[1,TW([-.5,0,1,2])]},
  grouper:{pres:[0],cur:[1,TW([-.5,0,1,2])],mon:seas(1.5,[.8,.6,.6,.7,.7,.6,.6,.6,.8,.9,1,.9])},
  yft:{sbreak:[.7,SAT],wave:[1.5,TW([-1,0,3,7])],pres:[0],dtemp:[.5],cur:[1,TW([-.1,.3,2,3.5])],light:[1,LITE({Dawn:1,Dusk:1,Daytime:.7,Night:.85})],mon:seas(1,[.95,.85,.8,.85,1,1,1,1,.8,.75,.85,.95]),temp:[1.2],moon:[0],
-  "+":[sshAnom(1),mflowYft(2),{k:"moon",l:"Moonlight",w:.5,f:v=>v.night?.75+.25*v.illum:1,t:v=>`${Math.round(v.illum*100)}% lit`}]},
+  "+":[sshAnom(1),mflowYft(1),{k:"moon",l:"Moonlight",w:.5,f:v=>v.night?.75+.25*v.illum:1,t:v=>`${Math.round(v.illum*100)}% lit`}]},
  blackfin:{sbreak:[1,SAT],vis:visO(1,15),pres:[0],light:[1.5,LITE({Dawn:1,Dusk:1,Daytime:.65,Night:.7})],mon:seas(1,[.85,.85,.9,.9,.8,.65,.6,.6,.7,.85,.95,.9])},
  wahoo:{sbreak:[1.5,SAT],wave:[1.5,TW([-1,0,3,6])],light:[1,LITE({Dawn:1,Dusk:.9,Daytime:.85,Night:.3})],mon:seas(2,[.5,.45,.55,.75,.95,1,.95,.9,.95,1,.8,.6]),moon:[0],"+":[brightMoon(.8)]},
  // King mackerel winter over the deep lumps and rigs off the river mouth (Midnight Lump)
@@ -780,7 +782,12 @@ for(const[k,t]of Object.entries(LAC_AREA))if(SP[k])SP[k].factors.push({k:"lacb",
 // Atchafalaya the rest of the year), Pontchartrain in late fall and winter. Spots with a known LDWF basin use their
 // basin's curve; others keep the statewide one. In the full-score test (research/experiments-2026-12.md), choosing on
 // past years only, basin curves raised trout's held-out match from .47 to .55.
-const LA_CREEL_MON_B={trout:{C:[.29,.26,.32,.53,.88,.94,.94,.91,.73,1,.86,.56],V:[.25,.25,.25,.25,.25,.25,.25,.29,.55,1,.85,.77],T:[.49,.32,.39,.54,.82,.99,.92,.63,.53,.63,1,.96],B:[.4,.25,.31,.55,.8,.8,.63,.5,.33,.55,.99,1],P:[.56,.44,.46,.58,.5,.42,.38,.41,.43,.73,1,.86]}};
+const LA_CREEL_MON_B={trout:{C:[.29,.26,.32,.53,.88,.94,.94,.91,.73,1,.86,.56],V:[.25,.25,.25,.25,.25,.25,.25,.29,.55,1,.85,.77],T:[.49,.32,.39,.54,.82,.99,.92,.63,.53,.63,1,.96],B:[.4,.25,.31,.55,.8,.8,.63,.5,.33,.55,.99,1],P:[.56,.44,.46,.58,.5,.42,.38,.41,.43,.73,1,.86]},
+ // Redfish and sand trout (research/experiments-2026-12.md step 11; adopted Dec 7 2026): forward-chained catch match
+ // rose .09 to .29 (redfish) and .64 to .69 (sand trout). They failed rule 2 only on W, which with fixed curves is
+ // unchanged, so that failure reflects refitting single-basin curves between test years.
+ redfish:{C:[1,.93,.64,.54,.68,.55,.46,.73,.87,.81,.71,.8],V:[.39,.61,.45,.71,.78,1,.96,.97,.76,.59,.57,.59],T:[.56,.57,.58,.6,.64,.71,.59,.63,1,.91,.73,.68],B:[.81,.85,.91,.9,.91,.75,.58,.69,.91,1,.92,.81],P:[.68,.58,.76,.98,1,.97,.87,.9,.94,.92,.78,.65]},
+ whitetrout:{C:[.11,.08,.04,.04,.1,.2,.27,.35,.71,1,.76,.33],V:[.04,.03,.03,.04,.07,.17,.29,.49,.93,1,.51,.14],T:[.04,.03,.03,.04,.13,.32,.4,.44,.92,1,.42,.13],B:[.18,.07,.05,.11,.33,.32,.47,.6,.98,1,.69,.38],P:[.11,.06,.05,.08,.23,.39,.57,.71,.92,1,.63,.37]}};
 for(const[k,t]of Object.entries(LA_CREEL_MON_B)){const F=SP[k].factors.find(F=>F.k==="mon");if(!F)continue;const w0=F.when;
  SP[k].factors.push({...F,k:"monb",l:"Time of year (this basin)",f:v=>t[v.b]?.[v.m-1]??F.f(v.m),t:v=>`${MON[v.m-1]}, ${LAC_BNAME[v.b]}`,when:c=>c.monb!=null&&(!w0||w0(c))});
  F.when=c=>c.monb==null&&(!w0||w0(c))}
@@ -1242,7 +1249,12 @@ function scoreC(spId,c,q,ts=Date.now()){
  const gate=closedNow(p,ts)||zoneGate(p,c)||p.gate(c); if(gate)return{gate};
  const na=q.not_applicable||[];
  // moon is always available when we inject it
- const usable=p.factors.filter(F=>!na.includes(F.k)&&(!F.months||F.months.includes(c.mon))&&(!F.when||F.when(c)));
+ let usable=p.factors.filter(F=>!na.includes(F.k)&&(!F.months||F.months.includes(c.mon))&&(!F.when||F.when(c)));
+ // Wind is its own score (Dec 7 2026): it says whether the water is fishable, not whether fish bite, so it stays out
+ // of the fish score. Taking it out cost nothing measurable against LA Creel for any fish tested (research/
+ // experiments-2026-12.md, F1). Each fish keeps its own wind curve for the wind score.
+ const WF=usable.find(F=>F.k==="wind"),wind=WF&&c.wind!=null?(v=>({v,score:Math.round(100*v),txt:WF.t(c.wind)}))(WF.f(c.wind)):null;
+ usable=usable.filter(F=>F.k!=="wind");
  const have=usable.filter(F=>c[F.k]!=null);
  if(!have.length)return{gate:"Not enough data right now"};
  // Factors are combined as a weighted geometric mean: one really bad condition (water far too cold,
@@ -1266,7 +1278,7 @@ function scoreC(spId,c,q,ts=Date.now()){
  // A fish can name more (p.limits): an open spillway for speckled trout.
  const lim=rows.filter(isLim),lv=lim.length?Math.min(...lim.map(R=>R.v)):1,mult=lv>=.5?1:.15+.85*lv/.5;
  const limR=mult<.75?lim.reduce((a,b)=>b.v<a.v?b:a):null;
- return{total:Math.round(100*Math.exp(lg/sw)*mult),rows,coverage:sw/tw,limit:mult<1?Math.round(mult*100)/100:null,used:have.length,all:usable.length,
+ return{total:Math.round(100*Math.exp(lg/sw)*mult),wind,rows,coverage:sw/tw,limit:mult<1?Math.round(mult*100)/100:null,used:have.length,all:usable.length,
   missing:usable.filter(F=>c[F.k]==null).map(F=>F.l),reason,comm:ct&&have.some(F=>CT[F.k]&&!(PT&&PT[F.k]))?ct:null,tuned:!!(PT&&have.some(F=>PT[F.k]))};
 }
 // Cold fronts in the forecast for this spot, for the outlook
@@ -1553,7 +1565,7 @@ function compareSpots(){
  const top=Math.max(...R.map(x=>x.r.gate?-1:x.r.total));
  const rows=[["Score now",x=>x.r.gate?`<span class="note">${esc(x.r.gate)}</span>`:`<b style="color:${col(x.r.total)}">${x.r.total}</b> ${lab(x.r.total)}`],
   ["Best 3 hours (next 36 h)",x=>x.w?`<b style="color:${col(x.w.v)}">${x.w.v}</b> ${esc(winTxt(x.w))}`:"—"],
-  ["Wind",x=>x.c.wind!=null?`${x.c.wind} mph${x.c.wdir!=null?" "+windCompass(x.c.wdir):""}`:"—"],
+  ["Wind",x=>x.c.wind!=null?`${x.r.wind?`<b style="color:${col(x.r.wind.score)}">${x.r.wind.score}</b> · `:""}${x.c.wind} mph${x.c.wdir!=null?" "+windCompass(x.c.wdir):""}`:"—"],
   ["Water temp",x=>x.c.temp!=null?x.c.temp+"°F":"—"],
   ["Visibility",x=>x.c.vis!=null?x.c.vis+" ft":"—"],
   ["Salinity",x=>x.c.sal!=null?x.c.sal+" ppt":"—"],
@@ -2650,7 +2662,7 @@ function render(){
   ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${LV_TXT[B.lv]}${B.old?"":" now"} for a ${B.boat}: ${esc(B.why)}. Open wind and waves">${LV_TXT[B.lv]}${B.old?"":" now"} · ${B.boat}</button> <span class="note">${B.why?esc(B.why):""}</span></div>`:"")(boatNow(spot,c))}
   ${BW&&!BW.safe&&BW.lv!=null&&boat()!=="none"?`<div class="gorow"><span class="ww-b l${BW.lv}">${LV_TXT[BW.lv]} at best time</span> <span class="note">${esc(winPlain(winTxt(BW)))}, when fishing scores highest</span></div>`:""}
   ${r.gate?`<span class="pill" style="background:var(--surface-2);color:var(--ink-2);border:var(--bw) solid var(--line-strong)">Not applicable</span> <span class="note">${esc(r.gate)}</span>`
-  :`<span class="pill" data-s="${SCN(r.total)}">${lab(r.total)}</span>
+  :`<span class="pill" data-s="${SCN(r.total)}">${lab(r.total)}</span>${r.wind?` <span class="pill windsc" data-s="${SCN(r.wind.score)}" title="Wind score for ${esc(p.name)}: ${esc(r.wind.txt)}. Wind is scored on its own and isn't part of the fishing score.">Wind ${r.wind.score}</span>`:""}
      <span class="conf ${confClass(r.coverage)}${(scoreAge(r,q)||0)>180?" stale":""}" title="How many of the readings this score uses are available, and how old they are"><span class="dot"></span>${confLabel(r.coverage)}${scoreAge(r,q)!=null?` · ${ageTxt(scoreAge(r,q))}`:""}</span>
      <span class="moon" title="Moon">${mi.txt}</span>${r.tuned?` <span class="tuned" title="Weights adjusted from your catch log. Turn off under My catches.">Tuned to your catches</span>`:""}${r.comm?` <span class="tuned" title="Weights adjusted a little from ${r.comm.caught+r.comm.slow} anonymous trips${r.comm.area!=="all"?" in "+esc(areaName(r.comm.area)):""}. See Community reports under My catches.">Community-tuned</span>`:""}
      <p class="verdict">${verdictTxt(r)}</p>`}</div></div>`;
@@ -2740,10 +2752,11 @@ function render(){
   const frow=x=>{const pc=Math.round(x.v*100),s1=(q.sources||{})[SRC[x.k]];
    const src=x.k==="clar"&&c.vis!=null&&q.vis_method?`<span class="src-k" aria-hidden="true">◌</span> estimated from ${esc(q.vis_method.replace(/^estimated from /,""))}`:s1?srcPlain(s1):"";
    return`<div class="f"><div class="row"><span><b>${esc(facName(x.l))}</b>: ${esc(x.txt)}</span><span style="color:${col(pc)};font-weight:700">${grade(x.v)}</span></div>
-   <div class="bar"><i style="width:${Math.max(4,pc)}%;background:${col(pc)}"></i></div><div class="note">${weightWord(x.w)}${src?" · "+src:""}</div></div>`};
+   <div class="bar"><i style="width:${Math.max(4,pc)}%;background:${col(pc)}"></i></div><div class="note">${x.sep?"Wind score: whether the water is fishable for this fish. Not part of the fishing score":weightWord(x.w)}${src?" · "+src:""}</div></div>`};
   const by=[...r.rows].sort((a,b)=>b.w-a.w),grp=(t,a)=>a.length?`<h4 class="why-g">${t}</h4>`+a.map(frow).join(""):"";
   h+=sec("why","Why this score",`<p class="note" style="margin:0 0 6px">Every reading this score uses, the biggest factors first. ● measured · ◷ tide tables · ◆ forecast or model · ◌ estimated. <button type="button" class="linkbtn" data-howto>How scores work</button></p>`+
    grp("Working for you",by.filter(x=>x.v>=.7))+grp("So-so",by.filter(x=>x.v>.4&&x.v<.7))+grp("Working against you",by.filter(x=>x.v<=.4))+
+   (r.wind?`<h4 class="why-g">Scored separately</h4>`+frow({l:"Wind",txt:r.wind.txt,v:r.wind.v,w:0,k:"wind",sep:1}):"")+
    (r.missing.length&&r.coverage>=0.7?`<div class="note" style="margin-top:8px">Not included (no data): ${esc(r.missing.join(", "))}.</div>`:""),false);
  }
  if(!r.gate)h+=`<div class="share-row"><button type="button" class="t on" id="quickLogBtn">Log a catch here</button><button type="button" class="t" data-alerts="${esc(spot.id)}" data-al-sp0="${esc(sp)}">Alert me</button>${ACCT.user&&ACCT.profile&&!ACCT.noTrips?`<button type="button" class="t" data-plantrip="${esc(spot.id)}">Plan a trip</button>`:""}<button type="button" class="t" id="shareBtn">Share this score</button><span class="note" id="shareMsg" role="status" style="align-self:center"></span></div>`;
@@ -4274,6 +4287,7 @@ $("install").onclick=()=>{if(ip){ip.prompt();ip=null;$("install").hidden=true}};
    <li><b>Grades are weighted.</b> What matters most for that fish counts more: for redfish, water temperature and tide movement count several times as much as moon phase.</li>
    <li><b>The weighted grades are combined</b> into the score, so one really bad reading (water far too cold, a dead slack tide, rough seas) pulls the score down instead of being averaged away. 75 and up is Excellent, 55 to 74 Good, 35 to 54 Fair, under 35 Poor.</li>
   </ol>
+  <p><b>Wind has its own score.</b> Wind decides whether you can fish a spot comfortably more than whether the fish bite, so it isn't part of the fishing score. "Wind" next to the score grades the wind from 0 to 100 for that fish (some, like speckled trout, like a little chop). Boat limits for wind and waves are checked separately too.</p>
   <p>"What's driving the score" shows the readings that count most. "Why this score" lists every one, with its weight and where it came from.</p>
   <h4>Data quality</h4>
   <p><b>Solid data</b> means at least three quarters of the readings this fish needs are available; <b>Partial</b> means half or more; <b>Low</b> means less. The age is how old the readings are. When some are missing, the score uses only the ones it has, so treat Partial and Low scores with more caution.</p>

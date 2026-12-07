@@ -116,7 +116,11 @@ const at = d => Date.parse(d + "T18:00:00Z");
   const open = api.scoreC("trout", { ...coast, mon: 5, temp: 78, divert: { s: .05, txt: "Bonnet Carré Spillway: open" } }, {}, at("2027-05-10"));
   if (!(api.scoreC("trout", { ...coast, mon: 5, temp: 78 }, {}, at("2027-05-10")).total - open.total >= 20) || !/Bonnet/.test(open.reason)) fail(`an open Bonnet Carré must pull Pontchartrain trout down and say why (${open.total}, "${open.reason}")`);
   const muddy = { ...coast, clar: "Muddy" };
-  if (!(api.scoreC("redfish", muddy, { estimated: ["clar"] }, d).total > api.scoreC("redfish", muddy, {}, d).total)) fail("clarity estimated from the wind should count less than measured clarity");
+  {
+    // With the month weighted x12 the totals can round alike, so check the weight itself and that the total doesn't drop
+    const est = api.scoreC("redfish", muddy, { estimated: ["clar"] }, d), meas = api.scoreC("redfish", muddy, {}, d), cw = r => r.rows.find(x => x.k === "clar").w;
+    if (!(cw(est) < cw(meas) && est.total >= meas.total)) fail("clarity estimated from the wind should count less than measured clarity");
+  }
   if (!(api.scoreC("redfish", { ...coast, wl_anom: -1.8 }, {}, d).total < api.scoreC("redfish", { ...coast, wl_anom: -0.4 }, {}, d).total)) fail("a north-wind blowout should lower redfish scores");
   // The map library is the global L: the page must never declare its own
   if (/^(const|let|var)\s+L\s*=/m.test(fs.readFileSync(path.join(__dirname, "..", "map.html"), "utf8"))) fail("map.html declares L, which hides the map library");
@@ -198,6 +202,20 @@ const at = d => Date.parse(d + "T18:00:00Z");
   api = load({ "la-fish-catches-v1": JSON.stringify(logs), "la-fish-tune": "off" });
   api.computeTune();
   if (api.tuneFor("redfish")) fail("switching tuning off must stop it");
+}
+
+// ---- December 7 2026: wind is its own score; redfish and sand trout basin months; yellowfin river weight 1 ----
+{
+  const api = load(), d = at("2026-10-15");
+  const c = { zone: "inshore", sal: 15, clar: "Stained", cloud: 50, light: "Dawn", trange: 1, tcur: .6, temp: 72, mon: 10, tide: "Incoming", pres: "Steady" };
+  const calm = api.scoreC("redfish", { ...c, wind: 5 }, {}, d), gale = api.scoreC("redfish", { ...c, wind: 30 }, {}, d);
+  if (calm.total !== gale.total) fail(`wind must not change the fish score (calm ${calm.total}, 30 mph ${gale.total})`);
+  if (calm.rows.some(x => x.k === "wind")) fail("wind must not be listed among the fish score's factors");
+  if (!(calm.wind && gale.wind && calm.wind.score > gale.wind.score && gale.wind.score < 20)) fail(`the wind score must fall with wind (${JSON.stringify([calm.wind, gale.wind])})`);
+  if (api.scoreC("redfish", c, {}, d).wind !== null) fail("no wind reading means no wind score");
+  for (const k of ["redfish", "whitetrout", "trout"]) if (!api.SP[k].factors.some(F => F.k === "monb")) fail(`${k} should have a month curve for each basin`);
+  const yf = api.SP.yft.factors.find(F => F.k === "mflow");
+  if (!yf || yf.w !== 1) fail(`yellowfin's river-flow weight should be 1 (got ${yf && yf.w})`);
 }
 
 // ---- Size and bag limits (LDWF 2026) ----

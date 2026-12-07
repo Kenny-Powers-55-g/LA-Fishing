@@ -328,3 +328,13 @@ Q2 Q0 with the season weight multiplied by a value chosen on past years from {.2
 Q4 Q2 plus greedy factor weights {0, .5, 1} over the factors present, chosen on past years.
 Rule 1 applies against Q0 (FC +.02 or more and W not down by more than .02). Exploratory, after: each factor's own
 W (its subscore's monthly mean against harvest, two-way), with Benjamini-Hochberg q.
+
+## Decisions (December 7, 2026)
+
+Reece decided the items left open above:
+- Step 11 adopted: redfish and sand trout use the basin month curves (LA_CREEL_MON_B). Item 5 of the 2026 blind-test
+  list is therefore no longer pending.
+- Yellowfin river-flow weight lowered from 2 to 1 (O1 did not confirm it on 2014-2018).
+- Black drum keeps x12.
+- Daily spread: wind is taken out of every fish score and shown as its own 0-100 wind score (each fish's own wind
+  curve), per F1 (no measurable cost). Boat wind and wave limits are unchanged.
