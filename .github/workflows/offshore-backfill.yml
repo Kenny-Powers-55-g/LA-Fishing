@@ -1,0 +1,64 @@
+name: Offshore backfill
+
+# Runs scripts/offshore_backfill.py (daily offshore conditions 2014-2025 for the offshore full-score test).
+# Progress lives on the offshore-backfill-data branch (offshore_cache/, one small file per source, spot and
+# year), so a stopped run loses nothing. Each run works for up to about 5 hours, saves what it has, packs
+# offshore_history.json.gz onto that branch, and starts the next run itself while pieces are missing and the
+# last run made progress. Start it from the Actions tab or the API (workflow_dispatch). Not part of the site.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write     # push progress to the offshore-backfill-data branch
+  actions: write      # start the next run
+
+concurrency:
+  group: offshore-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: code
+      - uses: actions/checkout@v4
+        with:
+          ref: offshore-backfill-data
+          path: data
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download (stops itself after 5 hours)
+        working-directory: data
+        run: |
+          mkdir -p offshore_cache
+          ls offshore_cache | wc -l > ../before.txt
+          timeout 300m python3 ../code/scripts/offshore_backfill.py --workers 4 2>&1 | tee -a run.log || true
+          ls offshore_cache | wc -l > ../after.txt
+      - name: Pack
+        if: always()
+        working-directory: data
+        run: python3 ../code/scripts/offshore_backfill.py --pack 2>&1 | tee -a run.log || true
+      - name: Save progress to the data branch
+        if: always()
+        working-directory: data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Offshore backfill: $(ls offshore_cache | wc -l) pieces" || exit 0
+          for i in 1 2 3 4; do git push origin HEAD:offshore-backfill-data && break; sleep $((i * 10)); git pull -q --rebase origin offshore-backfill-data; done
+      - name: Start the next run if pieces are missing and this run made progress
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          missing=$(grep -o '[0-9]* pieces missing' data/run.log | tail -1 | cut -d' ' -f1)
+          echo "pieces before $(cat before.txt), after $(cat after.txt), missing ${missing:-?}"
+          if [ "${missing:-1}" != "0" ] && [ "$(cat after.txt)" -gt "$(cat before.txt)" ]; then
+            gh api -X POST "repos/${{ github.repository }}/actions/workflows/offshore-backfill.yml/dispatches" -f ref="${{ github.ref_name }}"
+          fi
