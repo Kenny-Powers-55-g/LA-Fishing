@@ -129,6 +129,9 @@ def covers(inf, y):
 def griddap(server, ds, var, d0, d1, lat0, lat1, lon0, lon1, cell=None):
     """Rows (date, lat, lon, value) for a box and date range; handles altitude axes and descending latitude."""
     inf = info(server, ds)
+    # ERDDAP refuses (404) a time range that starts before or ends after the dataset's coverage: clip to it
+    if inf.get("t0") and d0 < inf["t0"]: d0 = inf["t0"]
+    if inf.get("t1") and d1 > inf["t1"]: d1 = inf["t1"]
     stride = max(1, round(cell / inf["spacing"])) if cell and inf.get("spacing") else 1
     parts = []
     for d in inf["dims"]:
