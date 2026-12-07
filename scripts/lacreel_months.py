@@ -42,7 +42,9 @@ for k in MAP:
 # ---- month weights: smoothed per-trip catch, with a floor where the fish is present year-round
 size={k:sum(lan[(k,b,m)] for b in basins for m in range(1,13)) for k in MAP}
 RES={"trout","redfish","sheepshead","drum","flounder","bass","catfish","yft","blackfin"}
-KEEP=["trout","whitetrout","redfish","sheepshead","drum","flounder","mangrove","bass","catfish","gar","mahi","yft","blackfin","cobia","tripletail","wahoo","swordfish"]
+# mahi and gray snapper (mangrove) keep their researched curves in map.html: tested a year at a time on 2017-2025, the
+# researched curves ranked the months better (research/experiments-2026-12.md, offshore O2)
+KEEP=["trout","whitetrout","redfish","sheepshead","drum","flounder","bass","catfish","gar","yft","blackfin","cobia","tripletail","wahoo","swordfish"]
 out={}
 for k in KEEP:
     v=res[k];n=size[k];w=(.15,.7,.15) if n>50000 else (.25,.5,.25) if n>5000 else (.3,.4,.3)

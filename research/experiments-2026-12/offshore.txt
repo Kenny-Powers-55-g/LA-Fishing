@@ -1,0 +1,42 @@
+O1 river: Baton Rouge stage anomaly vs log harvest per trip (month and year means removed)
+   months with stage: 143
+   yft        2014-2018 (holdout)    rho -0.076 (two-sided p 0.566, n 59)   predicted -: one-sided p 0.283 -> not confirmed
+   yft        2019-2025 (fit years)  rho -0.039 (two-sided p 0.724, n 83)
+   mahi       2014-2018 (holdout)    rho +0.264 (two-sided p 0.043, n 59)   predicted +: one-sided p 0.022 -> HOLDS
+   mahi       2019-2025 (fit years)  rho +0.175 (two-sided p 0.115, n 83)
+   blackfin   2014-2018 (holdout)    rho -0.141 (two-sided p 0.288, n 59)
+   blackfin   2019-2025 (fit years)  rho +0.157 (two-sided p 0.158, n 83)
+   wahoo      2014-2018 (holdout)    rho +0.314 (two-sided p 0.015, n 59)
+   wahoo      2019-2025 (fit years)  rho +0.073 (two-sided p 0.514, n 83)
+   cobia      2014-2018 (holdout)    rho -0.154 (two-sided p 0.245, n 59)
+   cobia      2019-2025 (fit years)  rho -0.045 (two-sided p 0.688, n 83)
+   kingmack   2014-2018 (holdout)    rho +0.129 (two-sided p 0.330, n 59)
+   kingmack   2019-2025 (fit years)  rho -0.012 (two-sided p 0.916, n 83)
+   tripletail 2014-2018 (holdout)    rho -0.264 (two-sided p 0.043, n 59)
+   tripletail 2019-2025 (fit years)  rho +0.026 (two-sided p 0.819, n 83)
+   swordfish  2014-2018 (holdout)    rho +0.198 (two-sided p 0.133, n 59)
+   swordfish  2019-2025 (fit years)  rho +0.091 (two-sided p 0.413, n 83)
+   mangrove   2014-2018 (holdout)    rho +0.095 (two-sided p 0.476, n 59)
+   mangrove   2019-2025 (fit years)  rho -0.143 (two-sided p 0.196, n 83)
+
+O2 month curves, held out one year at a time (2017-2025), pooled rho of curve vs log harvest per trip
+   yft        LA Creel curve +0.243   researched curve -0.104   difference +0.347   (about 13,945 fish a year)
+   mahi       LA Creel curve +0.602   researched curve +0.655   difference -0.053   (about 15,124 fish a year)
+   blackfin   LA Creel curve +0.164   researched curve +0.186   difference -0.022   (about 13,293 fish a year)
+   wahoo      LA Creel curve +0.495   researched curve +0.357   difference +0.138   (about 852 fish a year)
+   cobia      LA Creel curve +0.572   researched curve +0.199   difference +0.373   (about 5,524 fish a year)
+   kingmack   LA Creel curve -0.134   researched curve +0.077   difference -0.211   (about 1,426 fish a year)
+   tripletail LA Creel curve +0.547   researched curve +0.392   difference +0.155   (about 524 fish a year)
+   swordfish  LA Creel curve +0.364   researched curve +0.137   difference +0.227   (about 441 fish a year)
+   mangrove   LA Creel curve +0.689   researched curve +0.768   difference -0.080   (about 59,429 fish a year)
+
+O3 sea state (exploratory): share of calm days (coastal daily mean wind <= 15 mph) vs two-way residual harvest
+   yft        rho -0.057  p 0.497  q 0.878  n 143
+   mahi       rho +0.007  p 0.936  q 0.936  n 143
+   blackfin   rho -0.023  p 0.781  q 0.878  n 143
+   wahoo      rho -0.044  p 0.600  q 0.878  n 143
+   cobia      rho +0.058  p 0.492  q 0.878  n 143
+   kingmack   rho +0.096  p 0.256  q 0.878  n 143
+   tripletail rho +0.170  p 0.042  q 0.381  n 143
+   swordfish  rho +0.032  p 0.701  q 0.878  n 143
+   mangrove   rho +0.053  p 0.527  q 0.878  n 143

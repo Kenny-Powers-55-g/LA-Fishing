@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-UKlyzJ62rc505VN1Fl9584MnUPbStlCzP9P8ZQv22Qs=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-YLG8BUT6prufK7C7Ie8/jDwm7lUb+FEcviHBNcSlLts=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -332,7 +332,7 @@ const SP={
   {k:"trange",l:"Tide swing",w:1,f:v=>trap(v,[0.3,0.8,2.5,4]),t:v=>v+" ft"},
   dtemp(1),rain(1,3.5),moon(0.5),depth(1,[0,2,15,40])]},
  flounder:{name:"Flounder",closed:[[10,15],[11,30]],closedTxt:"Oct 15 – Nov 30",gate:c=>c.sal!=null&&c.sal<0.5?"Too fresh for flounder":null,factors:[
-  {k:"temp",l:"Water temp",w:3,f:v=>trap(v,[50,61,77,90]),t:v=>v+"°F"},
+  {k:"temp",l:"Water temp",w:3,f:v=>trap(v,[48,60,88,96]),t:v=>v+"°F"},
   {k:"tide",l:"Tide movement",w:3,f:E({Incoming:.85,Outgoing:1,Slack:.15}),t:v=>v},
   {k:"sal",l:"Salinity",w:1.5,f:v=>trap(v,[0,4,26,38]),t:v=>v+" ppt"},
   {k:"clar",l:"Water clarity",w:2,f:E({Clear:1,Stained:.6,Muddy:.15}),t:v=>v},
@@ -435,7 +435,7 @@ const SP={
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:1,Stained:.8,Muddy:.4}),t:v=>v},
   trange,light(1),depth(1,[3,6,30,60]),seas(1.5,[.1,.1,.3,.6,.9,1,1,1,1,.8,.4,.2])]},
  whitetrout:{night:true,name:"White Trout (Sand Trout)",tip:"White trout stack in deeper channels, passes and around lit docks, best in the cooler months. Small jigs or dead shrimp bounced on the bottom; they bite well at night under lights.",gate:c=>c.sal!=null&&c.sal<2?"Too fresh for white trout":null,factors:[
-  {k:"temp",l:"Water temp",w:3,f:v=>trap(v,[44,56,78,90]),t:v=>v+"°F"},
+  {k:"temp",l:"Water temp",w:3,f:v=>trap(v,[48,60,88,96]),t:v=>v+"°F"},
   {k:"tide",l:"Tide movement",w:2.5,f:E({Incoming:1,Outgoing:1,Slack:.2}),t:v=>v},
   {k:"sal",l:"Salinity",w:1.5,f:v=>trap(v,[2,7,32,40]),t:v=>v+" ppt"},
   {k:"wind",l:"Wind",w:1.5,f:v=>trap(v,[-1,0,10,20]),t:v=>v+" mph"},
@@ -682,7 +682,7 @@ const SP_TUNE={
  // In fall the run itself is the front signal for flounder, so the general front timing steps aside
  flounder:{fphase:{...fphase(.8),months:[1,2,3,4,5,6,7,8]},clar:[1.5,E({Clear:1,Stained:.75,Muddy:.35})],depth:depth(2,[0,2,15,40]),mon:seas(2,[.25,.2,.45,.6,.7,.7,.65,.7,.9,1,.5,.6]),"+":[frun(1.5)]},
  drum:{"+":[{...light(1,LM({Dusk:1,Dawn:1,Night:.9,Daytime:.6})),months:[5,6,7,8,9]},{...light(1,LM({Daytime:1,Dawn:.85,Dusk:.85,Night:.5})),months:[11,12,1,2,3]}],clar:[1,E({Clear:.8,Stained:1,Muddy:.9})],shrimp:[.3],depth:depth(1.2,[1,3,30,70]),mon:seas(1,[.95,1,1,.85,.65,.55,.5,.55,.65,.75,.85,.9])},
- sheepshead:{tcur:[1,TW([0,.2,1.2,2.5])],wind:[1.2],depth:depth(1.2,[2,5,30,50]),mon:seas(1,[.9,1,1,1,.7,.55,.5,.5,.6,.7,.8,.9])},
+ sheepshead:{tcur:[1,TW([0,.2,1.2,2.5])],wind:[1.2],riv:[0],depth:depth(1.2,[2,5,30,50]),mon:seas(1,[.9,1,1,1,.7,.55,.5,.5,.6,.7,.8,.9])},
  crab:{wind:[1,TW([-1,0,12,22])],riv:riv(.7,.9),mon:seas(1,[.25,.25,.4,.6,.85,1,1,1,1,.85,.55,.3])},
  // Pompano run the beaches in spring and fall, and winter on the nearshore rigs
  pompano:{wind:[2,TW([-1,0,10,16])],depth:depth(1,[1,2,25,50]),mon:{...seas(1.5,[.1,.15,.7,1,.85,.65,.6,.7,.9,1,.7,.25]),when:c=>c.zone!=="offshore"},
@@ -733,6 +733,9 @@ for(const[k,T]of Object.entries(SP_TUNE)){const p=SP[k];
 // are. Each fish's trips are weighted by the basins its catch comes from. Smoothed over neighbouring months (more
 // for small samples), with a floor of .25 for fish present all year. Seasons set by regulations (red snapper,
 // amberjack, triggerfish, grouper) and lake fish the coastal survey barely samples keep their researched curves.
+// So do mahi and gray snapper: tested a year at a time on 2017-2025 with curves fitted on earlier years only
+// (research/experiments-2026-12.md, offshore), their researched curves ranked the months better (mahi .66 vs .60,
+// gray snapper .77 vs .69), while LA Creel curves won clearly for yellowfin, cobia, wahoo, tripletail and swordfish.
 // scripts/lacreel_months.py rebuilds these from a new export.
 const LA_CREEL_MON={
  trout:[.5,.3,.4,.55,.7,.75,.65,.55,.45,.7,1,.9],         // 2.96M/yr: Nov-Dec best per trip, Sep dip
@@ -741,9 +744,7 @@ const LA_CREEL_MON={
  sheepshead:[.8,.65,1,.5,.3,.25,.25,.25,.25,.35,.75,.8],   // Nov-Mar, March spawning run
  drum:[.55,.6,.7,.65,.55,.5,.45,.5,.75,1,.9,.75],              // Oct-Nov
  flounder:[.4,.75,.85,.8,.85,.6,.65,.8,1,.55,.3,.6],        // 2022-2025 only (since the Oct 15-Nov 30 closure): Sep peak, spring strong
- mangrove:[.05,.1,.05,.1,.4,.8,1,.95,.45,.25,.05,.05],       // gray snapper: Jun-Aug
  gar:[.05,.15,.55,1,1,.75,.5,.35,.25,.15,.05,.05],             // Apr-May
- mahi:[.05,.05,.05,.2,.7,1,.75,.4,.25,.15,.05,.05],          // May-Jul
  yft:[.3,.5,.9,1,.75,.5,.45,.6,.95,.95,.65,.4],              // two runs: Mar-Apr and Sep-Oct
  blackfin:[.3,.6,.95,.7,.4,.3,.35,.5,.95,1,.55,.3],     // March and Sep-Oct runs
  cobia:[.15,.15,.15,.3,.6,.75,.8,.9,1,1,.75,.35],           // Aug-Oct
@@ -774,6 +775,30 @@ function lacBasin(spot){if(spot.zone==="offshore"||spot.lat==null)return null;co
  let best=null,bd=15;for(const s of(DATA&&DATA.spots)||[]){const k=LAC_BASIN[s.id];if(!k)continue;const d=milesJS(spot.lat,spot.lon,s.lat,s.lon);if(d<bd){bd=d;best=k}}return best}
 for(const[k,t]of Object.entries(LAC_AREA))if(SP[k])SP[k].factors.push({k:"lacb",l:"Area catch rate (LA Creel)",w:1,f:v=>.7+.3*(t[v]??.5),
  t:v=>`${LAC_BNAME[v]}: ${Math.round(100*(t[v]??0))}% of the best basin`,when:k==="bass"||k==="catfish"?c=>c.lacb!=null&&c.trange!=null:c=>c.lacb!=null});
+// Speckled trout's season differs by basin (LA Creel catch per trip, 2014-2025, each basin fitted on its own the
+// lacreel_months.py way): Calcasieu fishes best May-Oct, Vermilion-Teche only Sep-Dec (fresh water from the
+// Atchafalaya the rest of the year), Pontchartrain in late fall and winter. Spots with a known LDWF basin use their
+// basin's curve; others keep the statewide one. In the full-score test (research/experiments-2026-12.md), choosing on
+// past years only, basin curves raised trout's held-out match from .47 to .55.
+const LA_CREEL_MON_B={trout:{C:[.29,.26,.32,.53,.88,.94,.94,.91,.73,1,.86,.56],V:[.25,.25,.25,.25,.25,.25,.25,.29,.55,1,.85,.77],T:[.49,.32,.39,.54,.82,.99,.92,.63,.53,.63,1,.96],B:[.4,.25,.31,.55,.8,.8,.63,.5,.33,.55,.99,1],P:[.56,.44,.46,.58,.5,.42,.38,.41,.43,.73,1,.86]}};
+for(const[k,t]of Object.entries(LA_CREEL_MON_B)){const F=SP[k].factors.find(F=>F.k==="mon");if(!F)continue;const w0=F.when;
+ SP[k].factors.push({...F,k:"monb",l:"Time of year (this basin)",f:v=>t[v.b]?.[v.m-1]??F.f(v.m),t:v=>`${MON[v.m-1]}, ${LAC_BNAME[v.b]}`,when:c=>c.monb!=null&&(!w0||w0(c))});
+ F.when=c=>c.monb==null&&(!w0||w0(c))}
+// Full-score test against LA Creel (Dec 2026; scripts/fullscore_*, research/experiments-2026-12.md): scoring every day
+// of 2014-2025 at 15 coastal spots, the month and basin catch-rate factors carried most of what ranks basin-months by
+// catch. Each year 2017-2025 was scored with settings chosen on the years before it only: letting those years pick
+// the weight gave x12 for trout, redfish and black drum (held-out match .31 to .47, -.06 to .09, .31 to .33). Sheepshead
+// and sand trout keep x4, which did better for them. Within one month at one spot this barely changes a day's rank;
+// it stops daily weather from outweighing the season, and halves how far daily scores swing within a month. The same
+// test moved the flounder and sand trout temperature curves to a best range of 60-88 F (both are caught best in warm
+// late-summer water) and took the river factor off sheepshead (high river went with better sheepshead catch, not worse).
+const LAC_W={trout:12,redfish:12,drum:12,sheepshead:4,whitetrout:4};
+for(const[k,m]of Object.entries(LAC_W))for(const F of SP[k].factors)if(F.k==="mon"||F.k==="monb"||F.k==="lacb")F.w*=m;
+// With the season weighted that heavily, an open Bonnet Carré would barely move a May trout score. LDWF's 2019
+// flood sampling found trout catch per effort 48-66% below average in the flooded basins, so for trout an open
+// spillway is a limit like lethal water: it cuts the total. In the full-score test this changed trout's held-out
+// match by -.005 (no measurable cost); redfish and black drum don't get it.
+SP.trout.limits=["divert"];
 SP.mangrove.night=true;
 // Loop Current and eddy edges (satellite sea height): blue-water fish gather where the current runs along a
 // sharp change in sea height. Calibrated on the Gulf in Nov 2026: background 0.2-0.5 cm/mi within ~50 mi of
@@ -860,7 +885,7 @@ function frunInfo(c){const ph=c.fphase&&c.fphase.ph,post=["passing","post1","pos
  if(post&&pass)return{s:1,txt:"Front just passed: flounder pour out through the passes"};
  if(strong&&!pass)return{s:.5,txt:"Front just passed: back-marsh flounder are moving out"};
  return{s:.7,txt:pass?"Waiting on the next front to push flounder to the passes":"Between fronts"}}
-function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.lon=spot.lon;c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
+function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.monb=c.lacb&&c.mon?{m:c.mon,b:c.lacb}:null;c.lon=spot.lon;c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
 
 // Sunrise/sunset from lat/lon (NOAA approximation), good to a few minutes
 function sunMins(lat,lon,dayUTC){
@@ -1195,7 +1220,7 @@ function reasonText(R){
   case"sbreak":return g?`Temperature break nearby (${t})`:"No temperature break nearby";
   case"riv":return b?`River high or rising (${t})`:`River ${t}`;
   case"level":return`Water level ${String(x).toLowerCase()}`;
-  case"mon":return g?`In season (${t})`:b?`Out of season (${t})`:`Early or late in the season (${t})`;
+  case"mon":case"monb":return g?`In season (${t})`:b?`Out of season (${t})`:`Early or late in the season (${t})`;
   case"oxy":return x==="Low"?"Low bottom oxygen (dead zone)":"Bottom oxygen OK";
   case"weed":return g?`Weedline ${t}`:"No weedline nearby";
   case"fphase":case"shrimp":return t;
@@ -1233,11 +1258,13 @@ function scoreC(spId,c,q,ts=Date.now()){
  // (fresh water reading "good salinity" for a freshwater fish says nothing, so it never leads)
  const sorted=rows.filter(R=>!(R.k==="sal"&&R.v>=.9&&R.raw<1)).sort((a,b)=>Math.abs(b.v-0.5)*b.w-Math.abs(a.v-0.5)*a.w);
  const top=sorted[0];
- const reason=(()=>{const R=rows.filter(R=>R.k==="temp"||R.k==="doxy"||R.k==="storm").sort((a,b)=>a.v-b.v)[0];
+ const isLim=R=>R.k==="temp"||R.k==="doxy"||R.k==="storm"||(p.limits||[]).includes(R.k);
+ const reason=(()=>{const R=rows.filter(isLim).sort((a,b)=>a.v-b.v)[0];
   return R&&R.v<.375?reasonText(R):top?reasonText(top):""})();
  // A geometric mean alone lets lethal water still score in the 60s (one factor of many). Temperature and measured
  // oxygen are limits, not preferences: below half their subscore they cut the total, down to 15% of it at zero.
- const lim=rows.filter(R=>R.k==="temp"||R.k==="doxy"||R.k==="storm"),lv=lim.length?Math.min(...lim.map(R=>R.v)):1,mult=lv>=.5?1:.15+.85*lv/.5;
+ // A fish can name more (p.limits): an open spillway for speckled trout.
+ const lim=rows.filter(isLim),lv=lim.length?Math.min(...lim.map(R=>R.v)):1,mult=lv>=.5?1:.15+.85*lv/.5;
  const limR=mult<.75?lim.reduce((a,b)=>b.v<a.v?b:a):null;
  return{total:Math.round(100*Math.exp(lg/sw)*mult),rows,coverage:sw/tw,limit:mult<1?Math.round(mult*100)/100:null,used:have.length,all:usable.length,
   missing:usable.filter(F=>c[F.k]==null).map(F=>F.l),reason,comm:ct&&have.some(F=>CT[F.k]&&!(PT&&PT[F.k]))?ct:null,tuned:!!(PT&&have.some(F=>PT[F.k]))};

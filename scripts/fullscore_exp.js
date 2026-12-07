@@ -21,6 +21,7 @@ for (const [sid, s] of Object.entries(D)) {
   s.c.forEach((c0, i) => {
     const day = s.days[i], ts = Date.parse(day + "T18:00:00Z");
     const c = { ...c0 };
+    if (c.lacb && c.mon) c.monb = { m: c.mon, b: c.lacb };   // as the page's addCtx sets it
     if (c.temp != null && c.sal != null) c.ts = { t: c.temp, s: c.sal };
     c.shrimp = api.shrimpInfo(c, ts);
     if (c._bonnet) {
