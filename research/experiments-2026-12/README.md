@@ -9,4 +9,5 @@
    - `python3 run_f5.py`, `diag_f5.py`, `run_f6.py`, `run_div.py`, `per_year.py` steps 6, 6 (diagnostic), 8, 9, 10
    - `check_new.py` compares dumps of the new page (prefix dumpnew_) with v1 and the intended settings
    - `condition_map.py` step 12 (output in condition_map.txt)
+   - offshore: `offshore_cond.py` (history to page readings), then `dump.js` per fish, `offfast.py` and `offfast_consistent.py`
 `fsfast.py` is the re-scorer and the LA Creel metrics; `yearclass.py` is step 3.

@@ -1,0 +1,9 @@
+yft        Q0: FC +0.189 W -0.055  Q2: FC +0.222 W +0.147  Q4: FC +0.225 W +0.154   all-year picks: Q2 x8, Q4 {'mon': 8}
+mahi       Q0: FC +0.644 W +0.135  Q2: FC +0.652 W +0.085  Q4: FC +0.652 W +0.085   all-year picks: Q2 x2, Q4 {'mon': 2, 'temp': 0}
+blackfin   Q0: FC +0.211 W -0.116  Q2: FC +0.173 W -0.199  Q4: FC +0.164 W -0.167   all-year picks: Q2 x8, Q4 {'mon': 8}
+wahoo      Q0: FC +0.408 W +0.001  Q2: FC +0.475 W +0.078  Q4: FC +0.482 W +0.066   all-year picks: Q2 x4, Q4 {'mon': 4}
+cobia      Q0: FC +0.567 W -0.150  Q2: FC +0.564 W -0.072  Q4: FC +0.564 W -0.072   all-year picks: Q2 x1, Q4 {'mon': 1}
+kingmack   Q0: FC +0.054 W -0.207  Q2: FC +0.076 W -0.070  Q4: FC +0.076 W -0.070   all-year picks: Q2 x4, Q4 {'mon': 4}
+tripletail Q0: FC +0.552 W +0.025  Q2: FC +0.558 W +0.053  Q4: FC +0.558 W +0.053   all-year picks: Q2 x0.25, Q4 {'mon': 0.25}
+mangrove   Q0: FC +0.759 W -0.266  Q2: FC +0.747 W -0.079  Q4: FC +0.774 W +0.207   all-year picks: Q2 x1, Q4 {'mon': 1}
+vermilion  Q0: FC +0.367 W +0.070  Q2: FC +0.405 W +0.169  Q4: FC +0.325 W +0.090   all-year picks: Q2 x0.5, Q4 {'mon': 0.5}

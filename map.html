@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-rT/g7RCghN37QFFRtZGd3KoPoA7GXfmFWk0cISH/nZw=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-0ru+u3XDr+OfDyJoS1gJB8XpWPOS/iAjs0Aq2mOCYCk=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -806,6 +806,13 @@ for(const[k,m]of Object.entries(LAC_W))for(const F of SP[k].factors)if(F.k==="mo
 // spillway is a limit like lethal water: it cuts the total. In the full-score test this changed trout's held-out
 // match by -.005 (no measurable cost); redfish and black drum don't get it.
 SP.trout.limits=["divert"];
+// Offshore full-score test (Dec 7 2026, research/experiments-2026-12.md, offshore): every day of 2014-2025 at the 23
+// offshore spots, rebuilt from satellite sea temperature, sea height and chlorophyll, model currents, ERA5 wind and
+// Mississippi flow, against LA Creel offshore catch per trip by month. A season weight chosen on past years only is
+// kept where it also held with the same readings in every year: wahoo and king mackerel x4 (held-out match .38 to
+// .46, .05 to .08). Yellowfin would need x8, which shrinks a current edge below 4 points (tests/check_scoring.js).
+const OFF_SEASON_X={wahoo:4,kingmack:4};
+for(const[k,m]of Object.entries(OFF_SEASON_X))for(const F of SP[k].factors)if(F.k==="mon")F.w*=m;
 SP.mangrove.night=true;
 // Loop Current and eddy edges (satellite sea height): blue-water fish gather where the current runs along a
 // sharp change in sea height. Calibrated on the Gulf in Nov 2026: background 0.2-0.5 cm/mi within ~50 mi of

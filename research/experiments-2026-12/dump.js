@@ -10,6 +10,9 @@ const api = require(path.resolve(REPO, "scripts/scoring"))(["SP", "scoreC", "shr
 const D = JSON.parse(fs.readFileSync(IN, "utf8"));
 const P = api.SP[FISH];
 const EST = ["clar"];
+// Pages from Dec 7 2026 on score wind and waves separately and leave them out of the fish score; mirror whichever
+// page this is, so the dump reproduces its scoreC.
+const SKIP_WW = fs.readFileSync(path.resolve(REPO, "map.html"), "utf8").includes('usable=usable.filter(F=>F.k!=="wind"&&F.k!=="wave")');
 const counts = {};
 for (const F of P.factors) counts[F.k] = (counts[F.k] || 0) + 1;
 const seen = {};
@@ -49,6 +52,7 @@ for (const [sid, s] of Object.entries(D)) {
         if (F.months && !F.months.includes(c.mon)) continue;
         if (F.when && !F.when(c)) continue;
         if (c[F.k] == null) continue;
+        if (SKIP_WW && (F.k === "wind" || F.k === "wave")) continue;
         const v = F.f(c[F.k]);
         V[X.key] = v; sw += X.w; lg += X.w * Math.log(Math.max(v, .02));
         if (F.k === "temp" || F.k === "doxy" || F.k === "storm" || (P.limits || []).includes(F.k)) lv = Math.min(lv, v);

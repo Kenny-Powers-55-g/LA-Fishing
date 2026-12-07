@@ -339,3 +339,47 @@ Reece decided the items left open above:
 - Daily spread: wind and waves are taken out of every fish score and shown together as one 0-100 "wind & waves"
   score (each fish's own wind and wave curves and weights, combined as a weighted geometric mean)
   per F1 for wind (no measurable cost; waves were not tested). Boat wind and wave limits are unchanged.
+
+## Offshore full-score test: results (December 7)
+
+Data: offshore_history.json.gz from Reece's run of scripts/offshore_backfill.py (0 missing pieces). Sea temperature
+and breaks every year from one product (MUR); wind, air and Baton Rouge flow every day; sea height from 2017 (the
+NOAA blended dataset starts then); waves, currents and model sea temperature from mid-2021 (Open-Meteo marine);
+chlorophyll on 3-22% of spot-days (clouds). dump.js reproduces the page's scoreC on all 98,921 scored spot-days.
+
+Page tested: main at a6b02ca, i.e. after the December 7 decisions (wind and waves out of the fish score). A first run
+on the December 6 page, before those decisions, is superseded; taking wind and waves out had by itself already
+raised yellowfin's held-out match from .09 to .21.
+
+Because readings join part-way through, the test was also run with currents left out of every year
+(offfast_consistent.py; waves are no longer in the fish score). Decided before that run: a change is kept only if it
+passes rule 1 in both runs.
+
+| Fish | Page FC / W | Registered: best passing | Same readings: best passing | Outcome |
+|---|---|---|---|---|
+| wahoo | .380 / -.008 | season x4: .471 / .059 | season x4: .482 / .066 | **adopted x4** |
+| king mackerel | .054 / -.207 | season x4: .076 / -.070 | season x4: .076 / -.070 | **adopted x4** (still weak overall) |
+| yellowfin | .213 / -.044 | season x8: .234 / .155 | season x8: .225 / .154 | not adopted (below) |
+| vermilion | .245 / -.384 | season x8: .370 / -.026 | season x0.5: .405 / .169 | not adopted: the runs disagree |
+| gray snapper | .737 / -.237 | x8, currents out: .782 / .385 | none (+.015) | not adopted |
+| mahi | .644 / .135 | none (+.008) | none | no change |
+| cobia | .562 / -.153 | none (+.005) | none | no change |
+| tripletail | .560 / .018 | none | none | no change |
+| blackfin | .201 / -.092 | none (worse) | none | no change |
+
+Yellowfin: x8 passes both runs, but tests/check_scoring.js requires a current edge to add 4+ points on the day and
+at x8 it adds 3 (x6: 3, x5: 4). A season weight cannot change which offshore spot ranks first on a day (all share
+the month), but it shrinks the gaps, and monthly catch cannot judge where to go, so the check stands. At x5, fixed:
+registered FC .232 (+.019, short of .02), same readings .222; so no change.
+
+Vermilion: its page FC is .245 with currents in and .367 with them out. Its current factor (weight 1.2) may be
+hurting; candidate for the 2026 blind test.
+
+Exploratory, each factor's own W (46 tests, Benjamini-Hochberg): mahi river flow rho +.30, q .011 (agrees with the
+2014-2018 holdout, O1); gray snapper sea temperature rho -.24, q .078 (warmer months, less harvest per trip).
+
+Applied (map.html): `OFF_SEASON_X={wahoo:4,kingmack:4}` on the `mon` factor. csp.js run; all checks pass; the dumped
+page matches the intended settings exactly for wahoo and king mackerel; other offshore fish and inshore fish are
+unchanged. Outputs: experiments-2026-12/offshore_registered.txt and offshore_same_readings.txt.
+
+Added to the 2026 blind-test list: vermilion without its current factor; gray snapper sea temperature as a factor.

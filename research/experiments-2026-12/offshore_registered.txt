@@ -1,0 +1,57 @@
+yft        Q0 page: FC +0.213 W -0.044  Q2 season weight: FC +0.232 W +0.146  Q4 + greedy: FC +0.234 W +0.155   n 107   all-year picks: Q2 x8, Q4 {'mon': 8}
+mahi       Q0 page: FC +0.644 W +0.135  Q2 season weight: FC +0.652 W +0.085  Q4 + greedy: FC +0.652 W +0.085   n 107   all-year picks: Q2 x2, Q4 {'mon': 2, 'temp': 0}
+blackfin   Q0 page: FC +0.201 W -0.092  Q2 season weight: FC +0.181 W -0.152  Q4 + greedy: FC +0.165 W -0.120   n 107   all-year picks: Q2 x8, Q4 {'mon': 8}
+wahoo      Q0 page: FC +0.380 W -0.008  Q2 season weight: FC +0.463 W +0.067  Q4 + greedy: FC +0.471 W +0.059   n 107   all-year picks: Q2 x4, Q4 {'mon': 4}
+cobia      Q0 page: FC +0.562 W -0.153  Q2 season weight: FC +0.567 W -0.042  Q4 + greedy: FC +0.567 W -0.042   n 107   all-year picks: Q2 x1, Q4 {'mon': 1, 'cur': 0}
+kingmack   Q0 page: FC +0.054 W -0.207  Q2 season weight: FC +0.076 W -0.070  Q4 + greedy: FC +0.076 W -0.070   n 107   all-year picks: Q2 x4, Q4 {'mon': 4}
+tripletail Q0 page: FC +0.560 W +0.018  Q2 season weight: FC +0.559 W +0.036  Q4 + greedy: FC +0.559 W +0.036   n 107   all-year picks: Q2 x0.5, Q4 {'mon': 0.5}
+mangrove   Q0 page: FC +0.737 W -0.237  Q2 season weight: FC +0.756 W +0.045  Q4 + greedy: FC +0.782 W +0.385   n 107   all-year picks: Q2 x8, Q4 {'mon': 8, 'cur': 0}
+vermilion  Q0 page: FC +0.245 W -0.384  Q2 season weight: FC +0.370 W -0.026  Q4 + greedy: FC +0.325 W -0.032   n 107   all-year picks: Q2 x8, Q4 {'mon': 8}
+
+Exploratory: each factor's own W (two-way), Benjamini-Hochberg q over 46 tests; q < .1 marked
+  mahi       mflow      rho +0.303  p 0.0002  q 0.011  n 143  <--
+  mangrove   temp       rho -0.243  p 0.0034  q 0.078  n 143  <--
+  yft        temp       rho +0.122  p 0.1475  q 0.780  n 143
+  yft        ssh_anom   rho -0.131  p 0.1797  q 0.780  n 107
+  yft        ssh_edge   rho -0.131  p 0.1783  q 0.780  n 107
+  mahi       vis        rho -0.116  p 0.2013  q 0.780  n 124
+  mahi       temp       rho +0.145  p 0.0839  q 0.780  n 143
+  mahi       chl        rho +0.115  p 0.2035  q 0.780  n 124
+  blackfin   sbreak     rho +0.119  p 0.1566  q 0.780  n 143
+  cobia      vis        rho -0.158  p 0.0787  q 0.780  n 124
+  cobia      front      rho -0.123  p 0.1433  q 0.780  n 143
+  kingmack   vis        rho -0.150  p 0.0960  q 0.780  n 124
+  blackfin   vis        rho -0.104  p 0.2502  q 0.822  n 124
+  mangrove   bdepth     rho +0.097  p 0.2471  q 0.822  n 143
+  kingmack   sbreak     rho +0.090  p 0.2874  q 0.843  n 143
+  kingmack   front      rho -0.088  p 0.2932  q 0.843  n 143
+  tripletail cur        rho -0.144  p 0.3281  q 0.888  n 48
+  cobia      cur        rho -0.137  p 0.3541  q 0.905  n 48
+  yft        sbreak     rho +0.018  p 0.8340  q 0.936  n 143
+  yft        vis        rho +0.069  p 0.4468  q 0.936  n 124
+  yft        cur        rho +0.040  p 0.7858  q 0.936  n 48
+  yft        bdepth     rho -0.018  p 0.8317  q 0.936  n 143
+  mahi       dtemp      rho -0.031  p 0.7088  q 0.936  n 143
+  mahi       bdepth     rho +0.027  p 0.7497  q 0.936  n 143
+  mahi       ssh_edge   rho -0.055  p 0.5711  q 0.936  n 107
+  blackfin   temp       rho -0.053  p 0.5287  q 0.936  n 143
+  blackfin   cur        rho -0.047  p 0.7499  q 0.936  n 48
+  blackfin   bdepth     rho -0.022  p 0.7953  q 0.936  n 143
+  blackfin   ssh_edge   rho -0.050  p 0.6076  q 0.936  n 107
+  wahoo      sbreak     rho +0.024  p 0.7717  q 0.936  n 143
+  wahoo      temp       rho -0.042  p 0.6160  q 0.936  n 143
+  wahoo      cur        rho +0.079  p 0.5924  q 0.936  n 48
+  wahoo      bdepth     rho +0.021  p 0.8049  q 0.936  n 143
+  wahoo      ssh_edge   rho -0.039  p 0.6871  q 0.936  n 107
+  cobia      temp       rho +0.038  p 0.6483  q 0.936  n 143
+  kingmack   temp       rho -0.031  p 0.7140  q 0.936  n 143
+  kingmack   bdepth     rho -0.023  p 0.7896  q 0.936  n 143
+  tripletail temp       rho -0.053  p 0.5313  q 0.936  n 143
+  vermilion  temp       rho +0.051  p 0.5436  q 0.936  n 143
+  vermilion  cur        rho -0.067  p 0.6505  q 0.936  n 48
+  vermilion  bdepth     rho +0.052  p 0.5357  q 0.936  n 143
+  yft        dtemp      rho +0.007  p 0.9365  q 0.957  n 143
+  yft        mflow      rho -0.012  p 0.8844  q 0.957  n 143
+  mahi       sbreak     rho -0.010  p 0.9103  q 0.957  n 143
+  mangrove   cur        rho -0.015  p 0.9172  q 0.957  n 48
+  wahoo      vis        rho +0.004  p 0.9661  q 0.966  n 124
