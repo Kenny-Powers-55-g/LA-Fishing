@@ -21,7 +21,10 @@
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
   const fishName = () => (SP[sp] && SP[sp].name) || "";
   const spotOf = id => DATA && DATA.spots && DATA.spots.find(x => x.id === id);
-  const rankIds = () => [...document.querySelectorAll("#ranks .rank[data-id]")].map(r => r.dataset.id);
+  // Spots in ranked order, for the pager: the day picked in the day strip, or now
+  const rankIds = () => typeof BBDAY === "string" && BBDAY !== "now" && typeof bbRank === "function"
+    ? bbRank(setupFish(), getArea(), BBDAY).map(o => o.x.id)
+    : [...document.querySelectorAll("#ranks .rank[data-id]")].map(r => r.dataset.id);
   const UI = { panel: null, full: false, seg: "best", pos: null, posErr: "" };
   const MILES = (a, b, c, d) => { const R = 3958.8, t = Math.PI / 180, x = Math.sin((c - a) * t / 2) ** 2 + Math.cos(a * t) * Math.cos(c * t) * Math.sin((d - b) * t / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
   B.classList.add("nvb", "nv-calm");
@@ -180,6 +183,7 @@
 
   // ---------------- pins ----------------
   let pinQ = 0;
+  const PIN_ZOOM = 9;    // from this zoom in (about one bay across the screen), all pins show their score
   function tagScores() {
     pinQ = 0;
     document.querySelectorAll(".pin span[data-s], .score[data-s]").forEach(el => { const v = parseInt(el.textContent, 10); if (isNaN(v)) return; const r = String(STEP(v)); if (el.dataset.r !== r) el.dataset.r = r; });
@@ -188,11 +192,15 @@
     for (const id in MK) { const el = MK[id] && MK[id]._icon; if (!el || !el.classList.contains("pin") || el.classList.contains("wpin") || el.classList.contains("na")) continue;
       const v = parseInt(el.firstElementChild && el.firstElementChild.textContent, 10); if (!isNaN(v)) ps.push({ id, el, v, m: MK[id] }); }
     ps.sort((a, b) => b.v - a.v); const best = ps.length ? ps[0].v : 0;
+    const zoomedIn = typeof MAP === "object" && MAP && MAP.getZoom() >= PIN_ZOOM;
+    if (MAP && !MAP._nvZoom) { MAP._nvZoom = 1; MAP.on("zoomend", () => { if (!pinQ) pinQ = requestAnimationFrame(tagScores); }); }
     ps.forEach((p, i) => {
       const top = i < 3, cl = p.el.classList;
       if (cl.contains("p-best") !== top) cl.toggle("p-best", top);
-      const far = !top && p.v < best - 10; if (cl.contains("p-far") !== far) cl.toggle("p-far", far);
-      const dot = i >= 10 && p.id !== sel; if (cl.contains("nv-dot") !== dot) cl.toggle("nv-dot", dot);
+      // Zoomed out, only the leaders keep a number; zoomed in, every pin shows its score (pins that would
+      // overlap still shrink to dots, see declutterPins in map.html)
+      const far = !top && !zoomedIn && p.v < best - 10; if (cl.contains("p-far") !== far) cl.toggle("p-far", far);
+      const dot = i >= 10 && !zoomedIn && p.id !== sel; if (cl.contains("nv-dot") !== dot) cl.toggle("nv-dot", dot);
       let lab = p.el.querySelector(".nv-lab");
       if (top) { const s = spotOf(p.id), t = s ? (s.name.length <= 16 ? s.name : s.name.split(" / ")[0]) : ""; if (!lab) { lab = mk("em", "nv-lab"); lab.setAttribute("aria-hidden", "true"); p.el.appendChild(lab); } if (lab.textContent !== t) lab.textContent = t; }
       else if (lab) lab.remove();
@@ -292,7 +300,7 @@
     if (k !== "spot") document.querySelectorAll(".nv-act").forEach(x => x.remove());
     if (k === "spot") {
       actions();
-      if (!phone()) { const i = rankIds().indexOf(sel); $("panel-fish").prepend(head(`<span class="nv-k">Best spots now</span>${fishBtn()}`, i >= 0 ? `${i + 1} of ${n}` : "")); }
+      if (!phone()) { const i = rankIds().indexOf(sel); $("panel-fish").prepend(head(`<span class="nv-k">${esc(($("bbtitle") || {}).textContent || "Best spots now")}</span>${fishBtn()}`, i >= 0 ? `${i + 1} of ${n}` : "")); }
       jumps();
     } else if (k === "list") $("panel-fish").prepend(head(`<b>All ${n} spots</b><span class="nv-k">Best first · ${fishBtn()}</span>`));
     else if (k === "log") $("panel-log").prepend(head('<b>My catches</b><span class="nv-k">Your log, on top of the map</span>'));
