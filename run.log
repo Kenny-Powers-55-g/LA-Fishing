@@ -528,3 +528,18 @@
 18:47:52   875/1096 done
 18:47:52   FAILED sst_off_west70_2021: URLError: <urlopen error [Errno 101] Network is unreachable>
 18:54:05 wrote offshore_history.json.gz (1.0 MB; 276 pieces missing)
+18:54:20 1392 pieces, 1116 already done, 276 to fetch
+19:04:30   25/276 done
+19:14:19   50/276 done
+19:33:56   75/276 done
+19:43:00   100/276 done
+19:55:40   125/276 done
+20:08:00   150/276 done
+20:16:01   175/276 done
+20:26:54   200/276 done
+20:35:01   225/276 done
+20:42:49   250/276 done
+20:49:53   275/276 done
+20:50:05   276/276 done
+20:50:07 wrote offshore_history.json.gz (1.4 MB; 0 pieces missing)
+20:50:09 wrote offshore_history.json.gz (1.4 MB; 0 pieces missing)
