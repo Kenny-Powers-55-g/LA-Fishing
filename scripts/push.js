@@ -185,12 +185,24 @@ async function listDevices(url, key, fetchFn) {
   }
   return out;
 }
-async function mark(url, key, sent, gone, fetchFn) {
+// Saves what was sent. Each batch is tried up to 3 times, and every batch is tried even if one fails, since
+// anything not saved gets sent again next run.
+async function mark(url, key, sent, gone, fetchFn, wait = ms => new Promise(r => setTimeout(r, ms))) {
+  let err = null;
   for (let i = 0; i < Math.max(sent.length, gone.length, 1); i += 500) {
-    const r = await fetchFn(`${url}/rest/v1/rpc/oc_push_mark`, { method: "POST", headers: sbHeaders(key),
-      body: JSON.stringify({ p_sent: sent.slice(i, i + 500), p_gone: gone.slice(i, i + 500) }), signal: AbortSignal.timeout(30000) });
-    if (!r.ok) throw new Error(`Supabase answered ${r.status} when saving what was sent`);
+    let last = null;
+    for (let a = 0; a < 3; a++) {
+      if (a) await wait(2000 * a);
+      try {
+        const r = await fetchFn(`${url}/rest/v1/rpc/oc_push_mark`, { method: "POST", headers: sbHeaders(key),
+          body: JSON.stringify({ p_sent: sent.slice(i, i + 500), p_gone: gone.slice(i, i + 500) }), signal: AbortSignal.timeout(30000) });
+        last = r.ok ? null : `Supabase answered ${r.status} when saving what was sent`;
+      } catch (e) { last = `couldn't reach Supabase to save what was sent (${e.name})`; }
+      if (!last) break;
+    }
+    if (last) err = last;
   }
+  if (err) throw new Error(err);
 }
 
 async function pool(items, n, fn) {
@@ -229,17 +241,24 @@ async function run({ env = process.env, dir = env.PUSH_DIR || process.cwd(), fet
     if (!wp.endpointOk(dev.endpoint)) { bad++; gone.push({ device_id: dev.device_id, endpoint: dev.endpoint }); continue; }
     const sent = {};
     for (const [k, v] of Object.entries(dev.sent && typeof dev.sent === "object" ? dev.sent : {}))
-      if (typeof v === "string" && Date.parse(v) > now - KEEP_DAYS * DAY) sent[k] = v;
+      if (typeof v === "string" && (k === "hello" || Date.parse(v) > now - KEEP_DAYS * DAY)) sent[k] = v;   // the welcome is sent once, ever
     const pruned = Object.keys(sent).length !== Object.keys(dev.sent || {}).length;
     let r;
     try { r = newFor(api, store, { ...dev, sent }, spotIds, now); } catch (e) { broken++; continue; }
     checked++;
     if (r.held) held++;
-    const msg = combine(r.items, !sent.hello);
+    const msg = combine(r.items, !sent.hello && !isQuietHour(now));
     if (msg) todo.push({ dev, sent, msg, keys: [...r.items.map(x => x.key), "hello"] });
     else if (pruned) marks.push({ device_id: dev.device_id, sent, fails: dev.fails || 0, ok: false });
   }
 
+  // Save what's about to be sent before sending it: if Supabase can't save, nothing is sent this run, rather than
+  // the same notifications going out again every run until it can. (Pushes that then fail are un-marked below.)
+  if (todo.length) {
+    const pre = todo.map(t => { const s = { ...t.sent }; for (const k of t.keys) if (!s[k]) s[k] = today; return { device_id: t.dev.device_id, sent: s, fails: t.dev.fails || 0, ok: false }; });
+    try { await mark(config.url, secret, pre, [], fetchFn); }
+    catch (e) { log(`push: couldn't save to Supabase first (${e.message}); nothing sent this run, it will try again next run.`); return { sent: 0, failed: 0, gone: 0, checked, held }; }
+  }
   let ok = 0, failed = 0;
   const why = new Map();
   await pool(todo, PARALLEL, async t => {

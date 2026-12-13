@@ -68,7 +68,7 @@
   // too (and the picker's own choice does the same while it was opened from here).
   const bbFish = () => (typeof setupFish === "function" ? setupFish() : sp);
   function switchFish(k) {
-    if (!SP[k]) return;
+    if (!Object.prototype.hasOwnProperty.call(SP, k)) return;
     const mf = getMyFish(); if (mf.length && mf[0] !== k) setMyFish([k, ...mf.filter(x => x !== k)].slice(0, 12));
     BBALL = false; setSpecies(k); renderBestBets();
   }
@@ -167,14 +167,14 @@
       if (!UI.pos) { lis.forEach(li => li.hidden = true); msg = UI.posErr || "Finding your location…"; }
       else {
         const d = li => { const s = spotOf(li.querySelector("[data-id]") && li.querySelector("[data-id]").dataset.id); return s && s.lat != null ? MILES(UI.pos.lat, UI.pos.lon, s.lat, s.lon) : 1e9; };
-        lis.map(li => ({ li, m: d(li) })).sort((a, b) => a.m - b.m).forEach(({ li, m }, i) => {
+        lis.filter(li => { if (li.dataset.xfav) li.hidden = true; return !li.dataset.xfav; }).map(li => ({ li, m: d(li) })).sort((a, b) => a.m - b.m).forEach(({ li, m }, i) => {
           list.appendChild(li); li.hidden = i >= 8 || m > 150;
           const tr = li.querySelector(".bb-tr"), t = `${Math.round(m)} mi away`;
           if (tr) tr.textContent = t; else { const s = mk("span", "bb-tr nv-mi"); s.textContent = t; li.querySelector(".bb-t") && li.querySelector(".bb-t").appendChild(s); }
         });
         if (!lis.some(li => !li.hidden)) msg = "No scored spots within 150 miles of you for this fish.";
       }
-    } else lis.forEach(li => li.hidden = false);
+    } else lis.forEach(li => li.hidden = !!li.dataset.xfav);
     empty.hidden = !msg; empty.textContent = msg;
     if (UI.seg !== "best") ["bbmore", "bbnogo"].forEach(id => { const x = $(id); if (x) x.hidden = true; });
   }

@@ -385,15 +385,16 @@ def host_result(url, ok):
         if _HOST_FAILS[host] == HOST_GIVE_UP:
             log.warning("%s failed %d times in a row; skipping it for the rest of this run", host, HOST_GIVE_UP)
 
-def get_json(url, params=None, tries=3, timeout=15, headers=None):
+def get_json(url, params=None, tries=3, timeout=None, headers=None):
     if params:
         url += "?" + urlencode(params)
     if host_down(url):
         return None
     # Chlorophyll / busy mirrors: fail faster so one stuck host does not eat the job budget
-    if "erddap" in url or "coastwatch" in url:
-        timeout = min(timeout, 12)
-        tries = min(tries, 1)
+    # (only when the caller didn't ask for a wait on purpose, like the 90 s for 0.6 MB chlorophyll passes)
+    if timeout is None and ("erddap" in url or "coastwatch" in url):
+        timeout, tries = 12, min(tries, 1)
+    timeout = timeout or 15
     hdr = {"User-Agent": f"{APP} ({CONTACT})", **(headers or {})}
     gate = next((g for host, g in _HOST_GATES.items() if host in url), None)
     for i in range(tries):

@@ -126,7 +126,7 @@ img,svg{max-width:100%}
 .demo-up{margin:10px 0 0;font-size:var(--fs-caption);color:var(--mu)}
 .demo-go{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;font-weight:600;color:var(--ac)}
 .demo .c-ex{color:#00642f}.demo .c-gd{color:#007273}.demo .c-fr{color:#1c6a99}.demo .c-po{color:#4b5a68}
-:root[data-theme="dark"] .demo .c-ex{color:#86f09f}:root[data-theme="dark"] .demo .c-gd{color:#2dc3b9}:root[data-theme="dark"] .demo .c-fr{color:#6fb6e8}:root[data-theme="dark"] .demo .c-po{color:#a3b2bf}
+:root[data-theme="dark"] .demo .c-ex:not(.demo-score){color:#86f09f}:root[data-theme="dark"] .demo .c-gd:not(.demo-score){color:#2dc3b9}:root[data-theme="dark"] .demo .c-fr:not(.demo-score){color:#6fb6e8}:root[data-theme="dark"] .demo .c-po:not(.demo-score){color:#a3b2bf}
 .sect-alt{background:var(--card)}
 .sect-alt .sect{background:transparent}
 .cols{display:grid;gap:22px 28px;grid-template-columns:1fr}

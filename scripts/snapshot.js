@@ -12,7 +12,8 @@ const KEEP = 3;
 const loadScoring = () => require("./scoring")(["SP", "score", "MODEL_UPDATED", "setCommunity", "bestWindowFor", "winTxt", "LV_TXT", "setFC"]);
 
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")); } catch (e) { return d; } };
-const dayKey = ms => new Date(ms).toISOString().slice(0, 10);
+const CT = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
+const dayKey = ms => CT.format(ms);   // the Louisiana date (a UTC date flips at 6 PM Central)
 
 function main() {
   const latest = readJSON("latest.json", null);
@@ -62,7 +63,7 @@ function main() {
   const old = readJSON("scores-daily.json", {}), model = api.MODEL_UPDATED || null;
   const out = { _model: model };
   if (old._model === model)
-    for (const d of Object.keys(old).filter(k => /^\d{4}-\d\d-\d\d$/.test(k)).sort().slice(-(KEEP - 1)))
+    for (const d of Object.keys(old).filter(k => /^\d{4}-\d\d-\d\d$/.test(k) && k !== dayKey(now)).sort().slice(-(KEEP - 1)))
       if (old[d] && typeof old[d] === "object") out[d] = old[d];
   out[dayKey(now)] = today;
   fs.writeFileSync(path.join(DIR, "scores-daily.json"), JSON.stringify(out));

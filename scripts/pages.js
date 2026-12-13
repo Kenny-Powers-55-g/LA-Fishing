@@ -159,7 +159,7 @@ ${L && L.name ? `<h2>Nearest boat launch</h2><p>${esc(L.name)}, about ${esc(L.mi
     const closed = api.closedNow(P, now), R = api.regFor(k, null);
     const name = P.name, lc = name.toLowerCase();
     const title = clip(`${name} fishing in Louisiana: best spots today`, 75);
-    const desc = clip(`Where ${lc} should bite best in Louisiana right now, scored hourly from water temperature, tide and wind${R ? `, plus the ${lc} limits` : ""}.`, 160);
+    const desc = clip(`Where ${lc} should bite best in Louisiana right now, scored hourly from water temperature, tide, season and catch data${R ? `, plus the ${lc} limits` : ""}.`, 160);
     const fb = best.length && bestTime(best[0][0], k);
     const body = `${crumbs(T, [["Home", "../index.html", ""], ["Fish", "index.html", "spots/index.html"], [name, "", `fish/${k}.html`]])}
 <h1>${esc(name)} fishing in Louisiana</h1>

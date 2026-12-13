@@ -179,7 +179,7 @@ const keys = wp.makeKeys();
     world.status = url => (url.endsWith("-1") ? 410 : url.endsWith("-2") ? 403 : 201);
     await go(DAYTIME);
     if (!goneIds().includes("a")) fail("a device the push service says is gone (410) should be removed");
-    const fb = world.marks.flatMap(m => m.p_sent).find(x => x.device_id === "b");
+    const fb = world.marks.flatMap(m => m.p_sent).filter(x => x.device_id === "b").pop();   // the last save is what stays
     if (!fb || fb.fails !== 1 || Object.keys(fb.sent).length) fail("a refused send should count one failure and record nothing as sent: " + JSON.stringify(fb));
     // ...and is dropped once it has failed 10 times in a row
     devices = devices.map(d => (d.device_id === "b" ? { ...d, fails: 9 } : d));

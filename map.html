@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-0ru+u3XDr+OfDyJoS1gJB8XpWPOS/iAjs0Aq2mOCYCk=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-tVKGwV3Gbb54939MSXjfwYy09Kmqh9vKAaae4Do+bMg=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -877,13 +877,14 @@ function frontInfo(spot,ts=Date.now()){
 // fronts and falling water temperature. Shrimp ride falling tides out, and trout, reds and
 // flounder stack where the marsh drains into bays and passes. Dates move with temperature and
 // river water each year; this is a seasonal guide, not a survey.
-const DOY=ts=>{const d=new Date(ts);return Math.floor((d-new Date(d.getFullYear(),0,0))/864e5)};
+const ctYMD=ts=>CT_DAY.format(ts).split("-").map(Number);   // the Louisiana date, whatever the device's time zone
+const DOY=ts=>{const[y,m,d]=ctYMD(ts);return Math.round((Date.UTC(y,m-1,d)-Date.UTC(y,0,0))/864e5)};
 const ramp=(d,pts)=>{if(d<=pts[0][0]||d>=pts[pts.length-1][0])return 0;for(let i=1;i<pts.length;i++)if(d<=pts[i][0]){const[a,va]=pts[i-1],[b,vb]=pts[i];return va+(vb-va)*(d-a)/(b-a)}return 0};
 const SHRIMP={brownIn:[[41,0],[74,1],[105,1],[130,0]],brownOut:[[121,0],[145,1],[176,1],[206,0]],
  whiteIn:[[135,0],[171,1],[232,1],[273,0]],whiteOut:[[237,0],[283,1],[335,1],[366,0]]};
 const SHRIMP_RES=[.2,.2,.4,.7,.9,.8,.7,.8,.9,1,.9,.5];    // how many shrimp are in the marsh, by month
 function shrimpInfo(c,ts=Date.now()){
- const d=DOY(ts),m=new Date(ts).getMonth(),g=k=>ramp(d,SHRIMP[k]);
+ const d=DOY(ts),m=ctYMD(ts)[1]-1,g=k=>ramp(d,SHRIMP[k]);
  let bo=g("brownOut"),wo=g("whiteOut");const bi=g("brownIn"),wi=g("whiteIn");
  const cold=(c.fphase&&/^post/.test(c.fphase.ph))||(c.dtemp!=null&&c.dtemp<=-2)||(c.temp!=null&&c.temp<=72);
  if(wo>0)wo*=cold?1:.75;                                   // fronts and cooling water push white shrimp out
@@ -1143,9 +1144,11 @@ async function shareScore(spName,spotName,total,labTxt){
  catch(e){msg("Copy this link: "+url)}
 }
 // Links like #trout/barat open a species and spot directly
+// A fish id from a link or storage: SP's own keys only ("constructor" is on every object)
+const isFish=k=>typeof k==="string"&&Object.prototype.hasOwnProperty.call(SP,k);
 function readHash(){
  const m=/^#([a-z]+)\/([A-Za-z0-9_-]+)$/.exec(location.hash||"");
- if(m&&SP[m[1]]&&(!DATA||DATA.spots.some(s=>s.id===m[2]))){sp=m[1];sel=m[2];return true}
+ if(m&&isFish(m[1])&&(!DATA||DATA.spots.some(s=>s.id===m[2]))){sp=m[1];sel=m[2];return true}
  return false;
 }
 function writeHash(){const h=`#${sp}/${sel}`;if(location.hash!==h)try{history.replaceState(null,"",h)}catch(e){}
@@ -1536,7 +1539,7 @@ let CMP=null,CMP_Z=null;
 function fcHours(spot,spId,f,from,to){
  const t0=Date.parse(f.start),ud=userDepth(),S=seaSeries(f),hasW=S.wave.some(v=>v!=null),B=BOATS[boat()],out=[];
  for(let i=0;i<f.temp.length;i++){const ts=t0+i*36e5;if(ts<from)continue;if(ts>to)break;
-  const dark=!SP[spId].night&&(lightNow(spot,ts)==="Night"||lightNow(spot,ts+40*6e4)==="Night");
+  const dark=!SP[spId].night&&(lightNow(spot,ts)==="Night"||lightNow(spot,ts+80*6e4)==="Night"); // Night starts 60 min after sunset: +80 = the hour's end +20
   const r=dark?null:scoreC(spId,fcConditions(spot,f,i,ts,ud),spot.quality||{},ts);
   out.push({ts,v:r&&!r.gate?r.total:null,dark,lv:B?seaLevel(B,S.wind[i],S.gust[i],S.wave[i],hasW):2})}
  return out}
@@ -1550,7 +1553,9 @@ function pickWindow(hs){
  if(!wins.length)return null;
  const safe=wins.filter(w=>w.lv==null||w.lv===2),pool=safe.length?safe:wins,best=pool.reduce((a,b)=>b.v>a.v?b:a);
  const top=wins.reduce((a,b)=>b.v>a.v?b:a),day=new Date(best.from).toDateString(),same=pool.filter(w=>new Date(w.from).toDateString()===day);
- const lo=Math.min(...same.map(w=>w.v)),steady=same.length>=3&&best.v-lo<=3?{from:same[0].from,to:same[same.length-1].to,lo,hi:best.v}:null;
+ // steady only when the boat-safe windows run on without a gap (a no-go stretch in the middle isn't "steady all day")
+ const run=same.every((w,i)=>!i||w.from-same[i-1].from===36e5);
+ const lo=Math.min(...same.map(w=>w.v)),steady=run&&same.length>=3&&best.v-lo<=3?{from:same[0].from,to:same[same.length-1].to,lo,hi:best.v}:null;
  return{...best,safe:safe.length>0,rough:top!==best&&top.v>best.v+2&&top.lv!=null&&top.lv<2?top:null,steady}}
 function bestWindowFor(spot,spId,hours=36){
  const f=FC&&FC.spots&&FC.spots[spot.id];if(!f)return null;
@@ -1682,7 +1687,7 @@ function initLayerPanel(){
  setMoreOpen(open||moreCount()>0,false);
 }
 function initOverlays(){
- let saved=[];try{saved=JSON.parse(localStorage.getItem("la-fish-overlays")||"[]")}catch(e){}
+ let saved=[];try{saved=JSON.parse(localStorage.getItem("la-fish-overlays")||"[]")}catch(e){}if(!Array.isArray(saved))saved=[];
  document.querySelectorAll("#overlays [data-ov]").forEach(cb=>{cb.checked=saved.includes(cb.dataset.ov);cb.onchange=()=>setOverlay(cb.dataset.ov,cb.checked);if(cb.checked)setOverlay(cb.dataset.ov,true)});
  moreCount();if(saved.length)setMoreOpen(true,false);
 }
@@ -2248,7 +2253,7 @@ document.addEventListener("click",e=>{if(e.target.closest("#sheetback"))closeShe
 function ago(iso){const m=Math.round((Date.now()-new Date(iso))/60000);
  return m<1?"just now":m<90?m+" min ago":Math.round(m/60)+" hr ago"}
 const FAV_KEY="la-fish-favs";
-function getFavs(){try{return JSON.parse(localStorage.getItem(FAV_KEY)||"[]")}catch(e){return[]}}
+function getFavs(){try{const a=JSON.parse(localStorage.getItem(FAV_KEY)||"[]");return Array.isArray(a)?a.filter(x=>typeof x==="string"):[]}catch(e){return[]}}
 function toggleFav(id){let f=getFavs();if(f.includes(id))f=f.filter(x=>x!==id);else f.push(id);localStorage.setItem(FAV_KEY,JSON.stringify(f));render()}
 function confClass(cov){return cov>=0.75?"":cov>=0.5?"low":"bad"}
 // How old the readings behind a score are: the middle age of the sources it used, in minutes
@@ -2400,7 +2405,7 @@ const AREAS=[
 const SU_FISH=["redfish","trout","flounder","drum","sheepshead","bass","crappie","mahi"];
 const SETUP_KEY="oc-setup",AREA_KEY="oc-area";
 let DAILY=null,SU={step:1,fish:"redfish",area:null,more:false};
-const ymd=ms=>new Date(ms).toISOString().slice(0,10);
+const ymd=ms=>CT_DAY.format(ms);   // Louisiana date, the same key scripts/snapshot.js writes
 function isSetupDone(){try{return localStorage.getItem(SETUP_KEY)==="1"}catch(e){return true}}
 function getArea(){let a="";try{a=localStorage.getItem(AREA_KEY)||""}catch(e){}return AREAS.some(x=>x.k===a)?a:null}
 function areaOf(s){if(s.zone==="offshore")return"offshore";let best=null,bd=1e9;
@@ -2530,7 +2535,9 @@ function renderBestBets(){
    <span class="bb-t"><b>${esc(o.x.name)}</b><span class="note">${esc(BBDAY==="now"?(o.reason||lab(o.v)):lab(o.v))}${o.win?` · best ${esc(BBDAY==="now"?winPlain(o.win):o.win)}${BBDAY==="now"?thenChip(o.wlv):""}`:""}${o.mi!=null?` · ${Math.round(o.mi)} mi`:""}</span>${o.lv===0&&o.why?`<span class="note bb-why">${esc(o.why)}</span>`:""}${d!=null&&d!==0?`<span class="bb-tr ${d>0?"up":"dn"}">${d>0?"▲":"▼"} ${Math.abs(d)} vs yesterday</span>`:""}</span>
    ${boatChip(o.lv,true,BBDAY==="now")}</button></li>`};
  const shown=BBALL?ok.slice(0,40):ok.slice(0,5);
- $("bblist").innerHTML=shown.map(row).join("");
+ // Saved spots further down the list or too rough for the boat, kept hidden for the Saved tab (mapui.js)
+ const fv=getFavs(),ids=new Set(shown.map(o=>o.x.id)),xfav=BBALL?[...ok,...rough].filter(o=>fv.includes(o.x.id)&&!ids.has(o.x.id)):[];
+ $("bblist").innerHTML=shown.map(row).join("")+xfav.map(o=>row(o).replace("<li>",'<li data-xfav="1" hidden>')).join("");
  const more=$("bbmore");more.hidden=ok.length<=5;more.textContent=BBALL?"Show fewer":`Show all ${ok.length}`;
  const ng=$("bbnogo");ng.hidden=!rough.length||boat()==="none"
  if(rough.length){ng.querySelector("summary").textContent=`Too rough for your ${BOAT_SHORT[boat()]||"boat"} (${rough.length})`;ng.querySelector("ol").innerHTML=rough.slice(0,20).map(row).join("")}
@@ -3097,8 +3104,8 @@ async function showLogPhotos(root){for(const el of root.querySelectorAll("[data-
  try{if(!PHOTO_URLS[id]){const b=await getPhoto(id);if(!b){el.remove();continue}PHOTO_URLS[id]=URL.createObjectURL(b)}
   el.innerHTML=`<img alt="Catch photo" src="${PHOTO_URLS[id]}">`}catch(e){el.remove()}}}
 // What today's model says about a logged trip (only for catches saved with their full conditions)
-function rescore(L){if(!L.cond||!SP[L.sp])return null;const was=TUNE_ON;TUNE_ON=false;COMM_PLAIN=true;
- try{const r=scoreC(L.sp,L.cond,{not_applicable:L.na||[]},Date.parse(L.savedAt)||Date.now());return r.gate?null:r.total}catch(e){return null}finally{TUNE_ON=was;COMM_PLAIN=false}}
+function rescore(L){if(!L.cond||!isFish(L.sp))return null;const was=TUNE_ON;TUNE_ON=false;COMM_PLAIN=true;
+ try{const r=scoreC(L.sp,L.cond,{not_applicable:L.na||[],estimated:L.est||[]},Date.parse(L.savedAt)||Date.now());return r.gate?null:r.total}catch(e){return null}finally{TUNE_ON=was;COMM_PLAIN=false}}
 // Open the catch form already filled in for this fish and spot
 function quickLog(spId,spotId){setMapFull(false);showPanel("log");logFormOpen(true);
  setTimeout(()=>{const a=$("logSp"),b=$("logSpot");if(SP[spId])a.value=spId;if(DATA.spots.some(x=>x.id===spotId))b.value=spotId;$("logDate").value=localDate();sharePreview();renderCommunity();
@@ -3106,13 +3113,13 @@ function quickLog(spId,spotId){setMapFull(false);showPanel("log");logFormOpen(tr
 const LOG_KEY="la-fish-catches-v1";
 // The log can arrive from another device or a backup file, so each entry is cleaned when read
 function cleanLog(L,i){if(!L||typeof L!=="object")return null;
- const num=v=>v==null||v===""||!isFinite(+v)?null:+v,pos=v=>{const n=num(v);return n==null||n<0?null:n},txt=(v,n)=>v==null?v:String(v).replace(/[<>"`]/g,"").slice(0,n),S=L.snap&&typeof L.snap==="object"?L.snap:null;
+ const num=v=>v==null||v===""||!isFinite(+v)?null:+v,pos=v=>{const n=num(v);return n==null||n<0?null:n},txt=(v,n)=>v==null?v:String(v).slice(0,n),S=L.snap&&typeof L.snap==="object"?L.snap:null;
  return{...L,id:/^[\w.-]{1,40}$/.test(String(L.id))?L.id:"x"+i,sp:txt(L.sp,40),spot:txt(L.spot,40),date:/^\d{4}-\d\d-\d\d$/.test(L.date)?L.date:"",
   depth:num(L.depth),scoreAtLog:num(L.scoreAtLog),result:["caught","slow","none"].includes(L.result)?L.result:"none",
   snap:S?{...S,temp:num(S.temp),wind:num(S.wind),tide:txt(S.tide,30),pres:txt(S.pres,30),clar:txt(S.clar,30)}:L.snap,
   lenIn:pos(L.lenIn),lbs:pos(L.lbs),kept:pos(L.kept),released:pos(L.released),bait:txt(L.bait,60),amount:txt(L.amount,80),notes:txt(L.notes,240),
   photo:!!L.photo,cond:L.cond&&typeof L.cond==="object"?deepClean(JSON.parse(JSON.stringify(L.cond))):null,shared:AREAS.some(a=>a.k===L.shared)?L.shared:null,
-  na:Array.isArray(L.na)?L.na.filter(x=>typeof x==="string").slice(0,30):null}}
+  na:Array.isArray(L.na)?L.na.filter(x=>typeof x==="string").slice(0,30):null,est:Array.isArray(L.est)?L.est.filter(x=>typeof x==="string").slice(0,30):null}}
 function getLogs(){try{const a=JSON.parse(localStorage.getItem(LOG_KEY)||"[]");return Array.isArray(a)?a.map(cleanLog).filter(Boolean):[]}catch(e){return[]}}
 function keepStorage(){try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().then(p=>{KEEP_OK=p}).catch(()=>{})}catch(e){}}
 let KEEP_OK=false;
@@ -3377,9 +3384,9 @@ const SP_GROUPS=[["salt","Saltwater inshore"],["fresh","Freshwater"],["off","Off
 const spGroup=k=>FRESH_SP.has(k)?"fresh":(SP[k].zone==="offshore"?"off":"salt");
 const QUICK_DEFAULT=["redfish","trout","flounder","bass","crappie","yft","snapper"];
 // ---- Personal: the fish you target most (synced), and where you left off (this device only) ----
-function getMyFish(){try{const a=JSON.parse(localStorage.getItem("oc-myfish")||"[]");return Array.isArray(a)?a.filter(k=>SP[k]).slice(0,12):[]}catch(e){return[]}}
+function getMyFish(){try{const a=JSON.parse(localStorage.getItem("oc-myfish")||"[]");return Array.isArray(a)?a.filter(isFish).slice(0,12):[]}catch(e){return[]}}
 function setMyFish(a){try{localStorage.setItem("oc-myfish",JSON.stringify(a.filter(k=>SP[k])))}catch(e){}}
-function getLast(){try{const o=JSON.parse(localStorage.getItem("oc-last")||"null");return o&&SP[o.sp]?o:null}catch(e){return null}}
+function getLast(){try{const o=JSON.parse(localStorage.getItem("oc-last")||"null");return o&&isFish(o.sp)?o:null}catch(e){return null}}
 function myFishCard(show){const c=$("myfishcard");if(!c)return;
  if(!show){c.hidden=true;return}
  const pickd=new Set(getMyFish().length?getMyFish():[sp]);
@@ -3394,7 +3401,7 @@ function myFishCard(show){const c=$("myfishcard");if(!c)return;
 function countView(){let n=0,asked=false;try{asked=localStorage.getItem("oc-myfish-asked")==="1"||getMyFish().length>0;n=+(sessionStorage.getItem("oc-views")||0)+1;sessionStorage.setItem("oc-views",n)}catch(e){return}
  if(!isSetupDone()){if(n===3)renderBestBets();return}
  if(!asked&&n===3)myFishCard(true)}
-function getRecent(){try{return JSON.parse(localStorage.getItem("oc-recent-sp")||"[]").filter(k=>SP[k])}catch(e){return[]}}
+function getRecent(){try{const a=JSON.parse(localStorage.getItem("oc-recent-sp")||"[]");return Array.isArray(a)?a.filter(isFish):[]}catch(e){return[]}}
 function setSpecies(k){if(!SP[k])return;sp=k;ocEvent("fish:"+k);
  {const cur=DATA&&DATA.spots.find(x=>x.id===sel);if(cur&&(SP[k].zone||"inshore")!==(cur.zone||"inshore"))sel=bestSpotId(k)}   // offshore fish at an inshore spot (or the reverse)
  try{localStorage.setItem("oc-recent-sp",JSON.stringify([k,...getRecent().filter(x=>x!==k)].slice(0,6)))}catch(e){}render()}
@@ -3480,18 +3487,27 @@ function localBlob(){const o={};for(const k of SYNC_KEYS){try{const v=localStora
 (()=>{try{const S=window.Storage&&Storage.prototype;if(!S||S.__oc)return;S.__oc=1;const set=S.setItem,rem=S.removeItem;
  S.setItem=function(k,v){set.call(this,k,v);if(this===window.localStorage){if(SYNC_KEYS.includes(k))acctDirty();try{if(pushWatches(k))pushDirty()}catch(e){}}};
  S.removeItem=function(k){rem.call(this,k);if(this===window.localStorage){if(SYNC_KEYS.includes(k))acctDirty();try{if(pushWatches(k))pushDirty()}catch(e){}}}}catch(e){}})();
-function acctDirty(){if(!ACCT.user||ACCT.applying)return;clearTimeout(ACCT.timer);ACCT.state="busy";acctUI();ACCT.timer=setTimeout(acctPush,1200)}
+// A change not yet saved to the account is remembered across reloads ("oc-dirty-<user>"), so the next load merges it
+// in instead of replacing it with the older copy in the account.
+const dirtyKey=()=>ACCT.user?"oc-dirty-"+ACCT.user.id:null,isDirty=()=>{try{return!!localStorage.getItem(dirtyKey())}catch(e){return false}};
+function acctDirty(){if(!ACCT.user||ACCT.applying)return;try{localStorage.setItem(dirtyKey(),"1")}catch(e){}clearTimeout(ACCT.timer);ACCT.state="busy";acctUI();ACCT.timer=setTimeout(acctPush,1200)}
 async function acctPush(){
  if(!ACCT.user)return;
- const {error}=await ACCT.sb.from("oc_user_data").upsert({user_id:ACCT.user.id,data:localBlob(),updated_at:new Date().toISOString()});
+ const uid=ACCT.user.id;
+ // Another device may have saved since this one last read the account: merge its copy in first, so a device left
+ // open for days doesn't overwrite what was saved elsewhere (lists are merged by id; this device's settings win).
+ const cur=await ACCT.sb.from("oc_user_data").select("data,updated_at").eq("user_id",uid).maybeSingle();
+ if(!cur.error&&cur.data&&cur.data.data&&cur.data.updated_at!==ACCT.seen){applyBlob(mergeBlobs(cur.data.data,localBlob(),true))}
+ const at=new Date().toISOString();
+ const {error}=cur.error?cur:await ACCT.sb.from("oc_user_data").upsert({user_id:uid,data:localBlob(),updated_at:at});
  if(error){ACCT.state="err";ACCT.msg=/oc_user_data_size/.test(error.message||"")?"Your account is full (about 1 MB, roughly 650 logged trips). Download a backup under My catches, then delete old trips so your changes can be saved again."
   :navigator.onLine?"Couldn't save to your account. It will try again with your next change.":"Offline: changes are kept on this device and saved when you're back online."}
- else{ACCT.state="ok";ACCT.msg="";ACCT.last=Date.now()}
+ else{ACCT.state="ok";ACCT.msg="";ACCT.last=Date.now();ACCT.seen=at;try{localStorage.removeItem("oc-dirty-"+uid)}catch(e){}}
  acctUI();
 }
-const pj=(v,d)=>{try{return v==null?d:JSON.parse(v)}catch(e){return d}};
-function mergeBlobs(remote,local){ // first sign-in on a device: keep everything from both
- const out={...local,...remote},byId=(a,b)=>{const m=new Map();for(const x of[...a,...b])if(x&&x.id!=null&&!m.has(String(x.id)))m.set(String(x.id),x);return[...m.values()]};
+const pj=(v,d)=>{try{const x=v==null?d:JSON.parse(v);return Array.isArray(d)&&!Array.isArray(x)?d:x}catch(e){return d}};   // a list stays a list
+function mergeBlobs(remote,local,localWins){ // keep everything from both (first sign-in on a device, or unsaved changes)
+ const out=localWins?{...remote,...local}:{...local,...remote},byId=(a,b)=>{const m=new Map();for(const x of[...a,...b])if(x&&x.id!=null&&!m.has(String(x.id)))m.set(String(x.id),x);return[...m.values()]};
  out["la-fish-favs"]=JSON.stringify([...new Set([...pj(remote["la-fish-favs"],[]),...pj(local["la-fish-favs"],[])])]);
  out["la-fish-myspots"]=JSON.stringify(byId(pj(remote["la-fish-myspots"],[]),pj(local["la-fish-myspots"],[])));
  if(remote["oc-alerts"]||local["oc-alerts"])out["oc-alerts"]=JSON.stringify(byId(pj(remote["oc-alerts"],[]),pj(local["oc-alerts"],[])).slice(0,20));
@@ -3517,12 +3533,18 @@ function refreshAfterSync(){
 }
 async function acctPull(){
  const u=ACCT.user;if(!u)return;ACCT.state="busy";acctUI();
- const {data,error}=await ACCT.sb.from("oc_user_data").select("data").eq("user_id",u.id).maybeSingle();
+ const {data,error}=await ACCT.sb.from("oc_user_data").select("data,updated_at").eq("user_id",u.id).maybeSingle();
  if(error){ACCT.state="err";ACCT.msg="Couldn't load your account data. Is supabase/setup.sql set up?";acctUI();return}
- const remote=data&&data.data,flag="oc-merged-"+u.id,first=!localStorage.getItem(flag),local=localBlob();
- const blob=!remote?local:first?mergeBlobs(remote,local):remote;
- applyBlob(blob);try{localStorage.setItem(flag,"1")}catch(e){}
- if(!remote||first)await acctPush();else{ACCT.state="ok";ACCT.last=Date.now();acctUI()}
+ const remote=data&&data.data,flag="oc-merged-"+u.id,first=!localStorage.getItem(flag),dirty=isDirty();
+ // Personal data left on this device by a different account (its session ended without Sign out) is not merged
+ // into this one: this account's own copy replaces it.
+ let owner=null;try{owner=localStorage.getItem("oc-owner")}catch(e){}
+ const foreign=owner&&owner!==u.id,local=localBlob();
+ if(foreign)for(const k of PERSONAL_KEYS)delete local[k];
+ const blob=!remote?local:dirty&&!foreign?mergeBlobs(remote,local,true):first&&!foreign?mergeBlobs(remote,local):remote;
+ ACCT.seen=data&&data.updated_at;
+ applyBlob(blob);try{localStorage.setItem(flag,"1");localStorage.setItem("oc-owner",u.id)}catch(e){}
+ if(!remote||(first&&!foreign)||(dirty&&!foreign))await acctPush();else{try{localStorage.removeItem("oc-dirty-"+u.id)}catch(e){}ACCT.state="ok";ACCT.last=Date.now();acctUI()}
 }
 // integrity: the browser refuses the file if the CDN ever serves anything but this exact version
 function loadScript(src,integrity){return new Promise(res=>{const el=document.createElement("script");el.src=src;
@@ -3550,7 +3572,9 @@ async function acctLoad(){
   "sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK");
  if(!window.supabase||!window.supabase.createClient){ACCT.state="err";ACCT.msg="Accounts can't load right now (offline?). Your data is still on this device.";acctUI();return}
  setTimeout(renderFriends,0);
- ACCT.sb=window.supabase.createClient(c.supabaseUrl,c.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"implicit"}});
+ ACCT.sb=window.supabase.createClient(c.supabaseUrl,c.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"pkce"}});
+ // pkce: a sign-in link only works in the browser that asked for it, so a link carrying someone else's tokens
+ // (#access_token=...) can't sign this browser into their account and pull this device's data into it.
  ACCT.sb.auth.onAuthStateChange((ev,session)=>{
   const u=session&&session.user||null,changed=(u&&u.id)!==(ACCT.user&&ACCT.user.id);ACCT.user=u;
   if(ev==="PASSWORD_RECOVERY"){ACCT.recovery=true;setTimeout(openAcct,0)}
@@ -3559,7 +3583,9 @@ async function acctLoad(){
   if(u&&changed)setTimeout(async()=>{await acctPull();await loadSocial();if($("acctdlg").open)renderAcct()},0);   // don't call Supabase inside this callback
   if(ev==="SIGNED_IN"&&$("acctdlg").open)renderAcct();
  });
- addEventListener("online",()=>{if(ACCT.user&&ACCT.state==="err")acctPush()});
+ addEventListener("online",()=>{if(ACCT.user&&(ACCT.state==="err"||isDirty()))acctPush()});
+ // Closing the app within a moment of a change: save it now rather than wait for the timer
+ addEventListener("pagehide",()=>{if(ACCT.user&&ACCT.timer&&isDirty()){clearTimeout(ACCT.timer);ACCT.timer=null;acctPush()}});
 }
 function acctUI(){
  const b=$("acctbtn");if(!b||b.hidden)return;
@@ -3986,8 +4012,13 @@ function renderAcct(){
  const sb=$("acctstats");if(sb){sb.onclick=openStats;
   if(ACCT.admin===true)sb.hidden=false;
   else if(ACCT.admin===undefined){ACCT.admin=null;ACCT.sb.rpc("oc_am_admin").then(r=>{ACCT.admin=r.data===true;const b=$("acctstats");if(b&&ACCT.admin)b.hidden=false},()=>{ACCT.admin=false})}}
- $("acctsync").onclick=async()=>{await acctPush();await acctPull();await loadSocial();renderAcct()};
- $("acctout").onclick=async()=>{clearTimeout(ACCT.timer);ACCT.admin=undefined;if(ACCT.state==="busy")await acctPush();await ACCT.sb.auth.signOut();ACCT.user=null;clearSocial();applyBlob({},PERSONAL_KEYS);acctUI();renderAcct()};
+ $("acctsync").onclick=async()=>{clearTimeout(ACCT.timer);await acctPull();await loadSocial();renderAcct()};
+ $("acctout").onclick=async()=>{clearTimeout(ACCT.timer);ACCT.admin=undefined;
+  // Unsaved changes are saved first; if that fails, signing out would delete them from this device, so ask
+  if(isDirty()||ACCT.state==="busy"||ACCT.state==="err"){await acctPush();
+   if(isDirty()&&!confirm("Your latest changes couldn't be saved to your account (offline?). Signing out removes them from this device. Sign out anyway?")){renderAcct();return}}
+  const uid=ACCT.user&&ACCT.user.id;await ACCT.sb.auth.signOut();ACCT.user=null;clearSocial();applyBlob({},PERSONAL_KEYS);
+  try{localStorage.removeItem("oc-owner");if(uid)localStorage.removeItem("oc-dirty-"+uid)}catch(e){}acctUI();renderAcct()};
  $("acctdel").onclick=async e=>{const b=e.currentTarget;
   if(!b.classList.contains("confirm")){b.classList.add("confirm");b.textContent="Delete everything?";setTimeout(()=>{if(b.isConnected){b.classList.remove("confirm");b.textContent="Delete account"}},5000);return}
   b.disabled=true;const {error}=await ACCT.sb.rpc("oc_delete_me");
@@ -4164,20 +4195,20 @@ async function load(isRefresh){
    const depthV=$("logDepth").value===""?null:+$("logDepth").value;
    // Only today's conditions are known, so a score and snapshot are stored only for today's date
    const isToday=$("logDate").value===localDate();
-   let scoreAtLog=null,snap=null,factors=null,cond=null,na=null;
+   let scoreAtLog=null,snap=null,factors=null,cond=null,na=null,est=null;
    if(spot&&isToday){
     const was=TUNE_ON;TUNE_ON=false;COMM_PLAIN=true;    // store the plain model, not a tuned one
     let r;try{r=score(spv,spot,Date.now(),depthV??userDepth())}finally{TUNE_ON=was;COMM_PLAIN=false}
     if(!r.gate){scoreAtLog=r.total;factors=Object.fromEntries(r.rows.map(x=>[x.k,Math.round(x.v*100)/100]))}
     const C=spot.conditions||{};snap={temp:C.temp,sal:C.sal,wind:C.wind,tide:C.tide,pres:C.pres,clar:C.clar,wave:C.wave,moon:moonLabel(moonPhase())};
     // everything the score used, so this trip can be re-scored when the model improves
-    cond=condFor(spot,Date.now(),depthV??userDepth());na=(spot.quality||{}).not_applicable||[];
+    cond=condFor(spot,Date.now(),depthV??userDepth());na=(spot.quality||{}).not_applicable||[];est=(spot.quality||{}).estimated||[];
    }
    const nv=id=>{const v=$(id).value;return v===""||!isFinite(+v)||+v<0?null:+v};
    const photoFile=$("logPhoto").files&&$("logPhoto").files[0];
    const entry={id:Date.now(),sp:spv,spot:spotId,date:$("logDate").value,depth:depthV,result:$("logResult").value,
     lenIn:nv("logLen"),lbs:nv("logLbs"),kept:nv("logKept"),released:nv("logRel"),bait:($("logBait").value||"").trim().slice(0,60),
-    notes:($("logNotes").value||"").slice(0,240),scoreAtLog,snap,factors,cond,na,photo:!!photoFile,savedAt:new Date().toISOString()};
+    notes:($("logNotes").value||"").slice(0,240),scoreAtLog,snap,factors,cond,na,est,photo:!!photoFile,savedAt:new Date().toISOString()};
    // Anonymous community report: only the fish, the big area, the result and how the readings graded
    const shareTo=$("logShare").checked&&!$("anonShare").hidden?shareArea(spot,isToday,factors):null;
    if(shareTo){entry.shared=shareTo;queueReport({sp:spv,region:shareTo,result:entry.result,score:scoreAtLog,factors})}

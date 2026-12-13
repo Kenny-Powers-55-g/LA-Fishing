@@ -5,7 +5,7 @@ const V = "la-fishing-v85";
 const CDN_CACHE = "la-fishing-cdn-v2";          // kept across app versions
 const TILE_CACHE = "la-fishing-tiles";          // map areas saved for offline (kept too)
 const TILE_RE = /^https:\/\/(gis\.charttools\.noaa\.gov|gis\.ngdc\.noaa\.gov)\/.*(\/tile\/|exportImage)/;
-const ASSETS = ["./", "index.html", "map.html", "tokens.css", "app.css", "mapui.css", "mapui.js", "fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "about.html", "contact.html", "terms.html", "privacy.html", "site.css", "site.js", "count.js", "forward.js", "board.js", "track.js", "hero.jpg", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon.svg", "apple-touch-icon.png"];
+const ASSETS = ["./", "index.html", "map.html", "tokens.css", "app.css", "mapui.css", "mapui.js", "fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "about.html", "contact.html", "terms.html", "privacy.html", "site.css", "site.js", "count.js", "forward.js", "board.js", "track.js", "hero.jpg", "hero-800.webp", "hero-1200.webp", "hero-1600.webp", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon.svg", "apple-touch-icon.png"];
 const DATA_RE = /\/(latest|forecast|status|history|scores-daily|board|ocean|rigs|reefs|launches|tropical|deadzone|community)\.json$/;
 const CDN_RE = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm\/@supabase)\//;
 const SLOW_MS = 4000;                            // give up waiting on the network after this
@@ -36,12 +36,17 @@ function networkFirst(req, key, fallback) {
       : new Request(req, { cache: "no-cache" });
   } catch (e) {}
   const net = fetch(fresh).then(r => {
+    // A page that redirects (/spots -> /spots/): fetch() followed it, and a browser won't take a followed
+    // redirect as a page load, so send the browser there itself
+    if (r.redirected && req.mode === "navigate") return Response.redirect(r.url, 302);
     if (r.ok) { const c = r.clone(); caches.open(V).then(x => x.put(key, c)); }
     return r;
   });
   const saved = () => caches.match(key).then(m => m || (fallback ? fallback() : undefined));
+  // A server error (say a GitHub Pages 503) counts as no answer when a saved copy exists
+  const good = net.then(r => (r.ok || (r.status >= 300 && r.status < 400) ? r : caches.match(key).then(m => m || r)));
   const slow = new Promise(res => setTimeout(res, SLOW_MS)).then(() => caches.match(key));
-  return Promise.race([net.catch(saved), slow.then(m => m || net.catch(saved))])
+  return Promise.race([good.catch(saved), slow.then(m => m || good.catch(saved))])
     .then(r => r || saved());
 }
 
@@ -81,9 +86,13 @@ self.addEventListener("fetch", e => {
     return;
   }
 
-  // App shell
-  e.respondWith(networkFirst(req, req,
-    req.mode === "navigate" ? () => caches.match(u.pathname.endsWith("/map.html") ? "map.html" : "index.html") : null));
+  // App shell. Offline, a page that wasn't saved gets the saved home page; in a subfolder (spots/, fish/) that's
+  // a redirect to it, since the home page's relative links (site.css, images) would break under spots/.
+  const scope = new URL(self.registration.scope);
+  const offline = () => u.pathname.endsWith("/map.html") ? caches.match("map.html")
+    : u.pathname.slice(0, u.pathname.lastIndexOf("/") + 1) === scope.pathname ? caches.match("index.html")
+    : Response.redirect(new URL("index.html", scope).href, 302);
+  e.respondWith(networkFirst(req, req, req.mode === "navigate" ? offline : null));
 });
 
 // Phone notifications (sent by scripts/push.js): show each one, and open the spot it's about when tapped.

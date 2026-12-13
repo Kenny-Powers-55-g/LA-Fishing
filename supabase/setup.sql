@@ -117,12 +117,12 @@ begin
   if who is not null then
     b := kind || ':' || who::text;
   else
-    -- Same address rules as oc_report_catch(): only Cloudflare's header, IPv6 counted by its /64 network
+    -- Same address rules as oc_report_catch(): only Cloudflare's header, IPv6 counted by its /48 network (one home or office often has many /64s)
     insert into public.oc_report_salt (day, salt) values (current_date, gen_random_uuid()::text) on conflict (day) do nothing;
     select rs.salt into s from public.oc_report_salt rs where rs.day = current_date;
     ip := nullif(trim(coalesce(hdr ->> 'cf-connecting-ip', '')), '');
     begin
-      net := case when ip is null then null when family(ip::inet) = 6 then network(set_masklen(ip::inet, 64))::text else host(ip::inet) end;
+      net := case when ip is null then null when family(ip::inet) = 6 then network(set_masklen(ip::inet, 48))::text else host(ip::inet) end;
     exception when others then
       net := null;
     end;
@@ -198,6 +198,19 @@ create table if not exists public.oc_friends (
 create unique index if not exists oc_friends_pair
   on public.oc_friends (least(requester, addressee), greatest(requester, addressee));
 
+-- How many friend requests the person asking has waiting (a policy can't count rows of its own table directly)
+create or replace function public.oc_pending_sent()
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::integer from public.oc_friends where requester = (select auth.uid()) and status = 'pending';
+$$;
+revoke all on function public.oc_pending_sent() from public, anon;
+grant execute on function public.oc_pending_sent() to authenticated;
+
 alter table public.oc_friends enable row level security;
 drop policy if exists "see own friendships"   on public.oc_friends;
 drop policy if exists "send friend requests"  on public.oc_friends;
@@ -206,7 +219,8 @@ drop policy if exists "end friendships"       on public.oc_friends;
 create policy "see own friendships" on public.oc_friends for select to authenticated
   using ((select auth.uid()) in (requester, addressee));
 create policy "send friend requests" on public.oc_friends for insert to authenticated
-  with check ((select auth.uid()) = requester and status = 'pending');
+  with check ((select auth.uid()) = requester and status = 'pending'
+              and public.oc_pending_sent() < 20);   -- requests sent by id skip oc_find_user's daily limit
 create policy "accept friend requests" on public.oc_friends for update to authenticated
   using ((select auth.uid()) = addressee) with check ((select auth.uid()) = addressee);
 create policy "end friendships" on public.oc_friends for delete to authenticated
@@ -415,9 +429,9 @@ begin
   -- x-forwarded-for is not used, because a sender can write whatever they like into it.
   ip := nullif(trim(coalesce(hdr ->> 'cf-connecting-ip', '')), '');
   -- A phone on IPv6 can use a fresh address for every request, but they all share their network's
-  -- first 64 bits, so an IPv6 sender is counted by that /64 network. IPv4 is counted by address.
+  -- first 48 bits, so an IPv6 sender is counted by that /48 network. IPv4 is counted by address.
   begin
-    net := case when ip is null then null when family(ip::inet) = 6 then network(set_masklen(ip::inet, 64))::text else host(ip::inet) end;
+    net := case when ip is null then null when family(ip::inet) = 6 then network(set_masklen(ip::inet, 48))::text else host(ip::inet) end;
   exception when others then
     net := null;                          -- not an address at all: count it with the unknowns
   end;
@@ -650,10 +664,10 @@ begin
     delete from public.oc_report_salt where day < current_date;
     insert into public.oc_report_salt (day, salt) values (current_date, gen_random_uuid()::text) on conflict (day) do nothing;
     select rs.salt into s from public.oc_report_salt rs where rs.day = current_date;
-    -- Same address rules as oc_report_catch(): only Cloudflare's header, IPv6 counted by its /64 network
+    -- Same address rules as oc_report_catch(): only Cloudflare's header, IPv6 counted by its /48 network (one home or office often has many /64s)
     ip := nullif(trim(coalesce(hdr ->> 'cf-connecting-ip', '')), '');
     begin
-      net := case when ip is null then null when family(ip::inet) = 6 then network(set_masklen(ip::inet, 64))::text else host(ip::inet) end;
+      net := case when ip is null then null when family(ip::inet) = 6 then network(set_masklen(ip::inet, 48))::text else host(ip::inet) end;
     exception when others then
       net := null;
     end;
@@ -842,7 +856,8 @@ stable
 security definer
 set search_path = ''
 as $$
-  select exists (select 1 from public.oc_friends f
+  -- Answers only about the person asking, so it can't be used to map who is friends with whom
+  select (select auth.uid()) in (a, b) and exists (select 1 from public.oc_friends f
                   where f.status = 'accepted'
                     and ((f.requester = a and f.addressee = b) or (f.requester = b and f.addressee = a)));
 $$;
@@ -872,7 +887,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select count(*)::integer from public.oc_trips where owner = who and day >= current_date - 1;
+  select count(*)::integer from public.oc_trips where owner = who and who = (select auth.uid()) and day >= current_date - 1;
 $$;
 revoke all on function public.oc_upcoming_trips(uuid) from public, anon;
 grant execute on function public.oc_upcoming_trips(uuid) to authenticated;
@@ -904,8 +919,10 @@ alter table public.oc_trip_going enable row level security;
 drop policy if exists "see who's going" on public.oc_trip_going;
 drop policy if exists "join a trip"     on public.oc_trip_going;
 drop policy if exists "leave a trip"    on public.oc_trip_going;
+-- On a trip you can see, you see yourself and your own friends going (not strangers who are friends of the owner)
 create policy "see who's going" on public.oc_trip_going for select to authenticated
-  using (exists (select 1 from public.oc_trips t where t.id = trip_id));      -- the trip's own policy decides
+  using (exists (select 1 from public.oc_trips t where t.id = trip_id)
+         and ((select auth.uid()) = user_id or public.oc_are_friends((select auth.uid()), user_id)));
 create policy "join a trip" on public.oc_trip_going for insert to authenticated
   with check ((select auth.uid()) = user_id and exists (select 1 from public.oc_trips t where t.id = trip_id and t.day >= current_date - 1));
 create policy "leave a trip" on public.oc_trip_going for delete to authenticated
