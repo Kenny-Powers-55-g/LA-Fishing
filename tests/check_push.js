@@ -220,7 +220,7 @@ const keys = wp.makeKeys();
       fs.writeFileSync(path.join(dir2, "forecast.json"), JSON.stringify({ spots: {} }));
       const secretish = "fcm.googleapis.com/fcm/send/dQw4w9WgXcQ:APA91bHPRgkF3JUikC4ENAHEeMrd41Zxv3hVZjC9KtT8OvPVGJ";
       const lines = [];
-      await push.run({ env: { SUPABASE_SECRET_KEY: "sb_secret_test", VAPID_PRIVATE_KEY: keys.privateKey }, dir: dir2, log: m => lines.push(m),
+      await push.run({ now: Date.UTC(2026, 11, 13, 18), env: { SUPABASE_SECRET_KEY: "sb_secret_test", VAPID_PRIVATE_KEY: keys.privateKey }, dir: dir2, log: m => lines.push(m),
         config: { url: "https://example.supabase.co", pushKey: keys.publicKey },
         fetchFn: async (url, o = {}) => url.includes("/oc_push_devices") ? new Response(JSON.stringify([{ device_id: "q", ...sub(99), watch: {}, sent: {}, fails: 0 }]), { status: 200 })
           : url.includes("/rpc/") ? new Response(null, { status: 204 }) : new Response(`Invalid registration ${secretish}`, { status: 400 }) });
