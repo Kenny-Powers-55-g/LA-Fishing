@@ -10,10 +10,12 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
 
 - `index.html` is the landing page, with `about.html`, `contact.html`, `terms.html` and `privacy.html`. They share `site.css`
   and `site.js`; `forward.js` sends old app links (deep links, sign-in links, installed icons) on to the app.
-- `map.html` is the app itself: the page's markup. Its code is in three files, loaded in this order: `scoring.js` (the
+- `map.html` is the app itself: the page's markup. Its code is in four files, loaded in this order: `scoring.js` (the
   scoring model: every fish's factors, seasons, the score, best windows, size and bag limits, areas and tuning; the
-  hourly scripts run the same file), `app.js` (the map, panels, accounts) and `mapui.js` (the newer panel layout).
-  The deploy stamps `map.html`, `scoring.js` and `app.js` with one build id; if a cache ever hands over files from
+  hourly scripts run the same file), `account.js` (sign-in, syncing between devices, friends, trips, the bot check),
+  `app.js` (the map and panels) and `mapui.js` (the newer panel layout). `node scripts/accountflows.js` runs the
+  account flows in a browser against a stand-in for Supabase, for before/after comparisons.
+  The deploy stamps `map.html`, `scoring.js`, `account.js` and `app.js` with one build id; if a cache ever hands over files from
   different deploys, the page reloads once. A new script file must go in `sw.js` `ASSETS` and the
   `cp` list in `.github/workflows/update.yml` (`node tests/check_site.js` checks).
 - The app's styles are in `tokens.css` (the design system: colours, type scale, spacing, light/dark/boat palettes; custom properties only) and `app.css` (everything else). Change colours and sizes in `tokens.css`.
