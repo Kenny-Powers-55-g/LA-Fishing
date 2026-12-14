@@ -4,13 +4,18 @@
 // where it came from as a site name like "google" (never the full address); and, in the app, which fish, spots and
 // parts were looked at, once per visit each. No cookies, no ids, never the person's sign-in.
 // Nothing is counted when the browser asks not to be tracked (Do Not Track or Global Privacy Control), on a
-// device where the owner switched counting off (Site stats), or without a Supabase project in config.js.
+// device where the owner switched counting off (Site stats), for automated browsers and crawlers, or without a
+// Supabase project in config.js.
 (function () {
   "use strict";
   var c = window.OC_CONFIG || {}, url = null;
   try { url = new URL(c.supabaseUrl).origin + "/rest/v1/rpc/oc_count"; } catch (e) {}
   var off = !url || !c.supabaseKey || navigator.globalPrivacyControl === true || navigator.doNotTrack === "1" || window.doNotTrack === "1";
   try { if (localStorage.getItem("oc-nocount") === "1") off = true; } catch (e) {}
+  // Not people: automated browsers (test scripts, page checkers) and search-engine and link-preview crawlers. A
+  // crawler runs the page with empty storage every time, so each page it fetched counted as a new visitor and visit.
+  var BOT = /bot\b|bot\/|crawl|spider|slurp|headless|lighthouse|pagespeed|google-inspectiontool|chrome-lighthouse|preview|facebookexternalhit|embedly|pingdom|uptime|monitor|phantom|puppeteer|playwright|selenium|python-requests|curl\/|wget/i;
+  try { var ua = navigator.userAgent || ""; if (navigator.webdriver || (BOT.test(ua) && !/cubot/i.test(ua))) off = true; } catch (e) {}   // (CUBOT: a phone brand)
   var NAME = /^[a-z0-9:_./-]{1,60}$/, q = { v: [], u: [], e: [], r: null }, timer = null, dead = false;
   // What this device remembers once a "u" item has been counted. It's only written after oc_count accepted the
   // batch, so a send that fails (no signal, server down) is tried again on the next page instead of being lost.

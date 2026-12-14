@@ -9,14 +9,14 @@ const fail = m => { bad++; console.error("FAIL: " + m); };
 
 // One page load. `local` and `session` are Maps that persist between calls (one device, one browser tab).
 async function load({ pathname = "/LA-Fishing/map.html", referrer = "", local = new Map(), session = new Map(), now = "2026-12-02T18:00:00Z",
-                      dnt = false, events = [], status = 204 } = {}) {
+                      dnt = false, events = [], status = 204, ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1", webdriver = false } = {}) {
   const sent = [], timers = [];
   const store = m => ({ getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) });
   const RealDate = Date, fixed = Date.parse(now);
   class FakeDate extends RealDate { constructor(...a) { super(...(a.length ? a : [fixed])); } static now() { return fixed; } }
   const ctx = {
     window: {}, location: { pathname, hostname: "kenny-powers-55-g.github.io" }, document: { referrer, visibilityState: "visible", addEventListener() {} },
-    navigator: { doNotTrack: dnt ? "1" : null, globalPrivacyControl: false }, localStorage: store(local), sessionStorage: store(session),
+    navigator: { doNotTrack: dnt ? "1" : null, globalPrivacyControl: false, userAgent: ua, webdriver }, localStorage: store(local), sessionStorage: store(session),
     addEventListener() {}, setTimeout: fn => { timers.push(fn); return timers.length; }, URL, Intl, JSON, Date: FakeDate,
     fetch: (url, o) => {
       // PostgREST matches body keys to the function's argument names: oc_count(p jsonb) needs {"p": batch},
@@ -39,6 +39,15 @@ const all = sent => sent.reduce((a, s) => ({ v: [...a.v, ...(s.body.v || [])], u
 (async () => {
   const local = new Map();
   // 1. First visit of a new device, arriving from Google
+  // 0. Crawlers and automated browsers aren't counted (they arrive with empty storage, so every page was a new visitor)
+  for (const [ua, wd, who] of [["Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", false, "Googlebot"],
+    ["Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", false, "Bingbot"],
+    ["facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", false, "Facebook link preview"],
+    ["Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0 Safari/537.36", false, "headless Chrome"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", true, "an automated browser (webdriver)"]]) {
+    const b = await load({ ua, webdriver: wd, events: ["spot:barat"] });
+    if (b.sent.length) fail(`${who} shouldn't be counted`);
+  }
   let r = await load({ local, referrer: "https://www.google.com/search?q=redfish", events: ["spot:barat", "fish:redfish", "spot:barat"] });
   let a = all(r.sent);
   if (r.sent[0] && r.sent[0].url !== "https://example.supabase.co/rest/v1/rpc/oc_count") fail("sends to oc_count on the project in config.js");
