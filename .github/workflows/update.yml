@@ -176,7 +176,7 @@ jobs:
       - name: Collect the site files
         run: |
           mkdir site
-          cp index.html map.html tokens.css app.css mapui.css app.js mapui.js about.html contact.html terms.html privacy.html site.css site.js board.js track.js forward.js count.js hero.jpg hero-800.webp hero-1200.webp hero-1600.webp sitemap.xml robots.txt og-image.png config.js latest.json forecast.json manifest.webmanifest sw.js site/
+          cp index.html map.html tokens.css app.css mapui.css scoring.js app.js mapui.js about.html contact.html terms.html privacy.html site.css site.js board.js track.js forward.js count.js hero.jpg hero-800.webp hero-1200.webp hero-1600.webp sitemap.xml robots.txt og-image.png config.js latest.json forecast.json manifest.webmanifest sw.js site/
           for f in icon-192.png icon-512.png favicon.svg apple-touch-icon.png status.json history.json scores-daily.json board.json ocean.json rigs.json reefs.json launches.json tropical.json deadzone.json alerts_state.json community.json; do
             [ -f "$f" ] && cp "$f" site/ || true
           done
@@ -185,11 +185,11 @@ jobs:
           test -f site/latest.json
           test -f site/index.html
           test -f site/map.html
-          # Stamp the page and its code with one build id (from their contents), so app.js can tell when a
+          # Stamp the page and its two code files with one build id (from their contents), so app.js can tell when a
           # cache has handed it a page from another deploy
-          build=$(cat map.html app.js | sha256sum | cut -c1-12)
-          sed -i "s/__OC_BUILD__/$build/g" site/map.html site/app.js
-          grep -q "content=\"$build\"" site/map.html && grep -q "OC_BUILD=\"$build\"" site/app.js
+          build=$(cat map.html scoring.js app.js | sha256sum | cut -c1-12)
+          sed -i "s/__OC_BUILD__/$build/g" site/map.html site/scoring.js site/app.js
+          grep -q "content=\"$build\"" site/map.html && grep -q "OC_BUILD=\"$build\"" site/app.js && grep -q "OC_BUILD_SCORING=\"$build\"" site/scoring.js
           # Refresh the security policy's inline-script fingerprints for the published page
           node scripts/csp.js site/map.html
 

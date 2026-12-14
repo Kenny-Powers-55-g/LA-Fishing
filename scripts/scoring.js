@@ -1,4 +1,4 @@
-// Loads the site's own scoring code from map.html, so the hourly scripts (alerts.js, snapshot.js, pages.js)
+// Loads the site's own code the way map.html does (scoring.js, then app.js), so the hourly scripts (alerts.js, snapshot.js, pages.js)
 // score exactly the way the page does. The page's scripts run in a sandbox with a do-nothing stand-in for
 // the browser, and the pieces each script asks for by name are handed back.
 //

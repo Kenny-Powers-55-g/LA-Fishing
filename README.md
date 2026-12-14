@@ -10,9 +10,11 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
 
 - `index.html` is the landing page, with `about.html`, `contact.html`, `terms.html` and `privacy.html`. They share `site.css`
   and `site.js`; `forward.js` sends old app links (deep links, sign-in links, installed icons) on to the app.
-- `map.html` is the app itself: the page's markup, with its code in `app.js` (the map, scores, accounts) and the newer
-  panel layout in `mapui.js`. The deploy stamps `map.html` and `app.js` with one build id; if a cache ever hands over a
-  page and code from different deploys, the page reloads once. A new script file must go in `sw.js` `ASSETS` and the
+- `map.html` is the app itself: the page's markup. Its code is in three files, loaded in this order: `scoring.js` (the
+  scoring model: every fish's factors, seasons, the score, best windows, size and bag limits, areas and tuning; the
+  hourly scripts run the same file), `app.js` (the map, panels, accounts) and `mapui.js` (the newer panel layout).
+  The deploy stamps `map.html`, `scoring.js` and `app.js` with one build id; if a cache ever hands over files from
+  different deploys, the page reloads once. A new script file must go in `sw.js` `ASSETS` and the
   `cp` list in `.github/workflows/update.yml` (`node tests/check_site.js` checks).
 - The app's styles are in `tokens.css` (the design system: colours, type scale, spacing, light/dark/boat palettes; custom properties only) and `app.css` (everything else). Change colours and sizes in `tokens.css`.
 - Terms and Privacy are drafts marked "needs legal review"; fill in each **[PLACEHOLDER]** on the About, Terms and Privacy pages.
@@ -213,7 +215,7 @@ Tests: `node tests/check_count.js`.
 
 ## Rules, boat launches and search pages
 
-- **Size and bag limits** (`REGS` in `app.js`) are copied from LDWF's own saltwater table and 2026 regulations PDF,
+- **Size and bag limits** (`REGS` in `scoring.js`) are copied from LDWF's own saltwater table and 2026 regulations PDF,
   with the date they were checked (`REGS_CHECKED`). One-year closures such as red snapper live in `SEASON_RULES`
   (`SEASONS_CHECKED`). `node tests/check_scoring.js` warns when either is about 10 months old: re-check LDWF then.
   Fish LDWF doesn't list say so in the app instead of showing a guess.
