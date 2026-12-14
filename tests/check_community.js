@@ -2,7 +2,7 @@
 // the tuning maths in scripts/community.js, what a report sends (and never sends), and that the page's
 // own scoring applies community.json the way "How scores work" says.
 // Run with: node tests/check_community.js
-const fs = require("fs"), path = require("path"), vm = require("vm");
+const fs = require("fs"), path = require("path");
 const ROOT = path.join(__dirname, "..");
 const { build, tuneCell, MIN_CAUGHT, MIN_SLOW, LO, HI } = require("../scripts/community.js");
 let bad = 0;
@@ -40,22 +40,9 @@ const eq = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(wan
 
 // ---- The page's own code ----
 function loadPage() {
-  const html = fs.readFileSync(path.join(ROOT, "map.html"), "utf8");
-  const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join("\n");
-  const noop = () => [];
-  const el = () => new Proxy({ style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} } },
-    { get: (t, k) => (k in t ? t[k] : noop), set: (t, k, v) => ((t[k] = v), true) });
-  const ctx = {
-    document: { getElementById: el, querySelector: el, querySelectorAll: () => [], createElement: el, addEventListener() {}, body: el(), hidden: false },
-    navigator: { onLine: true }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    fetch: () => Promise.reject(new Error("no network in tests")), setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, console,
-    location: { hash: "", href: "", hostname: "", pathname: "/" }, history: { replaceState() {} }, addEventListener() {}, innerWidth: 1000,
-    matchMedia: () => ({ matches: false }),
-  };
-  ctx.window = ctx;
-  vm.createContext(ctx);
-  vm.runInContext(code + "\n;globalThis.__api={SP,scoreC,setCommunity,commCell,reportOf,areaOf,AREAS};", ctx, { filename: "map.html" });
-  return { api: ctx.__api, html };
+  const L = require("../scripts/scoring");
+  const api = L(["SP", "scoreC", "setCommunity", "commCell", "reportOf", "areaOf", "AREAS"], { globals: { setTimeout: () => 0, clearTimeout() {} } });
+  return { api, html: L.pageScripts().scripts.map(x => x.code).join("\n") + fs.readFileSync(path.join(ROOT, "map.html"), "utf8") };
 }
 const { api, html } = loadPage();
 {

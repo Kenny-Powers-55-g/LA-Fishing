@@ -1,13 +1,15 @@
-// Syntax-checks every inline <script> in map.html so a typo can't reach the live site.
+// Syntax-checks every script map.html runs (inline blocks and its own files) so a typo can't reach the live site.
 // Run with: node tests/check_page.js
 const fs = require("fs"), path = require("path");
 const html = fs.readFileSync(path.join(__dirname, "..", "map.html"), "utf8");
-const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
-if (!scripts.length) { console.error("No inline scripts found in map.html"); process.exit(1); }
+const list = require("../scripts/scoring").pageScripts().scripts, scripts = list.map(s => s.code);
+if (!list.some(s => !s.src)) { console.error("No inline scripts found in map.html"); process.exit(1); }
+// The page and every script it runs, for the checks below that look for code wherever it lives
+const code = html + "\n" + scripts.join("\n");
 let bad = 0;
-scripts.forEach((code, i) => {
-  try { new Function(code); }
-  catch (e) { bad++; console.error(`Script ${i + 1}: ${e.message}`); }
+list.forEach(s => {
+  try { new Function(s.code); }
+  catch (e) { bad++; console.error(`${s.name}: ${e.message}`); }
 });
 for (const id of ["map", "detail", "ranks", "tabs", "outlook", "status"]) {
   if (!html.includes(`id="${id}"`)) { bad++; console.error(`Missing element #${id}`); }
@@ -20,9 +22,9 @@ else {
   if (r.status !== 0) console.warn("Warning: " + (r.stderr || r.stdout).trim());
 }
 // Data files must be loaded through dataPath() so the iPhone app can load them from the live site
-const rawData = html.match(/fetch\(\s*["'`][a-z_]+\.json/g);
+const rawData = code.match(/fetch\(\s*["'`][a-z_]+\.json/g);
 if (rawData) { bad++; console.error(`Data file loaded without dataPath(): ${rawData.join(", ")}`); }
-if (!/fetch\(dataPath\(f\)/.test(html)) { bad++; console.error("Map-layer data isn't loaded through dataPath()"); }
+if (!/fetch\(dataPath\(f\)/.test(code)) { bad++; console.error("Map-layer data isn't loaded through dataPath()"); }
 // config.js dataUrl (used only by the app) must be an https address ending in "/", and allowed by the policy
 {
   const cfg = fs.readFileSync(path.join(__dirname, "..", "config.js"), "utf8"), m = /dataUrl:\s*"([^"]*)"/.exec(cfg);
@@ -38,7 +40,7 @@ if (!/fetch\(dataPath\(f\)/.test(html)) { bad++; console.error("Map-layer data i
   const csp = (/<meta http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html) || [])[1] || "";
   const scriptSrc = ((/script-src([^;]*)/.exec(csp) || [])[1] || "").trim().split(/\s+/), connect = ((/connect-src([^;]*)/.exec(csp) || [])[1] || "").trim().split(/\s+/);
   for (const src of scriptSrc) if (/^https:\/\/[^/]+\/?$/.test(src)) { bad++; console.error(`script-src allows a whole site (${src}); list the exact script file instead`); }
-  const used = [...html.matchAll(/<script src="(https:[^"?]*)/g), ...html.matchAll(/loadScript\("(https:[^"?]*)/g)].map(m => m[1]);
+  const used = [...html.matchAll(/<script src="(https:[^"?]*)/g), ...code.matchAll(/loadScript\("(https:[^"?]*)/g)].map(m => m[1]);
   for (const u of used) if (!scriptSrc.some(src => src === u || (src.endsWith("/") && u.startsWith(src)))) { bad++; console.error(`script-src doesn't list ${u}, which the page loads`); }
   if (connect.some(c => c.includes("*.supabase.co"))) { bad++; console.error("connect-src allows every Supabase project; list this site's own project"); }
   const cfg = fs.readFileSync(path.join(__dirname, "..", "config.js"), "utf8"), su = (/supabaseUrl:\s*"([^"]*)"/.exec(cfg) || [])[1];
@@ -55,7 +57,7 @@ for (const m of html.matchAll(/<input type="checkbox" (?:data-ov|data-sat)="(\w+
 }
 // The "Last changed" date written in the page must match MODEL_UPDATED
 {
-  const mu = (/const MODEL_UPDATED="(\d{4}-\d\d-\d\d)"/.exec(html) || [])[1];
+  const mu = (/const MODEL_UPDATED="(\d{4}-\d\d-\d\d)"/.exec(code) || [])[1];
   const shown = (/Last changed <b id="modeldate">([^<]+)<\/b>/.exec(html) || [])[1];
   const want = mu && new Date(mu + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   if (!shown || shown !== want) { bad++; console.error(`"Last changed" date is "${shown}", expected "${want}" (MODEL_UPDATED)`); }
@@ -68,7 +70,7 @@ for (const id of ["windbar", "wbrange", "wbnow"]) if (!html.includes(`id="${id}"
 if (!/data-ov="wind"/.test(html)) { bad++; console.error("Missing the Wind forecast layer"); }
 // First-visit setup and best bets
 for (const id of ["setupdlg", "bestbets", "bblist", "sufish", "suareas", "sures"]) if (!html.includes(`id="${id}"`)) { bad++; console.error(`Missing #${id}`); }
-if (/Best right now/.test(html)) { bad++; console.error('"Best right now" should be replaced by Today\'s best bets'); }
-if (!html.includes('"scores-daily.json"')) { bad++; console.error("Map does not load scores-daily.json for the trend numbers"); }
+if (/Best right now/.test(code)) { bad++; console.error('"Best right now" should be replaced by Today\'s best bets'); }
+if (!code.includes('"scores-daily.json"')) { bad++; console.error("Map does not load scores-daily.json for the trend numbers"); }
 console.log(bad ? `${bad} problem(s)` : `map.html OK (${scripts.length} script${scripts.length > 1 ? "s" : ""})`);
 process.exit(bad ? 1 : 0);

@@ -43,6 +43,16 @@ const sw = read("sw.js");
 for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "mapui.js", "fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "site.css", "site.js", "forward.js"]) if (!sw.includes(`"${f}"`)) fail(`sw.js ASSETS lacks ${f}`);
 const wf = read(".github/workflows/update.yml");
 for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "mapui.js", "site.css", "site.js", "forward.js", "favicon.svg", "apple-touch-icon.png"]) if (!wf.includes(f)) fail(`update.yml does not publish ${f}`);
+// Every local script a page loads must be cached for offline use and published by the deploy
+{
+  const { pageScripts } = require("../scripts/scoring");
+  const copied = (wf.match(/cp index\.html[^\n]*/) || [""])[0].split(/\s+/);
+  for (const page of ["map.html", ...PAGES]) for (const s of pageScripts(page).scripts) {
+    if (!s.src) continue;
+    if (!sw.includes(`"${s.src}"`)) fail(`sw.js ASSETS lacks ${s.src} (loaded by ${page})`);
+    if (!copied.includes(s.src)) fail(`update.yml does not publish ${s.src} (loaded by ${page})`);
+  }
+}
 
 // forward.js: which links go on to the app
 function run(hash, search, o = {}) {

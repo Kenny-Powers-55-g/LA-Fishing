@@ -74,9 +74,8 @@ def perm_p(a, b, groups=None, n=2000, seed=1):
 
 def month_basin():
     """Each fish's month curve, basin shares and the two factors' weights, read from map.html via scoring.js."""
-    js = f"""const a=require({json.dumps(os.path.join(os.path.dirname(os.path.abspath(__file__)), "scoring"))})(["SP"]);
-const h=require("fs").readFileSync({json.dumps(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "map.html"))},"utf8");
-const area=eval("("+h.match(/const LAC_AREA=(\\{{[\\s\\S]*?\\}}\\}});/)[1]+")"),o={{}};
+    js = f"""const a=require({json.dumps(os.path.join(os.path.dirname(os.path.abspath(__file__)), "scoring"))})(["SP","LAC_AREA"]);
+const area=a.LAC_AREA,o={{}};
 for(const f of {json.dumps(list(NAMES))}){{const F=a.SP[f].factors,m=F.filter(x=>x.k==="mon").pop(),b=F.filter(x=>x.k==="lacb").pop();
  o[f]={{wm:m.w,wb:b.w,mon:[1,2,3,4,5,6,7,8,9,10,11,12].map(i=>m.f(i)),area:area[f]}}}}
 console.log(JSON.stringify(o))"""

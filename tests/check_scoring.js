@@ -1,28 +1,13 @@
 // Checks scoring rules that must stay right: closed seasons, the time-of-year factor and
 // per-fish personal tuning. Loads the page's own scoring code the way scripts/snapshot.js does.
 // Run with: node tests/check_scoring.js
-const fs = require("fs"), path = require("path"), vm = require("vm");
 let bad = 0;
 const fail = m => { bad++; console.error("FAIL: " + m); };
 
-function load(store = {}) {
-  const html = fs.readFileSync(path.join(__dirname, "..", "map.html"), "utf8");
-  const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join("\n");
-  const noop = () => [];
-  const el = () => new Proxy({ style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} } },
-    { get: (t, k) => (k in t ? t[k] : noop), set: (t, k, v) => ((t[k] = v), true) });
-  const ctx = {
-    document: { getElementById: el, querySelector: el, querySelectorAll: () => [], createElement: el, addEventListener() {}, body: el(), hidden: false },
-    navigator: { onLine: true }, localStorage: { getItem: k => (k in store ? store[k] : null), setItem() {}, removeItem() {} },
-    fetch: () => Promise.reject(new Error("no network in tests")), setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, console,
-    location: { hash: "", href: "", hostname: "", pathname: "/" }, history: { replaceState() {} }, addEventListener() {}, innerWidth: 1000,
-    matchMedia: () => ({ matches: false }),
-  };
-  ctx.window = ctx;
-  vm.createContext(ctx);
-  vm.runInContext(code + "\n;globalThis.__api={SP,scoreC,closedNow,computeTune,tuneFor,SEASON,SEASONS_CHECKED,REGS,REGS_CHECKED,regFor,keepCheck,seasonOf,FRESH_SP,pickWindow};", ctx, { filename: "map.html" });
-  return ctx.__api;
-}
+// The page's own code, loaded the way the hourly scripts load it (its timers never fire here)
+const loadScoring = require("../scripts/scoring");
+const load = (store = {}) => loadScoring(["SP", "scoreC", "closedNow", "computeTune", "tuneFor", "SEASON", "SEASONS_CHECKED", "REGS", "REGS_CHECKED", "regFor", "keepCheck", "seasonOf", "FRESH_SP", "pickWindow"],
+  { storage: new Map(Object.entries(store)), globals: { setTimeout: () => 0, clearTimeout() {} } });
 const at = d => Date.parse(d + "T18:00:00Z");
 
 // ---- Closed seasons ----
@@ -123,7 +108,7 @@ const at = d => Date.parse(d + "T18:00:00Z");
   }
   if (!(api.scoreC("redfish", { ...coast, wl_anom: -1.8 }, {}, d).total < api.scoreC("redfish", { ...coast, wl_anom: -0.4 }, {}, d).total)) fail("a north-wind blowout should lower redfish scores");
   // The map library is the global L: the page must never declare its own
-  if (/^(const|let|var)\s+L\s*=/m.test(fs.readFileSync(path.join(__dirname, "..", "map.html"), "utf8"))) fail("map.html declares L, which hides the map library");
+  if (/^(const|let|var)\s+L\s*=/m.test(loadScoring.pageScripts().scripts.map(s => s.code).join("\n"))) fail("the page scripts declare L, which hides the map library");
 }
 
 // ---- Per-fish seasons that depend on the spot or the front ----

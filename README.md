@@ -258,7 +258,12 @@ Tests: `node tests/check_count.js`.
   or more, the spot page shows both ("3 mph SSE · forecast 16"); the boat check always uses the forecast.
 - Before publishing, the check also refuses a forecast.json whose hourly series don't line up.
 - The hourly scripts that score spots (`snapshot.js` for the home page card and trends, `pages.js`, `alerts.js`)
-  run the page's own scoring code from `map.html` through `scripts/scoring.js`, so they always agree with the app.
+  run the page's own scoring code through `scripts/scoring.js`, so they always agree with the app. It runs the scripts
+  `map.html` loads, in the page's order (inline blocks and its own files, but not `config.js`, `count.js` or `mapui.js`).
+- Before and after moving code around, `node scripts/golden.js <data dir> <out dir> --at 2026-12-14T16:00:00Z` writes
+  every spot and fish score, best window, boat check, alert and notification, plus snapshot.js and pages.js output,
+  from fixed copies of latest.json, forecast.json and community.json with the clock stopped. `diff -r` the two out
+  folders: any difference means the move changed what people see.
 - Worth doing once: create a free check at healthchecks.io (period 1 hour, grace 2 hours) and save its ping
   URL as the `HEALTHCHECK_URL` repository secret; every successful update pings it, and it emails you if the
   pings stop. Also set the `USGS_API_KEY` repository secret (free at api.waterdata.usgs.gov/signup). Without a working
