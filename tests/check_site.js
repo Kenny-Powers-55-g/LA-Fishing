@@ -40,9 +40,13 @@ if (foots.size !== 1) fail("footers differ between pages");
 const man = JSON.parse(read("manifest.webmanifest"));
 if (man.start_url !== "map.html") fail("manifest start_url should be map.html");
 const sw = read("sw.js");
-for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "mapui.js", "fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "site.css", "site.js", "forward.js"]) if (!sw.includes(`"${f}"`)) fail(`sw.js ASSETS lacks ${f}`);
+for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "app.js", "mapui.js", "fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "site.css", "site.js", "forward.js"]) if (!sw.includes(`"${f}"`)) fail(`sw.js ASSETS lacks ${f}`);
 const wf = read(".github/workflows/update.yml");
-for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "mapui.js", "site.css", "site.js", "forward.js", "favicon.svg", "apple-touch-icon.png"]) if (!wf.includes(f)) fail(`update.yml does not publish ${f}`);
+for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "app.js", "mapui.js", "site.css", "site.js", "forward.js", "favicon.svg", "apple-touch-icon.png"]) if (!wf.includes(f)) fail(`update.yml does not publish ${f}`);
+// The page and app.js carry the build id the deploy stamps into both
+if (!/<meta name="oc-build" content="__OC_BUILD__">/.test(read("map.html"))) fail("map.html lacks the oc-build stamp");
+if (!read("app.js").includes('OC_BUILD="__OC_BUILD__"')) fail("app.js lacks the OC_BUILD stamp");
+if (!/sed -i "s\/__OC_BUILD__\/\$build\/g" site\/map\.html site\/app\.js/.test(wf)) fail("update.yml does not stamp the build id");
 // Every local script a page loads must be cached for offline use and published by the deploy
 {
   const { pageScripts } = require("../scripts/scoring");

@@ -27,7 +27,7 @@ const at = d => Date.parse(d + "T18:00:00Z");
   if (api.closedNow(api.SP.flounder, Date.parse("2027-10-15T03:00:00Z"))) fail("closures must follow Louisiana's calendar day, not the viewer's");
   // Seasons set one year at a time must be checked again before they run out
   const age = (Date.now() - Date.parse(api.SEASONS_CHECKED)) / 864e5;
-  if (age > 300) console.warn(`Warning: the closed-season list (SEASON_RULES in map.html) was last checked ${Math.round(age)} days ago. Check LDWF and NOAA Fisheries.`);
+  if (age > 300) console.warn(`Warning: the closed-season list (SEASON_RULES in app.js) was last checked ${Math.round(age)} days ago. Check LDWF and NOAA Fisheries.`);
 }
 
 // ---- Time of year counts in the score ----
@@ -235,7 +235,7 @@ const at = d => Date.parse(d + "T18:00:00Z");
   for (const [k, R] of Object.entries(api.REGS)) for (const [l, x] of Object.entries(R.spots || {}))
     if ((x.min || x.max || x.slot) && !(x.len || R.len)) fail(`REGS.${k}.spots.${l}: say how it's measured`);
   const age = (Date.now() - Date.parse(api.REGS_CHECKED)) / 864e5;
-  if (age > 300) console.warn(`Warning: the size and bag limits (REGS in map.html) were last checked ${Math.round(age)} days ago. Check LDWF's current regulations.`);
+  if (age > 300) console.warn(`Warning: the size and bag limits (REGS in app.js) were last checked ${Math.round(age)} days ago. Check LDWF's current regulations.`);
 }
 
 console.log(bad ? `${bad} problem(s)` : "scoring rules OK");

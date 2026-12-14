@@ -10,7 +10,10 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
 
 - `index.html` is the landing page, with `about.html`, `contact.html`, `terms.html` and `privacy.html`. They share `site.css`
   and `site.js`; `forward.js` sends old app links (deep links, sign-in links, installed icons) on to the app.
-- `map.html` is the app itself (the map, scores, accounts).
+- `map.html` is the app itself: the page's markup, with its code in `app.js` (the map, scores, accounts) and the newer
+  panel layout in `mapui.js`. The deploy stamps `map.html` and `app.js` with one build id; if a cache ever hands over a
+  page and code from different deploys, the page reloads once. A new script file must go in `sw.js` `ASSETS` and the
+  `cp` list in `.github/workflows/update.yml` (`node tests/check_site.js` checks).
 - The app's styles are in `tokens.css` (the design system: colours, type scale, spacing, light/dark/boat palettes; custom properties only) and `app.css` (everything else). Change colours and sizes in `tokens.css`.
 - Terms and Privacy are drafts marked "needs legal review"; fill in each **[PLACEHOLDER]** on the About, Terms and Privacy pages.
 - To add the phone screenshot to the landing page, save it as `phone-map.png` and replace the `<div class="shot">` block
@@ -164,7 +167,7 @@ How it works:
   A random key that stays on the device is the only way to change or delete the copy. The copy updates a few seconds
   after the person changes an alert, a star or a setting, and whenever the app opens.
 - Every hour, right after the deploy, `scripts/push.js` loads each device's copy into the page's own code and asks
-  `alertHits()` in `map.html` what matches, the same function that fills the My alerts card. So a notification and
+  `alertHits()` in `app.js` what matches, the same function that fills the My alerts card. So a notification and
   the app always agree. It then sends anything new, encrypted so only that browser can read it (`scripts/webpush.js`).
 - **No repeats:** at most one notification per alert, spot and day (an area alert: one a day for the whole area). A
   warning is sent again only if it's extended. A device gets at most one push per hour; several matches are listed together.
@@ -210,7 +213,7 @@ Tests: `node tests/check_count.js`.
 
 ## Rules, boat launches and search pages
 
-- **Size and bag limits** (`REGS` in `map.html`) are copied from LDWF's own saltwater table and 2026 regulations PDF,
+- **Size and bag limits** (`REGS` in `app.js`) are copied from LDWF's own saltwater table and 2026 regulations PDF,
   with the date they were checked (`REGS_CHECKED`). One-year closures such as red snapper live in `SEASON_RULES`
   (`SEASONS_CHECKED`). `node tests/check_scoring.js` warns when either is about 10 months old: re-check LDWF then.
   Fish LDWF doesn't list say so in the app instead of showing a guess.

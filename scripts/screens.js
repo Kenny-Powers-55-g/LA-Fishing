@@ -10,6 +10,7 @@
 //   PAGES=a,b       pages for "pages" mode (default below)
 //   DATA=dir        a folder checked first for data files (latest.json etc.)
 //   FULL=1          full-height screenshots in "pages" mode
+//   NOW=iso time    stop the page clock there (for comparing two versions shot by shot)
 //
 // Files are served from this repo. Anything not found here (latest.json, forecast.json, spots/, fish/ ...,
 // which the hourly job builds) is fetched from the live site, so run `python ingest.py once` and
@@ -108,6 +109,7 @@ async function shoot(browser, j) {
     colorScheme: j.th === "light" ? "light" : "dark", ...(j.phone ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.route("**/*", serve);
   const page = await ctx.newPage();
+  if (process.env.NOW) await page.clock.setFixedTime(new Date(process.env.NOW));
   page.on("pageerror", e => errs.push(`${j.name}: ${e.message}`));
   page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::/.test(m.text())) errs.push(`${j.name}: console ${m.text()}`); });
   if (mode === "map") {

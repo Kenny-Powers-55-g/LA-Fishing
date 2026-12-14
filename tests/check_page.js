@@ -64,8 +64,8 @@ for (const m of html.matchAll(/<input type="checkbox" (?:data-ov|data-sat)="(\w+
 }
 // Wind and waves: the card is drawn inside the spot details, the map has a wind layer and its time bar
 if (/Sea state and go windows/.test(html)) { bad++; console.error('The old "Sea state and go windows" card should be gone'); }
-if (!/id="windwaves"/.test(html)) { bad++; console.error("Missing the Wind and waves section"); }
-if (!/data-wu="kt"/.test(html)) { bad++; console.error("Missing the mph/kt switch"); }
+if (!/id="windwaves"/.test(code)) { bad++; console.error("Missing the Wind and waves section"); }
+if (!/data-wu="kt"/.test(code)) { bad++; console.error("Missing the mph/kt switch"); }
 for (const id of ["windbar", "wbrange", "wbnow"]) if (!html.includes(`id="${id}"`)) { bad++; console.error(`Missing #${id}`); }
 if (!/data-ov="wind"/.test(html)) { bad++; console.error("Missing the Wind forecast layer"); }
 // First-visit setup and best bets
