@@ -10,12 +10,14 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
 
 - `index.html` is the landing page, with `about.html`, `contact.html`, `terms.html` and `privacy.html`. They share `site.css`
   and `site.js`; `forward.js` sends old app links (deep links, sign-in links, installed icons) on to the app.
-- `map.html` is the app itself: the page's markup. Its code is in four files, loaded in this order: `scoring.js` (the
+- `map.html` is the app itself: the page's markup. Its code is in these files, loaded in this order: `scoring.js` (the
   scoring model: every fish's factors, seasons, the score, best windows, size and bag limits, areas and tuning; the
   hourly scripts run the same file), `account.js` (sign-in, syncing between devices, friends, trips, the bot check),
-  `app.js` (the map and panels) and `mapui.js` (the newer panel layout). `node scripts/accountflows.js` runs the
-  account flows in a browser against a stand-in for Supabase, for before/after comparisons.
-  The deploy stamps `map.html`, `scoring.js`, `account.js` and `app.js` with one build id; if a cache ever hands over files from
+  `wind.js` (boat sizes and the go / no-go verdict, the Wind and waves forecast, the wind map layer), `myalerts.js`
+  (My alerts and phone notifications), `app.js` (the map and panels, and the start-up code) and `mapui.js` (the newer
+  panel layout). For before/after comparisons in a browser, `node scripts/accountflows.js` runs the account flows
+  against a stand-in for Supabase and `node scripts/windflows.js` runs wind, boats and alerts.
+  The deploy stamps `map.html` and each of those files except `mapui.js` with one build id; if a cache ever hands over files from
   different deploys, the page reloads once. A new script file must go in `sw.js` `ASSETS` and the
   `cp` list in `.github/workflows/update.yml` (`node tests/check_site.js` checks).
 - The app's styles are in `tokens.css` (the design system: colours, type scale, spacing, light/dark/boat palettes; custom properties only) and `app.css` (everything else). Change colours and sizes in `tokens.css`.
@@ -171,7 +173,7 @@ How it works:
   A random key that stays on the device is the only way to change or delete the copy. The copy updates a few seconds
   after the person changes an alert, a star or a setting, and whenever the app opens.
 - Every hour, right after the deploy, `scripts/push.js` loads each device's copy into the page's own code and asks
-  `alertHits()` in `app.js` what matches, the same function that fills the My alerts card. So a notification and
+  `alertHits()` in `myalerts.js` what matches, the same function that fills the My alerts card. So a notification and
   the app always agree. It then sends anything new, encrypted so only that browser can read it (`scripts/webpush.js`).
 - **No repeats:** at most one notification per alert, spot and day (an area alert: one a day for the whole area). A
   warning is sent again only if it's extended. A device gets at most one push per hour; several matches are listed together.

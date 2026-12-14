@@ -4,7 +4,7 @@
 // Each phone or computer that switched on notifications under My alerts has a row in Supabase
 // (oc_push_devices, in supabase/setup.sql) holding a copy of its alert rules and the few settings that change
 // their answers: starred spots, boat size, depth and tuning. For each device this script loads those settings
-// into the page's own code and asks alertHits() in map.html what matches, exactly as the My alerts card does
+// into the page's own code and asks alertHits() (myalerts.js) what matches, exactly as the My alerts card does
 // when the app is open. Then it sends whatever is new:
 //   - at most one notification per alert, spot and day (an area alert: one a day for the whole area), and at
 //     most one push per device per run (several new matches are listed together);

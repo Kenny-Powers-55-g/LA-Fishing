@@ -1,9 +1,9 @@
-// The page, scoring.js, account.js and this file must come from the same deploy (the deploy stamps them all with one
-// build id). If a slow network hands over a fresh page with an older saved copy of a file, or the other way round, reload once.
+// The page, scoring.js, account.js, wind.js, myalerts.js and this file must come from the same deploy (the deploy
+// stamps them all with one build id). If a slow network hands over a fresh page with an older saved copy of a file, or the other way round, reload once.
 {const OC_BUILD="__OC_BUILD__",m=document.querySelector('meta[name="oc-build"]'),pb=m&&m.content,
-  sb=(typeof OC_BUILD_SCORING==="string"?OC_BUILD_SCORING:"missing")+(typeof OC_BUILD_ACCOUNT==="string"&&OC_BUILD_ACCOUNT===OC_BUILD_SCORING?"":"/account");
+  sb=(typeof OC_BUILD_SCORING==="string"?OC_BUILD_SCORING:"missing")+[["account",typeof OC_BUILD_ACCOUNT==="string"&&OC_BUILD_ACCOUNT],["wind",typeof OC_BUILD_WIND==="string"&&OC_BUILD_WIND],["alerts",typeof OC_BUILD_ALERTS==="string"&&OC_BUILD_ALERTS]].map(([n,v])=>v===OC_BUILD_SCORING?"":"/"+n).join("");
  if(pb&&(pb!==OC_BUILD||sb!==OC_BUILD)){let again=false;try{const key=pb+"|"+sb+"|"+OC_BUILD;again=sessionStorage.getItem("oc-build-retry")===key;if(!again)sessionStorage.setItem("oc-build-retry",key)}catch(e){again=true}
-  if(!again){location.reload();throw new Error("page, scoring.js, account.js and app.js are from different deploys; reloading")}}}
+  if(!again){location.reload();throw new Error("the page and its script files are from different deploys; reloading")}}}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 // Next highs and lows from latest.json "tides" (ingest.py v3)
 function tideTimes(spot,ts=Date.now()){
@@ -764,194 +764,13 @@ function declutterPins(){
  }
 }
 
-// ---- Wind forecast on the map: while it's on, pins show wind (arrow and speed) for a chosen hour ----
-let WIND_I=null;                                     // forecast hour shown (from the forecast start); null = now
-function windRef(){const a=FC&&FC.spots&&Object.values(FC.spots).find(x=>x&&x.start&&x.wind);return a?{t0:Date.parse(a.start),n:a.wind.length}:null}
-function windIdx(){const r=windRef();if(!r)return 0;const i=WIND_I==null?Math.round((Date.now()-r.t0)/36e5):WIND_I;return Math.max(0,Math.min(r.n-1,i))}
-const WCLS=v=>v==null?"wn":v<10?"w0":v<15?"w1":v<20?"w2":"w3";      // mph: calm, breezy, windy, strong
-function windAt(s){const f=FC&&FC.spots&&FC.spots[s.id];if(!f||!f.wind)return null;const S=seaSeries(f),i=windIdx();
- return{w:S.wind[i],g:S.gust[i],d:S.dir[i],h:S.wave[i]}}
-function windIcon(s){const x=windAt(s)||{};
- return L.divIcon({className:`pin wpin ${WCLS(x.w)}${s.id===sel?" sel":""}${s.user?" user":""}`,iconSize:[0,0],
-  html:`<span>${x.d!=null?windArrow(x.d):""}<b>${x.w==null?"–":wspd(x.w)}</b></span>`})}
-function windTip(s){const x=windAt(s);if(!x||x.w==null)return`${esc(s.name)}: no wind forecast`;const u=windUnit();
- return`${esc(s.name)}: ${x.d!=null?windCompass(x.d)+" ":""}${wspd(x.w)} ${u}${x.g!=null&&x.g>=x.w+5?`, gusts ${wspd(x.g)}`:""}${x.h!=null?` · waves ${ftTxt(x.h)}`:""}`}
-function windBarSync(){
- const r=windRef(),rg=$("wbrange"),tl=$("wbtime");if(!rg||!tl)return;
- if(r){const i=windIdx(),nowI=Math.round((Date.now()-r.t0)/36e5);rg.max=r.n-1;rg.value=i;
-  const atNow=i===Math.max(0,Math.min(r.n-1,nowI));tl.textContent=atNow?"Now":new Date(r.t0+i*36e5).toLocaleString([],{weekday:"short",hour:"numeric"});
-  const nb=$("wbnow");if(nb)nb.hidden=atNow}
- const kt=windUnit()==="kt",cuts=kt?["under 9","9–13","13–17","17+"]:["under 10","10–15","15–20","20+"];
- const k=$("wbkey");if(k)k.innerHTML=cuts.map((c,j)=>`<span><i class="wk${j}"></i>${c}</span>`).join("")+`<span class="wb-u">${kt?"knots":"mph"}</span>`}
-function windPins(){if(!MAP||!DATA)return;
- for(const s of DATA.spots){const m=MK[s.id];if(m&&MAP.hasLayer(m)){m.setIcon(windIcon(s));m.unbindTooltip().bindTooltip(windTip(s),{direction:"top",offset:[0,-16]})}}
- windBarSync();declutterPins()}
-function windMapRefresh(){
- const on=!!OVLAYER.wind,bar=$("windbar");if(bar)bar.hidden=!on;
- if(!on)WIND_I=null;
- if(DATA)render();else if(on)windBarSync();
-}
+// ---- Wind and waves, boats and the wind map layer: the code is in wind.js; the time bar is wired up here ----
 document.addEventListener("DOMContentLoaded",()=>{
  const rg=$("wbrange");if(!rg)return;
  rg.addEventListener("input",()=>{WIND_I=+rg.value;windPins()});
  document.querySelectorAll("#windbar [data-wstep]").forEach(b=>b.onclick=()=>{const r=windRef();if(!r)return;WIND_I=Math.max(0,Math.min(r.n-1,windIdx()+ +b.dataset.wstep));windPins()});
  $("wbnow").onclick=()=>{WIND_I=null;windPins()};
 });
-// ---- Boat sizes for the wind and waves go/no-go ----
-const BOATS={small:{n:"Small boat (under 25 ft)",go:[3,15],cau:[5,20]},mid:{n:"Mid-size (25-35 ft)",go:[4,17],cau:[6,22]},large:{n:"Large offshore (35 ft+)",go:[6,22],cau:[8,28]}};
-// Most Louisiana inshore boats are under 25 ft, so the go / no-go check assumes a small boat until told otherwise
-const BOAT_OPTS={...Object.fromEntries(Object.entries(BOATS).map(([k,b])=>[k,b.n])),none:"No boat (bank, pier or wading)"};
-function boat(){try{const v=localStorage.getItem("boat");return v&&BOAT_OPTS[v]?v:"small"}catch(e){return"small"}}
-function setBoat(v){try{localStorage.setItem("boat",v)}catch(e){}seaState()}
-// ---- Wind and waves: the forecast many people come for ----
-// The NWS gridded forecast comes first (official, and it forecasts waves for bays, sounds and Lake
-// Pontchartrain); the model forecast (Open-Meteo wind; marine-model waves offshore) fills any gaps.
-const WU_KEY="oc-windunit";
-function windUnit(){try{return localStorage.getItem(WU_KEY)==="kt"?"kt":"mph"}catch(e){return"mph"}}
-function setWindUnit(u){try{localStorage.setItem(WU_KEY,u==="kt"?"kt":"mph")}catch(e){}seaState();if(typeof windMapRefresh==="function")windMapRefresh()}
-const wspd=v=>v==null?null:Math.round(windUnit()==="kt"?v*0.868976:v);
-function seaSeries(f){
- const S=f&&f.sea,n=f&&f.wind?f.wind.length:0;
- const pick=(a,b)=>{const o=new Array(n);for(let i=0;i<n;i++)o[i]=a&&a[i]!=null?a[i]:b&&b[i]!=null?b[i]:null;return o};
- return{nws:!!S,office:S&&S.office,n,wind:pick(S&&S.wind,f&&f.wind),gust:pick(S&&S.gust,f&&f.gust),
-  dir:pick(S&&S.dir,f&&f.wdir),wave:pick(S&&S.wave,f&&f.wave),per:pick(S&&S.per,null)}}
-// Arrow points the way the wind blows (NWS directions are where it comes from)
-const windArrow=d=>d==null?"":`<svg class="wa" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${Math.round(d)}deg)"><path d="M12 3v16M6 13l6 7 6-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-// 2 = go, 1 = caution, 0 = no-go, null = unknown. Gusts over the caution wind limit turn "go" into "caution".
-function seaLevel(B,w,g,h,hasW){
- if(w==null||(hasW&&h==null))return null;
- const hh=hasW?h:0;let lv=(hh<=B.go[0]&&w<=B.go[1])?2:(hh<=B.cau[0]&&w<=B.cau[1])?1:0;
- if(lv===2&&g!=null&&g>B.cau[1])lv=1;return lv}
-const LV_TXT=["No-go","Caution","Go"];
-// One line for the score header: go / caution / no-go for the person's boat right now, from the same
-// forecast and limits as the Wind and waves section. Severe marine alerts and storms override it.
-const BOAT_SHORT={small:"small boat",mid:"mid-size boat",large:"large boat"};
-// "Can I get in?" for inshore spots: how far the water is running above or below the tide tables (wind and
-// river push it around), from the spot's own gauge or the nearest gauged spot within 20 miles, plus a
-// warning when a strong north-wind front is coming (north wind drains the marsh). Only shown when it matters.
-function waterAccess(spot){
- if(!DATA||spot.zone==="offshore"||spot.lat==null)return null;
- let a=spot.conditions&&spot.conditions.wl_anom,from=null;
- if(a==null){let best=null;for(const x of DATA.spots){const v=x.conditions&&x.conditions.wl_anom;if(v==null||x.user||x.zone==="offshore")continue;
-   const d=milesJS(spot.lat,spot.lon,x.lat,x.lon);if(d<=20&&(!best||d<best.d))best={d,v,x}}
-  if(best){a=best.v;from=`${best.x.name} gauge, ${Math.round(best.d)} mi away`}}
- const fr=(spot.fronts||[]).find(f=>{const h=(Date.parse(f.t)-Date.now())/36e5;return h>-6&&h<36&&(f.nwind||0)>=15});
- const front=fr?`North wind to ${fr.nwind} mph behind the front ${whenTxt(Date.parse(fr.t))} can drain the marsh fast.`:"";
- if(a==null||Math.abs(a)<0.5)return front?{lv:1,label:"Front coming",txt:front}:null;
- const ft=Math.abs(a).toFixed(1),src=from?` (${from})`:"";
- if(a<=-1)return{lv:0,label:"Low water",txt:`${ft} ft below the tide table${src}. Shallow marsh, ponds and some launches may be hard to reach. ${front}`.trim()};
- if(a<0)return{lv:1,label:"Water low",txt:`${ft} ft below the tide table${src}. Shallow flats may be dry. ${front}`.trim()};
- if(a>=1.5)return{lv:0,label:"High water",txt:`${ft} ft above the tide table${src}. Launches, roads and docks may be flooded.`};
- return{lv:1,label:"Water high",txt:`${ft} ft above the tide table${src}. Grass edges are flooded. ${front}`.trim()}}
-// This hour's forecast wind at the spot (the NWS grid first), the same number the boat verdict uses
-function fcWindNow(spot){const f=FC&&FC.spots&&FC.spots[spot.id];if(!f||!f.wind)return null;
- const S=seaSeries(f),t0=Date.parse(f.start);let i=0;while(i<S.n-1&&t0+i*36e5<Date.now()-18e5)i++;return S.wind[i]}
-// The Wind cell: the reading, plus the forecast when they disagree by 8 mph or more. Readings often come from a
-// gauge in a sheltered harbor (Lake Pontchartrain: 3 mph at the lakefront, 16 forecast for the open lake).
-function windShown(spot,c,dir){if(c.wind==null)return null;const fw=fcWindNow(spot),d=dir&&c.wdir!=null?" "+windCompass(c.wdir):"";
- return `${c.wind} mph${d}`+(fw!=null&&Math.abs(fw-c.wind)>=8?` · forecast ${Math.round(fw)}`:"")}
-function boatNow(spot,c){
- if(boat()==="none")return null;               // fishing from the bank: no boat verdict
- const B=BOATS[boat()]||BOATS.small,f=FC&&FC.spots&&FC.spots[spot.id];let w=c.wind,g=null,h=c.wave,hasW=c.wave!=null;
- if(!f&&FC_WAIT)return{wait:true};          // gusts come with the forecast: don't say "Go" before they're known
- if(f&&f.wind){const S=seaSeries(f),t0=Date.parse(f.start);let i=0;while(i<S.n-1&&t0+i*36e5<Date.now()-18e5)i++;
-  hasW=S.wave.some(v=>v!=null);if(S.wind[i]!=null){w=S.wind[i];g=S.gust[i];h=S.wave[i]}}
- let lv=seaLevel(B,w,g,h,hasW),why=w==null?"":`wind ${wspd(w)} ${windUnit()}${g!=null&&g>=w+5?`, gusts ${wspd(g)}`:""}${hasW&&h!=null?`, waves ${ftTxt(h)}`:""}`;
- const al=c.alerts||"",tr=DATA&&DATA.tropical;
- if(/Gale|Storm|Hurricane|Tropical|Hazardous Seas/i.test(al)||(spot.zone==="offshore"&&tr&&tr.rank>=4)){lv=0;why="marine warning or storm"}
- else if(/Small Craft/i.test(al)&&lv!=null){lv=Math.min(lv,1);why="small craft advisory"+(why?", "+why:"")}
- let old=false;
- if(!f&&lv!=null){const ws=spot.quality&&spot.quality.sources&&spot.quality.sources.wind_mph,gen=DATA&&DATA.generated?Math.max(0,(Date.now()-new Date(DATA.generated))/6e4):0,
-   age=ws&&ws.age_min!=null?ws.age_min+gen:gen;old=age>=90;
-  if(why)why+=(old&&!/marine warning|small craft/.test(why)?` (${ageTxt(age).replace(/ old$/," ago")})`:"")+", gusts unknown"}
- return lv==null?null:{lv,why,old,boat:BOAT_SHORT[boat()]||"boat"}}
-const ftTxt=v=>v==null?"":v<1?"under 1 ft":Math.round(v)+" ft";
-function ftRange(a){const v=a.filter(x=>x!=null);if(!v.length)return"";const lo=Math.round(Math.min(...v)),hi=Math.round(Math.max(...v));
- return hi<1?"under 1 ft":lo===hi?hi+" ft":`${lo<1?0:lo}–${hi} ft`}
-function spdRange(a){const v=a.filter(x=>x!=null).map(wspd);if(!v.length)return"";const lo=Math.min(...v),hi=Math.max(...v);return lo===hi?`${hi}`:`${lo}–${hi}`}
-function mainDir(a){const c={};let best=null;for(const d of a){if(d==null)continue;const k=windCompass(d);c[k]=(c[k]||0)+1;if(!best||c[k]>c[best])best=k}return best||""}
-function seaState(){
- const el=$("windwaves");if(!el)return;
- const spot=DATA.spots.find(s=>s.id===sel),f=FC&&FC.spots&&FC.spots[sel];
- if(!spot||!f||!f.wind){el.hidden=true;el.innerHTML="";return}
- el.hidden=false;
- const B=BOATS[boat()]||BOATS.small,S=seaSeries(f),n=S.n,t0=Date.parse(f.start),u=windUnit(),now=Date.now();
- const hasW=S.wave.some(v=>v!=null);
- const L=S.wind.map((w,i)=>seaLevel(B,w,S.gust[i],S.wave[i],hasW));
- const tsOf=i=>t0+i*36e5,dayKey=ts=>new Date(ts).toDateString();
- let i0=0;while(i0<n-1&&tsOf(i0)<now-18e5)i0++;
- // Now, and the rest of today's daylight (or tomorrow's, after dark)
- const g0=S.gust[i0],w0=S.wind[i0];
- const nowTxt=w0==null?"":`<b>Now</b> ${windArrow(S.dir[i0])} ${S.dir[i0]!=null?windCompass(S.dir[i0])+" ":""}${wspd(w0)} ${u}${g0!=null&&g0>=w0+5?`, gusts ${wspd(g0)}`:""}${S.wave[i0]!=null?` · waves ${ftTxt(S.wave[i0])}`:""}`;
- const daylight=(from,key)=>{const o=[];for(let i=from;i<n;i++){const ts=tsOf(i);if(dayKey(ts)!==key)break;if(lightNow(spot,ts)!=="Night")o.push(i)}return o};
- let label="Today",idx=daylight(i0,dayKey(now));
- if(!idx.length){const k=dayKey(now+864e5);let j=i0;while(j<n&&dayKey(tsOf(j))!==k)j++;idx=daylight(j,k);label="Tomorrow"}
- const pickI=(a,ix)=>ix.map(i=>a[i]);
- const lvOf=ix=>{const v=ix.map(i=>L[i]).filter(x=>x!=null);return v.length?Math.min(...v):null};
- const dayLine=(ix)=>{const gs=pickI(S.gust,ix).filter(x=>x!=null),ws=pickI(S.wind,ix);const gmax=gs.length?Math.max(...gs):null,wmax=Math.max(...ws.filter(x=>x!=null));
-  return`${mainDir(pickI(S.dir,ix))} ${spdRange(ws)} ${u}${gmax!=null&&gmax>=wmax+5?`, gusts to ${wspd(gmax)}`:""}${hasW&&pickI(S.wave,ix).some(x=>x!=null)?` · waves ${ftRange(pickI(S.wave,ix))}`:""}`};
- const lt=lvOf(idx);
- const todayTxt=idx.length?`<b>${label}</b> ${dayLine(idx)}${lt!=null?` · <span class="ww-b l${lt}">${LV_TXT[lt]}</span> for a ${({small:"small boat",mid:"mid-size boat",large:"large offshore boat",none:"small boat"})[boat()]||"boat"}`:""}`:"";
- // Best stretch of "go" hours
- const runs=[];{let a=null;for(let i=i0;i<=n;i++){if(i<n&&L[i]===2){if(a==null)a=i}else if(a!=null){runs.push([a,i]);a=null}}}
- const known=L.slice(i0).filter(x=>x!=null).length,best=runs.reduce((b,r)=>!b||r[1]-r[0]>b[1]-b[0]?r:b,null);
- const tm=ts=>new Date(ts).toLocaleTimeString([],{hour:"numeric"}),dn=ts=>new Date(ts).toLocaleDateString([],{weekday:"short"});
- let stretch;
- if(best&&best[1]-best[0]>=known-1&&known>24)stretch="Calm enough for this boat for the whole forecast.";
- else if(best&&best[1]-best[0]>=3){const a=tsOf(best[0]),z=tsOf(best[1]);
-  stretch=`Best stretch: <b>${dn(a)} ${tm(a)}${dayKey(a)===dayKey(z)?"–"+tm(z):" to "+dn(z)+" "+tm(z)}</b> (${best[1]-best[0]} hours).`}
- else stretch="No stretch of 3 or more hours is calm enough for this boat in the next 7 days.";
- if(!hasW)stretch+=" No wave forecast here, so this uses wind only.";
- // Day rows with 3-hour detail
- const days=[];{let cur=null;for(let i=i0;i<n;i++){const k=dayKey(tsOf(i));if(!cur||cur.k!==k){cur={k,ts:tsOf(i),all:[]};days.push(cur)}cur.all.push(i)}}
- const chev=`<svg class="ww-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
- const rows=days.slice(0,7).map((d,di)=>{
-  const dl=d.all.filter(i=>lightNow(spot,tsOf(i))!=="Night"),ix=dl.length?dl:d.all,lv=lvOf(ix);
-  const ws=pickI(S.wind,ix),gs=pickI(S.gust,ix).filter(x=>x!=null),wv=pickI(S.wave,ix);
-  const gmax=gs.length?Math.max(...gs):null,wmax=Math.max(...ws.filter(x=>x!=null),0);
-  const name=di===0&&d.k===dayKey(now)?"Today":new Date(d.ts).toLocaleDateString([],{weekday:"short"});
-  const hrs=d.all.filter(i=>new Date(tsOf(i)).getHours()%3===0).map(i=>{const ts=tsOf(i),w=S.wind[i],g=S.gust[i],h=S.wave[i],p=S.per[i];
-   return`<div class="ww-h${L[i]!=null?" l"+L[i]:""}${lightNow(spot,ts)==="Night"?" night":""}"><span>${new Date(ts).toLocaleTimeString([],{hour:"numeric"})}</span>
-    <span>${windArrow(S.dir[i])} ${S.dir[i]!=null?windCompass(S.dir[i]):""}</span><span>${w==null?"–":wspd(w)}${g!=null&&w!=null&&g>=w+5?` <small>g ${wspd(g)}</small>`:""}</span>
-    <span>${h!=null?ftTxt(h):""}${p?` <small>${p}s</small>`:""}</span></div>`}).join("");
-  const open=di===0;
-  return`<li class="ww-day"><button type="button" class="ww-dh" aria-expanded="${open}" aria-controls="wwd${di}">
-   <span class="ww-dn">${name}${lv!=null?`<span class="ww-b l${lv}">${LV_TXT[lv]}</span>`:""}</span>
-   <span class="ww-dw">${windArrow(S.dir[ix[Math.floor(ix.length/2)]])} ${mainDir(pickI(S.dir,ix))} ${spdRange(ws)} ${u}${gmax!=null&&gmax>=wmax+5?` <small>gusts ${wspd(gmax)}</small>`:""}</span>
-   <span class="ww-dv">${hasW?ftRange(wv):""}</span>${chev}</button>
-   <div class="ww-hours" id="wwd${di}"${open?"":" hidden"}><div class="ww-h ww-hh"><span>Time</span><span>From</span><span>Wind (${u})</span><span>${hasW?"Waves":""}</span></div>${hrs}</div></li>`}).join("");
- // Chart: wind with a gust band, waves, go/no-go background, scales, day lines and "now"
- const W=Math.max(300,Math.min(900,Math.round(el.clientWidth||700))),H=W<520?170:190,P={l:34,r:28,t:18,b:14},iw=W-P.l-P.r,ih=H-P.t-P.b,X=i=>P.l+(i-i0)*iw/Math.max(1,n-1-i0);
- const nice=(v,st)=>Math.max(st,Math.ceil(v/st)*st);
- const mxW=nice(Math.max(...S.gust.slice(i0).concat(S.wind.slice(i0)).filter(x=>x!=null).map(wspd),wspd(20)),10),mxH=nice(Math.max(...S.wave.slice(i0).filter(x=>x!=null),3),2);
- const yW=v=>P.t+ih-ih*Math.min(v,mxW)/mxW,yH=v=>P.t+ih-ih*Math.min(v,mxH)/mxH;
- const path=(a,y,cv)=>{let d="",pen=false;for(let i=i0;i<n;i++){const v=a[i];if(v==null){pen=false;continue}d+=`${pen?"L":"M"}${X(i).toFixed(1)} ${y(cv?cv(v):v).toFixed(1)}`;pen=true}return d};
- let band="";{let seg=[];const flush=()=>{if(seg.length>1)band+=`<path d="M${seg.map(i=>`${X(i).toFixed(1)} ${yW(wspd(S.gust[i])).toFixed(1)}`).join("L")}L${seg.slice().reverse().map(i=>`${X(i).toFixed(1)} ${yW(wspd(S.wind[i])).toFixed(1)}`).join("L")}Z" class="ww-gust"/>`;seg=[]};
-  for(let i=i0;i<n;i++){if(S.wind[i]!=null&&S.gust[i]!=null)seg.push(i);else flush()}flush()}
- const bg=runs.map(([a,z])=>`<rect x="${X(a).toFixed(1)}" y="${P.t}" width="${Math.max(1,X(z-1)-X(a)).toFixed(1)}" height="${ih}" class="ww-go"/>`).join("")
-  +(()=>{let o="",a=null;for(let i=i0;i<=n;i++){if(i<n&&L[i]===0){if(a==null)a=i}else if(a!=null){o+=`<rect x="${X(a).toFixed(1)}" y="${P.t}" width="${Math.max(1,X(i-1)-X(a)).toFixed(1)}" height="${ih}" class="ww-nogo"/>`;a=null}}return o})();
- let grid="";for(let i=i0+1;i<n;i++){const d=new Date(tsOf(i));if(d.getHours()===0)grid+=`<line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${P.t}" y2="${P.t+ih}" class="ww-grid"/>${X(i)+30<W-P.r-14?`<text x="${(X(i)+4).toFixed(1)}" y="${P.t-5}" class="ww-t">${d.toLocaleDateString([],{weekday:"short"})}</text>`:""}`}
- const yl=[0,.5,1].map(k=>`<text x="${P.l-6}" y="${(yW(mxW*k)+4).toFixed(1)}" class="ww-t" text-anchor="end">${Math.round(mxW*k)}</text>`+(hasW?`<text x="${W-P.r+6}" y="${(yH(mxH*k)+4).toFixed(1)}" class="ww-t">${Math.round(mxH*k)}</text>`:"")).join("");
- const svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wind and wave forecast for the next 7 days">${bg}${grid}
-  <line x1="${P.l}" x2="${W-P.r}" y1="${P.t+ih}" y2="${P.t+ih}" class="ww-grid"/>${band}
-  <path d="${path(S.wind,yW,wspd)}" class="ww-wind"/>${hasW?`<path d="${path(S.wave,yH)}" class="ww-wave"/>`:""}
-  <line x1="${X(i0)}" x2="${X(i0)}" y1="${P.t}" y2="${P.t+ih}" class="ww-nowl"/><text x="${X(i0)+4}" y="${P.t+ih-6}" class="ww-t">Now</text>
-  ${yl}<text x="4" y="${P.t-5}" class="ww-t">${u}</text>${hasW?`<text x="${W-30}" y="${P.t-5}" class="ww-t">ft</text>`:""}</svg>`;
- const cv=v=>wspd(v);
- el.innerHTML=`<div class="ww-top"><h3 id="wwt">Wind and waves</h3><div class="ww-ctl">
-   <div class="ww-unit" role="group" aria-label="Wind speed unit"><button type="button" data-wu="mph" aria-pressed="${u==="mph"}">mph</button><button type="button" data-wu="kt" aria-pressed="${u==="kt"}">kt</button></div>
-   <select aria-label="Boat size" id="boatsel">${Object.entries(BOAT_OPTS).map(([k,n])=>`<option value="${k}" ${k===boat()?"selected":""}>${n}</option>`).join("")}</select></div></div>
-  ${nowTxt?`<p class="ww-line">${nowTxt}</p>`:""}${todayTxt?`<p class="ww-line">${todayTxt}</p>`:""}
-  <p class="note ww-stretch">${stretch}</p>
-  <ul class="ww-days">${rows}</ul>
-  <div class="ww-chart">${svg}<p class="note ww-legend"><span><i class="lg-w"></i>Wind</span><span><i class="lg-g"></i>Gusts</span>${hasW?`<span><i class="lg-h"></i>Waves</span>`:""}<span><i class="lg-go"></i>Go</span><span><i class="lg-ng"></i>No-go</span></p></div>
-  <p class="note ww-src">${S.nws?`National Weather Service forecast (${esc(S.office||"")} office)`:"Model forecast (Open-Meteo)"}${!hasW?". No wave forecast for this spot":""}. <a href="https://forecast.weather.gov/MapClick.php?lat=${spot.lat}&amp;lon=${spot.lon}" target="_blank" rel="noopener">Official NWS forecast</a></p>
-  <p class="note ww-src">"Go" for this boat means waves up to ${B.go[0]} ft and wind up to ${cv(B.go[1])} ${u}; "caution" up to ${B.cau[0]} ft and ${cv(B.cau[1])} ${u}, or gusts over ${cv(B.cau[1])} ${u}. Rough guides, not safety standards. Forecasts get less reliable after about day 3.</p>`;
- {const sm=$("wwsum");if(sm)sm.textContent=todayTxt?"· "+todayTxt.replace(/<[^>]+>/g,"").replace(/\s+/g," ").replace(/^(Today|Tomorrow) /,"$1: ").trim():""}
- const bsel=$("boatsel");if(bsel)bsel.onchange=e=>setBoat(e.target.value);
- el.querySelectorAll("[data-wu]").forEach(b=>b.onclick=()=>setWindUnit(b.dataset.wu));
- el.querySelectorAll(".ww-dh").forEach(b=>b.onclick=()=>{const p=$(b.getAttribute("aria-controls"));if(!p)return;const o=p.hidden;p.hidden=!o;b.setAttribute("aria-expanded",o)});
-}
 // Fold-away sections of the detail card. Open/closed is remembered per section.
 function secState(){try{return JSON.parse(localStorage.getItem("oc-secs")||"{}")||{}}catch(e){return{}}}
 (()=>{const st=secState();document.querySelectorAll("details[data-fold]").forEach(d=>{if(st["f-"+d.dataset.fold]!=null)d.open=!!st["f-"+d.dataset.fold];
@@ -1584,90 +1403,7 @@ function renderTune(){
  $("tuneOn").onchange=e=>{try{localStorage.setItem("la-fish-tune",e.target.checked?"on":"off")}catch(_){}computeTune();render();renderTune()};
 }
 const areaName=k=>(AREAS.find(a=>a.k===k)||{}).n||"";
-// ---- My alerts: "tell me when..." rules. Saved on the device and synced with the account. For now they
-// are checked whenever OceanCast is open and shown in the My alerts card; the iPhone app will deliver the
-// same rules as push notifications (quiet hours are stored already for that). ----
-const AL_KEY="oc-alerts",AL_MAX=20,WEEKEND=[5,6,0];
-function cleanAlert(a){if(!a||typeof a!=="object")return null;
- const where=a.where==="mine"||/^[A-Za-z0-9_-]{1,40}$/.test(a.where)||/^area:[a-z]{1,20}$/.test(a.where)&&AREAS.some(x=>"area:"+x.k===a.where)?a.where:null;if(!where)return null;
- const id=/^[a-z0-9]{1,20}$/.test(String(a.id))?String(a.id):null;if(!id)return null;
- if(a.type==="warn")return{id,type:"warn",where};
- if(a.type==="score"&&SP[a.sp])return{id,type:"score",sp:a.sp,where,min:[55,75,90].includes(+a.min)?+a.min:75,days:a.days==="weekend"?"weekend":"any",quiet:a.quiet!==false};
- return null}
-function getAlerts(){try{const a=JSON.parse(localStorage.getItem(AL_KEY)||"[]");return Array.isArray(a)?a.map(cleanAlert).filter(Boolean).slice(0,AL_MAX):[]}catch(e){return[]}}
-function saveAlerts(a){try{localStorage.setItem(AL_KEY,JSON.stringify(a.slice(0,AL_MAX)))}catch(e){}}
-function alertSpots(rule){if(!DATA)return[];const favs=getFavs();
- if(rule.where.startsWith("area:")){const k=rule.where.slice(5);return DATA.spots.filter(s=>!s.user&&inArea(s,k))}
- return rule.where==="mine"?DATA.spots.filter(s=>s.user||favs.includes(s.id)):DATA.spots.filter(s=>s.id===rule.where)}
-const whereTxt=rule=>rule.where.startsWith("area:")?"near "+((AREAS.find(a=>"area:"+a.k===rule.where)||{}).n||"your area"):rule.where==="mine"?"my spots":((DATA&&DATA.spots.find(s=>s.id===rule.where))||{}).name||"a spot that's no longer saved";
-const alertTxt=rule=>rule.type==="warn"?`Weather warnings for ${whereTxt(rule)}`:`${SP[rule.sp].name} ${rule.where.startsWith("area:")?"":"at "}${whereTxt(rule)} reaches ${rule.min}+${rule.days==="weekend"?" (Fri to Sun)":""}`;
-// What each rule matches right now, or in the next 48 hours of forecast
-let AL_CACHE={k:"",hits:[]};
-function alertHits(){
- const rules=getAlerts();if(!DATA||!rules.length)return[];
- const k=[DATA.generated,FC?(FC.generated||1):0,JSON.stringify(rules),getFavs().join(),getMy().length,boat(),userDepth(),TUNE_ON,COMM_ON,Math.floor(Date.now()/9e5)].join("|");
- if(AL_CACHE.k===k)return AL_CACHE.hits;
- const hits=[],now=Date.now(),dayOk=(rule,ts)=>rule.days!=="weekend"||WEEKEND.includes(new Date(ts).getDay());
- const fmt=ts=>new Date(ts).toLocaleTimeString([],{hour:"numeric"}),wd=ts=>new Date(ts).toDateString()===new Date(now).toDateString()?"today":new Date(ts).toLocaleDateString([],{weekday:"short"});
- for(const rule of rules)for(const spot of alertSpots(rule)){
-  if(rule.type==="warn"){if(spot.alerts&&spot.alerts.length)hits.push({rule,spot,kind:"warn",sp:sp,ts:now,txt:`${spot.alerts.map(a=>a.event).join(", ")} at ${spot.name}`});continue}
-  const r=score(rule.sp,spot);
-  if(!r.gate&&r.total>=rule.min&&dayOk(rule,now)){hits.push({rule,spot,kind:"now",sp:rule.sp,v:r.total,ts:now,txt:`${SP[rule.sp].name} at ${spot.name} is ${r.total} right now`});continue}
-  const f=FC&&FC.spots&&FC.spots[spot.id];if(!f||!f.temp)continue;
-  // Weekend alerts look ahead through the coming Sunday; others two days. Only daylight windows that are
-  // safe for the person's boat count.
-  const sun=new Date(now);sun.setHours(23,59,0,0);sun.setDate(sun.getDate()+((7-sun.getDay())%7));
-  const hs=fcHours(spot,rule.sp,f,now,rule.days==="weekend"?Math.max(sun.getTime(),now+48*36e5):now+48*36e5);
-  for(let i=0;i+2<hs.length;i++){const w=hs.slice(i,i+3);if(w.some(x=>x.v==null||x.lv!=null&&x.lv<2)||w[2].ts-w[0].ts!==72e5||!dayOk(rule,w[0].ts))continue;
-   const avg=Math.round((w[0].v+w[1].v+w[2].v)/3);
-   if(avg>=rule.min){hits.push({rule,spot,kind:"soon",sp:rule.sp,v:avg,ts:w[0].ts,txt:`${SP[rule.sp].name} at ${spot.name}: about ${avg}, ${wd(w[0].ts)} ${fmt(w[0].ts)}–${fmt(w[0].ts+108e5)}`});break}}
- }
- hits.sort((a,b)=>({warn:0,now:1,soon:2}[a.kind]-{warn:0,now:1,soon:2}[b.kind])||(b.v||0)-(a.v||0));
- // An area alert shows its single best match, not one line per spot in the area
- const seen=new Set(),out=hits.filter(h=>{if(!h.rule.where.startsWith("area:"))return true;if(seen.has(h.rule.id))return false;seen.add(h.rule.id);return true});
- AL_CACHE={k,hits:out};return out}
-function renderAlerts(){
- const el=$("alertcard");if(!el)return;const rules=getAlerts();
- if(!rules.length){el.hidden=false;el.classList.remove("has");el.onclick=null;
-  el.classList.add("slim");
-  el.innerHTML=`<div class="slim-row"><span><b>Alerts:</b> none yet</span><button type="button" class="linkbtn" data-alerts title="Get told when a spot you care about turns on">Create your first alert</button></div>`;return}
- el.classList.remove("slim");
- const hits=alertHits();el.hidden=false;el.classList.toggle("has",hits.length>0);
- const pa=pushAvail();
- el.innerHTML=`<div class="al-h"><h3>My alerts${hits.length?` <span class="al-n">${hits.length}</span>`:""}${pa==="on"?` <span class="al-bell" role="img" aria-label="Phone notifications on" title="Phone notifications on">🔔</span>`:""}</h3><button type="button" class="t" data-alerts>Manage</button></div>`+
-  (hits.length?hits.slice(0,6).map(h=>`<button type="button" class="al-row al-${h.kind}" data-al-sp="${esc(h.sp)}" data-al-spot="${esc(h.spot.id)}"><span class="al-ic" aria-hidden="true">${h.kind==="warn"?"⚠️":h.kind==="now"?"🎣":"🕒"}</span><span>${esc(h.txt)}</span></button>`).join("")+(hits.length>6?`<div class="note">and ${hits.length-6} more</div>`:"")
-   :`<p class="note" style="margin:0">Watching ${rules.length} alert${rules.length>1?"s":""}. Nothing matches right now or in the days each alert looks at.</p>`)+
-  (pa==="off"?`<button type="button" class="linkbtn al-pushoffer" data-alerts>🔔 Get these as phone notifications</button>`:"");
- el.onclick=e=>{const r=e.target.closest("[data-al-spot]");if(r){if(SP[r.dataset.alSp])sp=r.dataset.alSp;sel=r.dataset.alSpot;showPanel("fish");pick()}};
-}
-function openAlerts(pre){ocEvent("open:alerts");
- const d=$("alertdlg"),draw=()=>{const rules=getAlerts(),P=pre||{},mine=alertSpots({where:"mine"}).length;
-  $("alertbody").innerHTML=`${pushHTML()}${rules.length?rules.map(r=>`<div class="al-rule"><span>${esc(alertTxt(r))}</span><button type="button" class="t" data-al-del="${esc(r.id)}">Remove</button></div>`).join(""):`<p class="note">No alerts yet. Create your first one below.</p>`}
-   <h4>New alert</h4>
-   <div class="seg" id="altype"><button type="button" data-v="score" class="on" aria-pressed="true">Fishing score</button><button type="button" data-v="warn" aria-pressed="false">Weather warnings</button></div>
-   <form id="alform">
-    <label class="al-score">Fish<select id="alsp">${SP_GROUPS.map(([g,l])=>`<optgroup label="${l}">${Object.keys(SP).filter(k=>spGroup(k)===g).map(k=>`<option value="${k}"${k===(P.sp||sp)?" selected":""}>${esc(SP[k].name)}</option>`).join("")}</optgroup>`).join("")}</select></label>
-    <label>Where<select id="alwhere"><option value="mine"${P.where?"":" selected"}>My spots (starred and my own pins)${mine?"":" · none saved yet"}</option>${DATA.spots.map(x=>`<option value="${esc(x.id)}"${x.id===P.where?" selected":""}>${esc(x.name)}</option>`).join("")}</select></label>
-    <div class="al-score"><span class="mf-l">When the score reaches</span><div class="seg" id="almin"><button type="button" data-v="55">55+ Good</button><button type="button" data-v="75" class="on">75+ Excellent</button><button type="button" data-v="90">90+</button></div></div>
-    <div class="al-score"><span class="mf-l">Days</span><div class="seg" id="aldays"><button type="button" data-v="any" class="on">Any day</button><button type="button" data-v="weekend">Fri to Sun</button></div></div>
-    <button class="t primary" type="submit">Add alert</button><div class="msg" id="almsg"></div>
-   </form>
-   <p class="note">Alerts also appear in "My alerts" at the top of Today whenever OceanCast is open, covering now and the next two days (daylight hours, when your boat can go out).${ACCT.user?"":" Sign in to keep your alerts on every device."}</p>`;
-  const seg=id=>{const g=$(id);g.onclick=e=>{const b=e.target.closest("button");if(!b)return;g.querySelectorAll("button").forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",x===b)});
-   if(id==="altype")$("alertbody").querySelectorAll(".al-score").forEach(x=>x.hidden=b.dataset.v==="warn")};return()=>g.querySelector(".on").dataset.v};
-  const type=seg("altype"),min=seg("almin"),days=seg("aldays");
-  $("alertbody").querySelectorAll("[data-al-del]").forEach(b=>b.onclick=()=>{saveAlerts(getAlerts().filter(r=>r.id!==b.dataset.alDel));draw();renderAlerts()});
-  $("alertbody").querySelectorAll("[data-push]").forEach(b=>b.onclick=async()=>{const on=b.dataset.push==="on",m=$("pushmsg");b.disabled=true;if(m){m.className="msg";m.textContent=on?"Turning on…":"Turning off…"}
-   try{if(on)await pushEnable();else await pushDisable();draw();renderAlerts()}
-   catch(e){b.disabled=false;const m2=$("pushmsg");if(m2){m2.className="msg err";m2.textContent=pushErr(e)}}});
-  $("alform").onsubmit=e=>{e.preventDefault();const a=getAlerts(),m=$("almsg");
-   if(a.length>=AL_MAX){m.className="msg err";m.textContent=`You can have up to ${AL_MAX} alerts. Remove one first.`;return}
-   const rule=cleanAlert({id:Date.now().toString(36),type:type(),sp:$("alsp").value,where:$("alwhere").value,min:+min(),days:days()});
-   if(!rule)return;
-   if(a.some(x=>alertTxt(x)===alertTxt(rule))){m.className="msg err";m.textContent="You already have that alert.";return}
-   a.push(rule);saveAlerts(a);pre=null;draw();renderAlerts();
-   const m2=$("almsg");if(m2)m2.textContent=rule.where==="mine"&&!alertSpots(rule).length?"Added. Star a spot or save a pin so this alert has spots to watch.":"Added."}};
- draw();$("alertclose").onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()};if(d.showModal)d.showModal();else d.setAttribute("open","")}
+// ---- My alerts and phone notifications: the code is in myalerts.js; links that open the card or lead on from it ----
 document.addEventListener("click",e=>{
  if(e.target.closest("[data-findmap]")){if(document.body.classList.contains("nomap"))setMapHidden(false);
   if(isPhoneLayout())setMapFull(true);else{const m=$("mapcard");if(m&&m.scrollIntoView)m.scrollIntoView({behavior:"smooth",block:"start"})}return}
@@ -1675,84 +1411,6 @@ document.addEventListener("click",e=>{
  if(e.target.closest("[data-addfriend]")){const x=$("frin");if(x){x.scrollIntoView({behavior:"smooth",block:"center"});setTimeout(()=>x.focus({preventScroll:true}),300)}return}
 });
 document.addEventListener("click",e=>{const b=e.target.closest("[data-alerts]");if(b){e.preventDefault();openAlerts(b.dataset.alerts?{sp:b.dataset.alSp0,where:b.dataset.alerts}:null)}});
-// ---- Phone notifications (web push): the same alerts, delivered while OceanCast is closed ----
-// Turning them on asks the browser for a push address, then saves it with a copy of this device's alert rules
-// and the settings that change their answers (starred spots, boat, depth, tuning) through oc_push_save(), with
-// the site's public key and never the person's sign-in. Every hour scripts/push.js checks each copy with this
-// page's own alertHits() and sends what's new. A random key that stays on this device is the only way to change
-// or delete the copy. Off unless config.js has pushKey and a Supabase project.
-const PUSH_KEY="oc-push";
-function pushWatches(k){return["oc-alerts","la-fish-favs","boat","la-fish-depth","la-fish-tune","oc-commtune","la-fish-catches-v1","oc-myfish"].includes(k)}
-function pushCfg(){const c=acctCfg(),k=String(((window.OC_CONFIG||{}).pushKey)||"").trim();return c&&/^[A-Za-z0-9_-]{87}$/.test(k)?{...c,pushKey:k}:null}
-function pushState(){try{const s=JSON.parse(localStorage.getItem(PUSH_KEY)||"null");return s&&/^[0-9a-f-]{36}$/.test(s.id)&&/^[A-Za-z0-9_-]{43}$/.test(s.key)?s:null}catch(e){return null}}
-function setPushState(s){try{if(s)localStorage.setItem(PUSH_KEY,JSON.stringify(s));else localStorage.removeItem(PUSH_KEY)}catch(e){}}
-const isIOS=()=>/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-const isStandalone=()=>!!(navigator.standalone||matchMedia("(display-mode: standalone)").matches);
-// "on", "off", "ios" (add to the Home Screen first), "app" (the iPhone app: not yet), "blocked", "none" (this browser can't), "" (not set up)
-function pushAvail(){
- if(!pushCfg())return"";if(IS_APP)return"app";if(isIOS()&&!isStandalone())return"ios";
- if(!window.isSecureContext||!("serviceWorker"in navigator)||!("PushManager"in window)||!("Notification"in window))return"none";
- if(Notification.permission==="denied")return"blocked";
- return pushState()&&Notification.permission==="granted"?"on":"off"}
-const b64uBytes=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
-const bytesB64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-const rndB64u=n=>bytesB64u(crypto.getRandomValues(new Uint8Array(n)));
-function rndUUID(){const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,"0")).join("");
- return`${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`}
-async function pushRpc(fn,body){const c=pushCfg();if(!c)throw new Error("notifications aren't set up");
- const r=await fetch(new URL(c.supabaseUrl).origin+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:c.supabaseKey,"Content-Type":"application/json"},body:JSON.stringify(body),credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer"});
- if(!r.ok){let m="";try{m=String((await r.json()).message||"")}catch(e){}throw new Error(m&&m.length<160?m:"the server answered "+r.status)}}
-// What the hourly job needs to answer this device's alerts the way this page does. Tuning is only sent for fish
-// that have an alert (it changes nothing else).
-function pushWatch(){
- const ids=new Set((DATA?DATA.spots:[]).filter(s=>!s.user).map(s=>s.id)),rules=getAlerts(),d=userDepth();   // the site's spots only, never your own pins
- const w={v:1,rules,favs:getFavs().filter(x=>typeof x==="string"&&ids.has(x)).slice(0,200),boat:boat(),fish:setupFish()};
- if(d!=null)w.depth=d;if(!COMM_ON)w.comm=false;
- if(TUNE_ON){const f={},g={};for(const k of new Set(rules.filter(r=>r.type==="score").map(r=>r.sp))){if(TUNE.fish[k])f[k]=TUNE.fish[k];const G=spGroup(k);if(TUNE.group[G])g[G]=TUNE.group[G]}
-  if(Object.keys(f).length||Object.keys(g).length)w.tune={fish:f,group:g}}
- return w}
-// The service worker receives the notifications; it's missing in a few cases (private windows in some browsers)
-const swReady=()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,no)=>setTimeout(()=>no(new Error("this browser isn't running OceanCast's offline helper; reload the page, or use a normal window")),10000))]);
-// The browser's push subscription for this site, made again if it's missing or was made with an old key
-async function pushSubscription(){
- const pm=(await swReady()).pushManager,want=b64uBytes(pushCfg().pushKey);let sub=await pm.getSubscription();
- const k=sub&&sub.options&&sub.options.applicationServerKey;
- if(sub&&k&&bytesB64u(k)!==bytesB64u(want)){try{await sub.unsubscribe()}catch(e){}sub=null}
- return sub||pm.subscribe({userVisibleOnly:true,applicationServerKey:want})}
-async function pushSave(sub,st){const watch=pushWatch();
- await pushRpc("oc_push_save",{p_device:st.id,p_key:st.key,p_endpoint:sub.endpoint,p_p256dh:bytesB64u(sub.getKey("p256dh")),p_auth:bytesB64u(sub.getKey("auth")),p_watch:watch});
- setPushState({...st,sig:JSON.stringify([sub.endpoint,watch]),at:Date.now()})}
-let PUSH_T=null,PUSH_JUST=false;
-async function pushEnable(){
- // Asking first, before anything else is awaited, keeps the browser's "allow notifications?" tied to the tap
- const perm=Notification.permission==="granted"?"granted":await Notification.requestPermission();
- if(perm!=="granted")throw new Error(perm==="denied"?"blocked":"declined");
- const st=pushState()||{id:crypto.randomUUID?crypto.randomUUID():rndUUID(),key:rndB64u(32)};
- await pushSave(await pushSubscription(),st);PUSH_JUST=true;ocEvent("notifications:on")}
-async function pushDisable(){const st=pushState();setPushState(null);PUSH_JUST=false;
- try{const sub=await(await swReady()).pushManager.getSubscription();if(sub)await sub.unsubscribe()}catch(e){}
- // if this can't reach the server, the push service now refuses the address and the hourly job removes it
- if(st)try{await pushRpc("oc_push_delete",{p_device:st.id,p_key:st.key})}catch(e){}}
-// Keeps the saved copy up to date: after alerts, starred spots or settings change, and when the app opens
-async function pushSync(){
- const st=pushState();if(!st||!DATA||!pushCfg()||IS_APP||!("serviceWorker"in navigator)||!("PushManager"in window)||!("Notification"in window))return;
- if(Notification.permission!=="granted"){await pushDisable();if(typeof renderAlerts==="function")renderAlerts();return}   // turned off in the browser's settings
- const sub=await pushSubscription(),sig=JSON.stringify([sub.endpoint,pushWatch()]);
- if(sig===st.sig&&Date.now()-(st.at||0)<7*864e5)return;
- await pushSave(sub,st)}
-function pushDirty(){if(!pushState())return;clearTimeout(PUSH_T);PUSH_T=setTimeout(()=>{pushSync().catch(()=>{})},2500)}
-// Bell icons (ringing when on); the invitation and the "on" box use the vivid ocean blues in the CSS
-const BELL=ring=>`<span class="al-push-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>${ring?'<path d="M2.5 8.5c0-2.2.8-4.2 2.2-5.7"/><path d="M21.5 8.5c0-2.2-.8-4.2-2.2-5.7"/>':""}</svg></span>`;
-function pushHTML(){const a=pushAvail();if(!a)return"";
- const box=(cls,title,txt,btn)=>`<div class="al-push ${cls}">${BELL(cls==="on")}<div><b>${title}</b><span class="note">${txt}</span></div>${btn||""}</div><div class="msg" id="pushmsg" role="status"></div>`;
- // Said before anyone relies on it: an hourly check is no substitute for a weather radio
- const safe=`<p class="note al-push-safe">Notifications can arrive an hour or more late. On the water, keep a VHF or NOAA weather radio on for warnings.</p>`;
- if(a==="on")return box("on","Notifications are on for this device",(PUSH_JUST?"You'll get a short “Notifications are on” message within the hour, so you know it works. ":"")+"Alerts are checked every hour, even with OceanCast closed. Quiet from 9 PM to 6 AM, except hurricane and storm surge warnings."+(getMy().length?" Notifications cover the site's spots; matches at your own pins show in the app.":"")+(ACCT.user?" Changes made on another device reach this one the next time you open OceanCast here.":""),`<button type="button" class="t" data-push="off">Turn off</button>`)+safe;
- if(a==="off")return box("go","Get these on your phone","A notification when an alert matches, even with OceanCast closed. Checked every hour.",`<button type="button" class="t on" data-push="on">Turn on</button>`)+safe;
- if(a==="ios")return box("go","Notifications on iPhone","Put OceanCast on your Home Screen first: tap Share, then “Add to Home Screen”, and open it from there. Needs iOS 16.4 or later.");
- if(a==="app")return box("info","Notifications","Notifications in the iPhone app are coming. For now, alerts show here whenever the app is open.");
- if(a==="blocked")return box("info","Notifications are blocked","Notifications for this site are switched off in your browser or phone settings. Allow them there, then come back here.");
- return box("info","Notifications",isIOS()?"Update your iPhone to iOS 16.4 or later to get notifications.":"This browser can't show notifications. Chrome, Edge, Firefox and Safari can.")}
 // ---- Site stats (owner only): the anonymous visit counts from count.js, read through oc_site_stats() ----
 const ST_REF={direct:"Typed the address or a bookmark",google:"Google",bing:"Bing",duckduckgo:"DuckDuckGo",yahoo:"Yahoo",facebook:"Facebook",
  instagram:"Instagram",x:"X (Twitter)",reddit:"Reddit",youtube:"YouTube",tiktok:"TikTok"};
