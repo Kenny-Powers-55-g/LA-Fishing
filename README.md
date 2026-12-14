@@ -275,6 +275,11 @@ Tests: `node tests/check_count.js`.
   every spot and fish score, best window, boat check, alert and notification, plus snapshot.js and pages.js output,
   from fixed copies of latest.json, forecast.json and community.json with the clock stopped. `diff -r` the two out
   folders: any difference means the move changed what people see.
+- The same for the hourly data job: `python3 scripts/ingest_golden.py <out dir>` runs `ingest.py` offline against
+  the canned answers in `tests/fakes.py`, clock stopped, in 11 scenarios (every source up, a second run an hour later,
+  satellite, USGS and Open-Meteo outages, a storm...), and keeps every file it writes plus which sources it asked.
+  `diff -r` two runs. The Python tests can't reach the internet (`tests/conftest.py`), and `python3 -m pyflakes
+  ingest.py` must stay clean (it covers the code the scenarios and tests never run).
 - Worth doing once: create a free check at healthchecks.io (period 1 hour, grace 2 hours) and save its ping
   URL as the `HEALTHCHECK_URL` repository secret; every successful update pings it, and it emails you if the
   pings stop. Also set the `USGS_API_KEY` repository secret (free at api.waterdata.usgs.gov/signup). Without a working
