@@ -14,9 +14,11 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
   scoring model: every fish's factors, seasons, the score, best windows, size and bag limits, areas and tuning; the
   hourly scripts run the same file), `account.js` (sign-in, syncing between devices, friends, trips, the bot check),
   `wind.js` (boat sizes and the go / no-go verdict, the Wind and waves forecast, the wind map layer), `myalerts.js`
-  (My alerts and phone notifications), `app.js` (the map and panels, and the start-up code) and `mapui.js` (the newer
+  (My alerts and phone notifications), `catches.js` (the catch log, catch photos, community reports and Patterns),
+  `app.js` (the map and panels, and the start-up code) and `mapui.js` (the newer
   panel layout). For before/after comparisons in a browser, `node scripts/accountflows.js` runs the account flows
-  against a stand-in for Supabase and `node scripts/windflows.js` runs wind, boats and alerts.
+  against a stand-in for Supabase, `node scripts/windflows.js` runs wind, boats and alerts, and
+  `node scripts/catchflows.js` logs a catch (photo, limits, community report) and checks the log and Patterns.
   The deploy stamps `map.html` and each of those files except `mapui.js` with one build id; if a cache ever hands over files from
   different deploys, the page reloads once. A new script file must go in `sw.js` `ASSETS` and the
   `cp` list in `.github/workflows/update.yml` (`node tests/check_site.js` checks).
