@@ -5,7 +5,7 @@
      Outside scripts are allowed by their exact file (Leaflet and the Supabase library), not whole sites, and
      only this site's own Supabase project may be contacted. Changing supabaseUrl in config.js? Change both
      of its addresses in connect-src too (node tests/check_page.js checks they match). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-tVKGwV3Gbb54939MSXjfwYy09Kmqh9vKAaae4Do+bMg=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ap5MSQrXWR0reWT9leoroLT0xlM5zuuNBvia3r/cTEw=' 'sha256-LImV0FuQPfn8eZhQ1ugkkSPLFJq+H9a5fswf+veEX2M=' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://challenges.cloudflare.com/turnstile/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self'; img-src 'self' data: blob: https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://kenny-powers-55-g.github.io https://*.noaa.gov https://gibs.earthdata.nasa.gov https://tile.openstreetmap.org https://api.open-meteo.com https://qpbqepzdxkadmulkmfbj.supabase.co wss://qpbqepzdxkadmulkmfbj.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://challenges.cloudflare.com; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2282,9 +2282,15 @@ function verdictTxt(r){
 // same numbers for screen readers and anyone who prefers rows.
 let HSDAY=null;
 function tideAt(ex,t){for(let i=0;i+1<ex.length;i++){const a=ex[i],b=ex[i+1];if(t>=a.t&&t<=b.t){const f=(t-a.t)/(b.t-a.t);return a.v+(b.v-a.v)*(1-Math.cos(Math.PI*f))/2}}return null}
+// "Today" in the best-spots day list: while a 3-hour window can still end by ~40 min after today's sunset (the rule
+// the outlook's best windows follow), rather than a fixed hour that's too early in summer. Louisiana's middle by default.
+function todayOpen(lat=30.6,lon=-91.6,now=Date.now()){
+ const d=new Date(now),day0=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),today=CT_DAY.format(now);   // Louisiana's date
+ const sets=[-1,0,1].map(o=>day0+o*864e5+sunMins(lat,lon,day0+o*864e5).set*6e4).filter(t=>CT_DAY.format(t)===today);
+ return !sets.length||now+3*36e5<=sets[0]+40*6e4}
 function hsDays(f){const out=[],now=new Date(),end=Date.parse(f.start)+(f.temp.length-1)*36e5;
  for(let d=0;d<8;d++){const t0=new Date(now.getFullYear(),now.getMonth(),now.getDate()+d).getTime();if(t0>end)break;
-  if(d===0&&now.getHours()>=19)continue;
+  if(d===0&&now.getHours()>=19&&HSDAY!==t0)continue;   // kept when today was picked (the outlook's today button)
   out.push({k:t0,n:d===0?"Today":d===1?"Tomorrow":`${new Date(t0).toLocaleDateString([],{weekday:"short"})} ${new Date(t0).getDate()}`})}
  return out}
 function hourStrip(){
@@ -2434,7 +2440,7 @@ function bbDays(){
  const f=FC&&FC.spots&&Object.values(FC.spots)[0];const out=[{k:"now",n:"Now"}];if(!f)return out;
  const end=Date.parse(f.start)+(f.temp.length-1)*36e5,now=new Date();
  for(let d=0;d<7;d++){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()+d,12).getTime();if(t>end)break;
-  if(d===0&&now.getHours()>=16)continue;
+  if(d===0&&!todayOpen())continue;
   const dt=new Date(t);out.push({k:dayKey(t),t,n:d===0?"Today":`${dt.toLocaleDateString([],{weekday:"short"})} ${dt.getDate()}`})}
  return out}
 // Every spot in the area, scored for the chosen day: now (current score and boat verdict now), or that day's

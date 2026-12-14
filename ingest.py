@@ -204,7 +204,7 @@ SPOTS = [
     {"id": "biloximarsh", "name": "Biloxi Marsh", "lat": 30.05, "lon": -89.35,
      "water": [], "tide": "8760668"},
     {"id": "chandeleur", "name": "Chandeleur Islands", "lat": 29.85, "lon": -88.85,
-     "water": [], "tide": "8760172",
+     "water": [], "tide": "8760172", "wl": "8761305",
      "note": "Remote barrier islands about 30 miles offshore. Open-water run: check the marine forecast."},
     {"id": "blackbay", "river": "miss", "name": "Black Bay / Breton Sound", "lat": 29.6, "lon": -89.55,
      "water": [], "tide": "8761108"},
@@ -229,9 +229,9 @@ SPOTS = [
      "water": [], "tide": "8762184"},
     # Terrebonne and the central coast
     {"id": "timbalier", "name": "Timbalier Bay", "lat": 29.15, "lon": -90.35,
-     "water": [], "tide": "8762481"},
+     "water": [], "tide": "8762481", "wl": "8762075"},
     {"id": "pelto", "name": "Lake Pelto / Isles Dernieres", "lat": 29.07, "lon": -90.75,
-     "water": [], "tide": "8763206"},
+     "water": [], "tide": "8763206", "wl": "8762075"},
     {"id": "pac", "name": "Pointe-aux-Chenes", "lat": 29.5, "lon": -90.56,
      "water": [], "tide": "8762525"},
     {"id": "decade", "name": "Lake Decade", "lat": 29.42, "lon": -90.92,
@@ -245,7 +245,7 @@ SPOTS = [
     {"id": "vermilion", "river": "atch", "name": "Vermilion Bay (Cypremort Point)", "lat": 29.72, "lon": -91.87,
      "water": [], "tide": "8765251"},
     {"id": "marshisland", "name": "Marsh Island / Southwest Pass", "lat": 29.6, "lon": -92.0,
-     "water": [], "tide": "8765551"},
+     "water": [], "tide": "8765551", "wl": "8766072"},
     {"id": "intracoastal", "name": "Intracoastal City / Vermilion River", "lat": 29.78, "lon": -92.16,
      "water": [], "tide": "8765785"},
     # Southwest
@@ -2064,9 +2064,11 @@ def collect(spot, now, cache):
     wdir = round(got["wdir"][0]) if "wdir" in got else None
     wcolor = color_label(chl)
 
-    wl = water_level_anomaly(spot["tide"], now, cache) if spot["tide"] else None
+    # "wl": a nearby station that measures water level, for tide stations that only have predictions
+    wls = spot.get("wl") or spot["tide"]
+    wl = water_level_anomaly(wls, now, cache) if wls else None
     if wl:
-        src["wl_anom"] = {"source": f"coops:{spot['tide']}", "age_min": round((now - wl[1]).total_seconds() / 60)}
+        src["wl_anom"] = {"source": f"coops:{wls}", "age_min": round((now - wl[1]).total_seconds() / 60)}
     rg = (cache.get("rivers") or {}).get(spot.get("river")) if spot.get("river") else None
     riv = river_index(rg)
     if riv:

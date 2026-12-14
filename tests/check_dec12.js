@@ -4,7 +4,7 @@
 const load = require("../scripts/scoring");
 let bad = 0;
 const fail = m => { bad++; console.error("FAIL: " + m); };
-const a = load(["pickWindow", "shrimpInfo", "lightNow", "sunMins", "ymd"]);
+const a = load(["pickWindow", "shrimpInfo", "lightNow", "sunMins", "ymd", "todayOpen"]);
 
 // 1. Safe windows on both sides of two no-go hours are not one "steady" stretch
 const t0 = Date.UTC(2026, 11, 14, 12), hs = [];
@@ -29,6 +29,11 @@ const spot = { lat: 29.24, lon: -90.0 };
 const dark = t => a.lightNow(spot, t) === "Night" || a.lightNow(spot, t + 80 * 6e4) === "Night";
 if (dark(Date.UTC(2027, 1, 20, 23))) fail("the hour ending 8 min after sunset should still count");
 if (!dark(Date.UTC(2027, 1, 21, 0))) fail("the hour ending 68 min after sunset should not count");
+
+// 5. "Today" in the best-spots days follows sunset, not a fixed hour (Dec sunset ~5 PM CST, June ~8 PM CDT)
+if (!a.todayOpen(undefined, undefined, Date.UTC(2026, 11, 14, 19))) fail("1 PM in December should still offer today");
+if (a.todayOpen(undefined, undefined, Date.UTC(2026, 11, 14, 21))) fail("3 PM in December leaves no 3-hour window before dark");
+if (!a.todayOpen(undefined, undefined, Date.UTC(2027, 5, 15, 21))) fail("4 PM in June should still offer today");
 
 console.log(bad ? `${bad} problem(s)` : "Dec 12 fixes OK");
 process.exit(bad ? 1 : 0);

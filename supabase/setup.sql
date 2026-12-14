@@ -721,6 +721,10 @@ begin
    where d.device_id = g.device_id and d.endpoint = g.endpoint;
   delete from public.oc_push_devices d
    where d.updated_at < now() - interval '180 days' and coalesce(d.last_ok, d.created_on) < current_date - 180;
+  -- Every working device gets the welcome notification within a day or so; one that has never had a push go
+  -- through after two weeks is a dead sign-up, and only takes room under the device cap
+  delete from public.oc_push_devices d
+   where d.last_ok is null and d.created_on < current_date - 14;
 end;
 $$;
 revoke all on function public.oc_push_mark(jsonb, jsonb) from public, anon, authenticated;
