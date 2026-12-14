@@ -983,6 +983,12 @@ CHL_SERVERS = ("https://coastwatch.noaa.gov/erddap", "https://polarwatch.noaa.go
 CHL_N, CHL_STRIDE = 7, 8          # last 7 passes of each; every 8th cell of the 750 m grid (about 6 km)
 CHL_FILE = "chl_passes.json"
 _CHL_COMP, _CHL_LOCK = {}, threading.Lock()
+# On 5 Dec 2026 those passes stopped updating too. NOAA's Sentinel-3A and 3B OLCI daily chlorophyll (Copernicus
+# satellites, NOAA CoastWatch processing, global 4 km grid) are current, so they come first: the last 7 days of each,
+# newest clear value per cell, kept in OLCI_FILE like the passes. The VIIRS passes above are the fallback.
+OLCI_SETS = (("noaacwS3AOLCIchlaDaily", "Sentinel-3A"), ("noaacwS3BOLCIchlaDaily", "Sentinel-3B"))
+OLCI_STRIDE = 1                    # every cell of the 4 km grid
+OLCI_FILE = "chl_olci.json"
 
 def _chl_get(path):
     for base in CHL_SERVERS:
@@ -991,10 +997,11 @@ def _chl_get(path):
             return j
     return None
 
-def _chl_pass(ds, t, box):
+def _chl_pass(ds, t, box, stride=None):
     """One pass over the box as {"lat,lon": value} (clear cells only), or None if it couldn't be fetched."""
     lat0, lat1, lon0, lon1 = box
-    j = _chl_get(f"{ds}.json?chlor_a[({t})][(0.0)][({lat1}):{CHL_STRIDE}:({lat0})][({lon0}):{CHL_STRIDE}:({lon1})]")
+    k = stride or CHL_STRIDE
+    j = _chl_get(f"{ds}.json?chlor_a[({t})][(0.0)][({lat1}):{k}:({lat0})][({lon0}):{k}:({lon1})]")
     try:
         names, rows = j["table"]["columnNames"], j["table"]["rows"]
         ilat, ilon = names.index("latitude"), names.index("longitude")
@@ -1003,23 +1010,40 @@ def _chl_pass(ds, t, box):
     return {f"{r[ilat]:.4f},{r[ilon]:.4f}": round(float(r[-1]), 3) for r in rows
             if isinstance(r[-1], (int, float)) and r[-1] == r[-1] and 0 < r[-1] < 80}
 
-def chl_composite(now, box=None, path=None):
+def chl_best(now):
+    """The chlorophyll composite to use: Sentinel-3 OLCI when it has a recent clear value, else the VIIRS passes."""
+    try:
+        c = chl_olci(now)
+    except Exception:                                   # noqa: BLE001 - fall back to the VIIRS passes
+        log.exception("satellite chlorophyll (OLCI) failed")
+        c = None
+    if c and now - c["newest"] <= timedelta(days=SAT_MAX_AGE_D):
+        return c
+    log.info("satellite chlorophyll: no recent OLCI data; using the VIIRS passes")
+    return chl_composite(now)
+
+def chl_olci(now, box=None, path=None):
+    """Like chl_composite, from the Sentinel-3 OLCI daily sets (OLCI_SETS)."""
+    return chl_composite(now, box, path or OLCI_FILE, sets=OLCI_SETS, stride=OLCI_STRIDE, name="olci")
+
+def chl_composite(now, box=None, path=None, sets=None, stride=None, name="c"):
     """{"lats","lons","val","t","sats","newest"} over BOX (lats ascending; val/t None where no recent clear
-    pass), or None. Computed once per run."""
+    pass), or None. Computed once per run. By default from the VIIRS passes (CHL_PASSES)."""
+    sets, stride = sets or CHL_PASSES, stride or CHL_STRIDE
     with _CHL_LOCK:
-        if "c" in _CHL_COMP:
-            return _CHL_COMP["c"]
+        if name in _CHL_COMP:
+            return _CHL_COMP[name]
         box, path = box or BOX, path or CHL_FILE
         try:
             with open(path) as f:
                 store = json.load(f)
-            if store.get("box") != list(box) or store.get("stride") != CHL_STRIDE:
+            if store.get("box") != list(box) or store.get("stride") != stride:
                 store = {}
         except (OSError, ValueError):
             store = {}
         passes = store.get("passes") or {}                       # "<dataset>|<time>": {"sat", "t", "v"}
         keep = set()
-        for ds, sat in CHL_PASSES:
+        for ds, sat in sets:
             j = _chl_get(f"{ds}.json?time[last-{CHL_N - 1}:1:last]")
             try:
                 times = [r[0] for r in j["table"]["rows"]]
@@ -1037,7 +1061,7 @@ def chl_composite(now, box=None, path=None):
                 except (TypeError, ValueError):
                     continue
                 if k not in passes:
-                    v = _chl_pass(ds, t, box)
+                    v = _chl_pass(ds, t, box, stride)
                     if v is None:
                         continue                                 # try again next run
                     passes[k] = {"sat": sat, "t": t, "v": v}
@@ -1045,7 +1069,7 @@ def chl_composite(now, box=None, path=None):
         passes = {k: v for k, v in passes.items() if k in keep and now - parse_iso(v["t"]) <= timedelta(days=SAT_MAX_AGE_D)}
         try:
             with open(path + ".tmp", "w") as f:
-                json.dump({"box": list(box), "stride": CHL_STRIDE, "passes": passes}, f, separators=(",", ":"))
+                json.dump({"box": list(box), "stride": stride, "passes": passes}, f, separators=(",", ":"))
             os.replace(path + ".tmp", path)
         except OSError:
             log.warning("satellite chlorophyll: couldn't save %s", path)
@@ -1070,7 +1094,7 @@ def chl_composite(now, box=None, path=None):
                     "newest": max(t for t, _ in cells.values())}
             log.info("satellite chlorophyll: %d clear cells from %d passes (%s), newest %s", len(cells), len(passes),
                      " + ".join(sats), comp["newest"].date())
-        _CHL_COMP["c"] = comp
+        _CHL_COMP[name] = comp
         return comp
 
 def chl_near(comp, lat, lon, reach=(0.07, 0.14)):
@@ -1093,7 +1117,10 @@ def sat_chlorophyll(lat, lon, cache, now=None):
     lat0, lat1, lon0, lon1 = BOX
     if lat0 <= lat <= lat1 and lon0 <= lon <= lon1:
         try:
-            c = chl_near(chl_composite(now or datetime.now(UTC)), lat, lon)
+            n = now or datetime.now(UTC)
+            c = chl_near(chl_best(n), lat, lon)
+            if not c and _CHL_COMP.get("olci") is not None:           # a cloudy week over this spot: try VIIRS
+                c = chl_near(chl_composite(n), lat, lon)
         except Exception:                               # noqa: BLE001 - fall back to the older datasets
             log.exception("satellite chlorophyll composite failed")
             c = None
@@ -2288,7 +2315,7 @@ def ocean_features(now):
         if _layer_fresh("sea temperature (map lines)", t, now):
             out["sst_breaks"] = {"time": t, "lines": breaks(gr, la, lo, 1.0, 0.08)}
     # color lines: where chlorophyll crosses 0.3 and 1 mg/m3 (blue to green-blue to green water)
-    comp = chl_composite(now)                           # newest clear pass per cell (see CHL_PASSES)
+    comp = chl_best(now)                                # newest clear value per cell (OLCI, else VIIRS passes)
     if comp:
         t, la, lo, gr = comp["newest"].isoformat(), comp["lats"], comp["lons"], comp["val"]
         if _layer_fresh("chlorophyll (map color lines)", t, now):

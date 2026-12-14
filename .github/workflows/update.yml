@@ -74,9 +74,11 @@ jobs:
       - name: Restore the kept satellite water-colour passes
         uses: actions/cache/restore@v4
         with:
-          path: chl_passes.json
-          key: chl-v1-${{ github.run_id }}
-          restore-keys: chl-v1-
+          path: |
+            chl_passes.json
+            chl_olci.json
+          key: chl-v2-${{ github.run_id }}
+          restore-keys: chl-v2-
 
       - name: Test the code before using it
         run: |
@@ -126,12 +128,14 @@ jobs:
           key: stations-v2-${{ github.run_id }}
 
       - name: Keep the satellite water-colour passes for the next run
-        # About 0.5 MB; saves downloading ~7 MB of passes every hour.
-        if: always() && hashFiles('chl_passes.json') != ''
+        # A few MB; saves downloading the VIIRS passes and the week of Sentinel-3 days every hour.
+        if: always() && (hashFiles('chl_passes.json') != '' || hashFiles('chl_olci.json') != '')
         uses: actions/cache/save@v4
         with:
-          path: chl_passes.json
-          key: chl-v1-${{ github.run_id }}
+          path: |
+            chl_passes.json
+            chl_olci.json
+          key: chl-v2-${{ github.run_id }}
 
       - name: Check the new data before publishing it
         # If this fails, nothing is deployed and the site keeps the last good data.

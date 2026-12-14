@@ -186,6 +186,23 @@ class ChlorophyllPasses(unittest.TestCase):
         self.assertIsNone(self.rerun(), "kept passes age out too")
         self.assertIsNone(ingest.chl_near(None, 28.5, -89.5))
 
+    def test_olci_first_viirs_as_backup(self):
+        fakes.STATE["olci"] = True
+        try:
+            c = ingest.chl_best(self.now)
+            self.assertEqual(c["sats"], ["Sentinel-3A", "Sentinel-3B"])
+            self.assertEqual(fakes.CALLS.get("olci-pass"), 14, "7 days from each satellite")
+            self.assertIsNone(fakes.CALLS.get("chl-pass"), "VIIRS not fetched while OLCI is current")
+            self.assertTrue(os.path.exists(ingest.OLCI_FILE))
+            v, _ = ingest.chl_near(c, 28.5, -89.5)
+            self.assertTrue(0.1 < v < 2)
+            # OLCI's server down and nothing kept: the VIIRS passes take over
+            os.remove(ingest.OLCI_FILE); fakes.STATE["olci_down"] = True
+            ingest._CHL_COMP.clear(); fakes.CALLS.clear()
+            self.assertEqual(ingest.chl_best(self.now)["sats"], ["NOAA-20", "NOAA-21"])
+        finally:
+            fakes.STATE.pop("olci", None); fakes.STATE.pop("olci_down", None)
+
     def test_near_takes_the_median_and_widens_once(self):
         t0, t1 = self.now - timedelta(days=2), self.now - timedelta(days=1)
         c = {"lats": [28.44, 28.5, 28.56], "lons": [-89.56, -89.5, -89.44],

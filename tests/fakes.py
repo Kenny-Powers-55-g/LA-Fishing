@@ -105,6 +105,10 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
         return fake_grid(url) if STATE.get("afai", "ok") == "ok" else None
     if "/griddap/" in url and "SectorUSDaily" in url:
         return fake_chl(url)
+    if "/griddap/" in url and "OLCIchlaDaily" in url:     # Sentinel-3: off unless a test turns it on
+        if not STATE.get("olci"):
+            bump("olci-off"); return None
+        return fake_chl(url, "olci")
     if "/griddap/" in url and ("(26.4)" in url or "(30.5)" in url or "SSH_GoA" in url):   # ocean_features boxes only
         bump("griddap"); return fake_grid(url)
     if "mapservices.weather.noaa.gov/tropical" in url:
@@ -167,18 +171,19 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
         return None
     if "erddap" in url: bump("erddap"); return None
     return None
-def fake_chl(url):
-    """VIIRS single passes: a list of the last few pass times, or one pass over the box (some cells cloudy)."""
+def fake_chl(url, kind="chl"):
+    """VIIRS single passes (or Sentinel-3 OLCI days, kind "olci"): a list of the last few pass times, or one pass
+    over the box (some cells cloudy)."""
     import re
     ds = url.split("/griddap/")[1].split(".json")[0]
-    sat = 20 if "N20" in ds else 21
-    if STATE.get("chl_down"):
-        bump("chl-down"); return None
+    sat = 20 if ("N20" in ds or "S3A" in ds) else 21
+    if STATE.get(kind + "_down"):
+        bump(kind + "-down"); return None
     if "time[" in url:
-        bump("chl-times")
+        bump(kind + "-times")
         times = [now - timedelta(days=d, hours=sat - 18) for d in STATE.get("chl_days", (6, 5, 4, 3, 2, 1, 0))]
         return {"table": {"columnNames": ["time"], "rows": [[t.strftime("%Y-%m-%dT%H:%M:%SZ")] for t in times]}}
-    bump("chl-pass")
+    bump(kind + "-pass")
     t = url.split("chlor_a[(")[1].split(")")[0]
     la1, la0, lo0, lo1 = [float(x) for x in re.findall(r"\((-?\d+\.?\d*)\)", url.split("[(0.0)]")[1])]
     day = int(t[8:10])
@@ -316,6 +321,8 @@ def install(ingest):
     ingest.USGS_KEY = "test-key"
     ingest._CHL_COMP.clear()
     ingest.CHL_FILE = os.path.join(TMP, "chl_passes.json")
-    if os.path.exists(ingest.CHL_FILE):
-        os.remove(ingest.CHL_FILE)
+    ingest.OLCI_FILE = os.path.join(TMP, "chl_olci.json")
+    for f in (ingest.CHL_FILE, ingest.OLCI_FILE):
+        if os.path.exists(f):
+            os.remove(f)
     CALLS.clear()
