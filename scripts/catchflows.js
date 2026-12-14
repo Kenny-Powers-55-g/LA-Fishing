@@ -1,6 +1,7 @@
 // The catch log in a real browser, for before/after comparisons when that code moves or changes: logging a catch
 // through the form (with a photo, a length checked against the limits, and the community-report tick box), the log
-// list and summary, then Patterns once there are several trips. Supabase is answered inside the browser by a
+// list and summary, then Patterns once there are several trips. It starts with a first-time desktop visit: open a
+// spot, then the My catches and Friends tabs (a dismissed first-visit tip used to stop every panel after the first). Supabase is answered inside the browser by a
 // stand-in that records what a community report would send (nothing leaves the browser); other outside addresses
 // are blocked and the clock is fixed. Writes <out>.json and a screenshot.
 //
@@ -27,7 +28,23 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR
     r.fulfill({ status: 200, contentType: T[f.split(".").pop()] || "application/octet-stream", body: fs.readFileSync(file) });
   });
   p.on("pageerror", e => errs.push(e.message));
-  // (the first-visit tip is marked as seen: see the tipEl fix in mapui.js)
+  // First visit on a desktop: the "New here?" tip is up; open a spot, then two other panels
+  {
+    const c2 = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" }), q = await c2.newPage(), e2 = [];
+    await c2.route("**/*", r => { const u = new URL(r.request().url()); if (u.origin !== "https://oc.test") return /cdnjs|jsdelivr|unpkg/.test(u.host) ? r.continue() : r.abort();
+      const f = decodeURIComponent(u.pathname.slice(1)) || "map.html", file = [path.join(DATA, f), path.join(REPO, f)].find(x => fs.existsSync(x) && fs.statSync(x).isFile());
+      if (!file) return r.fulfill({ status: 404, body: "" }); r.fulfill({ status: 200, contentType: T[f.split(".").pop()] || "application/octet-stream", body: fs.readFileSync(file) }); });
+    q.on("pageerror", e => e2.push(e.message));
+    await q.addInitScript(() => { localStorage.setItem("oc-setup", "1"); localStorage.setItem("oc-welcomed", "1"); });
+    await q.goto("https://oc.test/map.html", { waitUntil: "load" }); await q.waitForTimeout(2500);
+    const shown = id => q.evaluate(i => { const e = document.getElementById(i); return !!e && getComputedStyle(e).display !== "none" && e.getBoundingClientRect().width > 0; }, id);
+    const fv = { tip: await q.evaluate(() => !!document.querySelector(".nv-tip")) };
+    await q.click("#bblist .bb-row"); await q.waitForTimeout(600);
+    await q.click('.nv-tab[data-nv="log"]'); await q.waitForTimeout(600); fv.catches = await shown("panel-log");
+    await q.click('.nv-tab[data-nv="friends"]'); await q.waitForTimeout(600); fv.friends = await shown("panel-friends");
+    fv.errors = e2; out.firstVisit = fv; await c2.close();
+  }
+  // (from here the first-visit tip is marked as seen)
   await p.addInitScript(() => { localStorage.setItem("oc-setup", "1"); localStorage.setItem("oc-welcomed", "1"); localStorage.setItem("oc-nvtip", "1"); });
   await p.goto("https://oc.test/map.html#redfish/empire", { waitUntil: "load" }); await p.waitForTimeout(3000);
   const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, " ").trim().slice(0, 2000) : null; }, sel);
@@ -57,6 +74,6 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR
   out.reports = sent.map(s => ({ ...s, body: JSON.parse(JSON.stringify(s.body || null, (k, v) => (/^(q|t|id|ts)$/.test(k) ? typeof v : v))) }));
   out.errors = errs;
   fs.writeFileSync(OUT + ".json", JSON.stringify(out, null, 1)); await p.screenshot({ path: OUT + ".png" });
-  console.log(path.basename(OUT), "errors", errs.length, "saved", out.saved.length, "reports", out.reports.length, "patterns", (out.patterns || "").slice(0, 70));
+  console.log(path.basename(OUT), "first visit", JSON.stringify(out.firstVisit), "errors", errs.length, "saved", out.saved.length, "reports", out.reports.length, "patterns", (out.patterns || "").slice(0, 70));
   await b.close();
 })();

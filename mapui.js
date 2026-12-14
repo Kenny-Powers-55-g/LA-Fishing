@@ -369,7 +369,8 @@
     tipEl.setAttribute("role", "status");
     const ok = btn("", "Got it"); ok.onclick = dismissTip; tipEl.appendChild(ok); B.appendChild(tipEl);
   }
-  function dismissTip() { if (!tipEl) return; tipEl.remove(); tipEl = true; store("oc-nvtip", "1"); }
+  // tipEl is true once the tip has gone (so it isn't shown again); every panel open calls this, so check for that
+  function dismissTip() { if (!tipEl || tipEl === true) return; tipEl.remove(); tipEl = true; store("oc-nvtip", "1"); }
   const mc = $("mapcard");
   if (mc && !mc.querySelector(".hud")) {
     const h = mk("div", "hud", '<span class="lab">Score</span><span class="ramp"></span><span class="ring"></span><span class="lab">Top 3</span>');
