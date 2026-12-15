@@ -3,6 +3,7 @@ tested offline. install() swaps them into the ingest module; calls are counted i
 import math
 import os
 import tempfile
+import threading
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse, parse_qs
 
@@ -13,8 +14,11 @@ CALLS = {}
 TMP = tempfile.mkdtemp()
 STATE = {"kd": "fresh", "usgs_key_sent": None}
 
-def bump(k):
-    CALLS[k] = CALLS.get(k, 0) + 1
+_LOCK = threading.Lock()
+
+def bump(k):                                   # thread-safe: the photo job fetches tiles on 4 threads
+    with _LOCK:
+        CALLS[k] = CALLS.get(k, 0) + 1
 
 def _om_marine():
     base=now.replace(minute=0); times=[base+timedelta(hours=h) for h in range(-48,192)]
