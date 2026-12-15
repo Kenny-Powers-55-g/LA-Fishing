@@ -289,6 +289,13 @@ Tests: `node tests/check_count.js`.
   estimate, and about 4 times too clear at three marine spots near the coast (`CMEMS_SKIP`), which keep the
   chlorophyll estimate. Elsewhere offshore it reads about 0.64 of VIIRS, so values are divided by `CMEMS_TO_VIIRS`.
   Two or three chunk downloads (about 250 kB each) cover every offshore spot.
+- Each spot's list of nearby USGS gauges (salinity and water temperature) is found again every week
+  (`SITES_RECHECK_D`), so a gauge that stops reporting drops out. Until Dec 2026 the lists were kept forever, and two
+  dead gauges (Mississippi Sound at St. Joseph Island Light, stopped 2024; CRMS0061, stopped July 2026) were still
+  asked every run, falling back to the retiring legacy service each time. If the USGS service is down, the old list
+  is kept and tried again next run.
+- NWS marine forecasts are looked up in the coastal folder, then the offshore one; the "not found" from the first
+  folder for an offshore zone (GMZ041, GMZ056) is expected and no longer logged.
 - A gauge that misses a run keeps its last water temperature for up to 6 hours (`WTEMP_HOLD_H`), shown as
   "(last reading)" with its real age, instead of the spot jumping to the air-temperature estimate for an hour.
 - Wind readings often come from a gauge in a sheltered harbor. Where one differs from this hour's forecast by 8 mph

@@ -508,6 +508,81 @@ class NoGaugeNearby(unittest.TestCase):
         self.assertEqual(fakes.CALLS.get("wd:latest-continuous"), 2)
 
 
+class GaugeListsRechecked(unittest.TestCase):
+    """A spot's list of nearby USGS gauges is found again every week, so a gauge that stops reporting drops out
+    (two dead gauges were asked every run until Dec 2026)."""
+
+    def setUp(self):
+        fakes.install(ingest)
+        self.spot = min(ingest.SPOTS, key=lambda s: ingest.miles(s["lat"], s["lon"], 29.9, -91.0))
+        self.key, self.dkey = ("sites", self.spot["id"], "00010"), ("sitesd", self.spot["id"], "00010")
+
+    def tearDown(self):
+        fakes.STATE.pop("usgs_down", None); fakes.STATE.pop("wd_empty", None)
+
+    def test_old_list_gets_a_spread_date_then_is_redone(self):
+        today = datetime.now(timezone.utc).date()
+        cache = {self.key: [("301104089253400", 12)]}                 # saved before lists had dates
+        got = ingest.near_sites(self.spot, cache, "00010")
+        age = (today - datetime.fromisoformat(cache[self.dkey]).date()).days
+        self.assertLess(age, ingest.SITES_RECHECK_D)
+        self.assertEqual(got, [("301104089253400", 12)])               # kept until its week is up
+        self.assertFalse(fakes.CALLS.get("wd:latest-continuous"))
+        cache[self.dkey] = (today - timedelta(days=ingest.SITES_RECHECK_D)).isoformat()
+        with self.assertLogs(ingest.log, "INFO") as lg:
+            got = ingest.near_sites(self.spot, cache, "00010")
+        self.assertEqual([s for s, _ in got], ["07381600"])            # only the gauge reporting now
+        self.assertIn("301104089253400", "".join(lg.output))
+        self.assertEqual(cache[self.dkey], today.isoformat())
+        # saved and read back between runs
+        d = tempfile.mkdtemp(); cwd = os.getcwd(); os.chdir(d)
+        try:
+            ingest.save_station_cache(cache)
+            again = {}
+            ingest.hydrate_station_cache(again, ingest.load_station_cache())
+            self.assertEqual(again.get(self.dkey), today.isoformat())
+        finally:
+            os.chdir(cwd); shutil.rmtree(d, ignore_errors=True)
+
+    def test_service_down_keeps_the_old_list(self):
+        old = (datetime.now(timezone.utc).date() - timedelta(days=30)).isoformat()
+        cache = {self.key: [("07381600", 5)], self.dkey: old}
+        fakes.STATE["usgs_down"] = True
+        self.assertEqual(ingest.near_sites(self.spot, cache, "00010"), [("07381600", 5)])
+        self.assertEqual(cache[self.dkey], old)                        # tried again next run
+        self.assertFalse(fakes.CALLS.get("legacy-site"))
+
+    def test_area_with_no_gauges_left(self):
+        old = (datetime.now(timezone.utc).date() - timedelta(days=8)).isoformat()
+        cache = {self.key: [("301324090382400", 9)], self.dkey: old}
+        fakes.STATE["wd_empty"] = True
+        self.assertEqual(ingest.near_sites(self.spot, cache, "00010"), [])
+        self.assertNotIn(self.key, cache)
+        self.assertIn(("nosites", self.spot["id"], "00010"), cache)
+
+
+class MarineForecastFolders(unittest.TestCase):
+    """Offshore zones are in the offshore folder: the "not found" from the coastal folder isn't logged."""
+
+    def test_no_warning_when_the_second_folder_has_it(self):
+        fakes.install(ingest)
+        saved = ingest.get_text
+        seen = []
+        def text(url, params=None, quiet_404=False):
+            seen.append((url, quiet_404))
+            return "FZNT24 KNHC\nGMZ041-151515-\nSW Louisiana Offshore Waters-\n.TONIGHT...NW winds 20 kt.\n$$" if "/offshore/" in url else None
+        ingest.get_text = text
+        try:
+            with self.assertNoLogs(ingest.log, "WARNING"):
+                fc = ingest.marine_forecast("GMZ041", {})
+            self.assertEqual(fc["periods"][0]["name"], "Tonight")
+            self.assertTrue(all(q for _, q in seen))
+            with self.assertLogs(ingest.log, "WARNING"):
+                self.assertIsNone(ingest.marine_forecast("GMZ999", {}))
+        finally:
+            ingest.get_text = saved
+
+
 class FullRun(unittest.TestCase):
     """Runs the whole pipeline once against canned data and checks what the page will read."""
 

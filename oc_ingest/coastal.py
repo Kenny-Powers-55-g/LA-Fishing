@@ -297,11 +297,15 @@ def marine_forecast(zone, cache):
         return cache[key]
     z = zone.lower()
     txt = None
+    # Coastal and offshore zones sit in different folders. The zone type isn't passed in, so both are tried; a
+    # "not found" in one folder is normal and is logged only if neither has the zone.
     for d in ("coastal", "offshore"):
-        txt = get_text(f"https://tgftp.nws.noaa.gov/data/forecasts/marine/{d}/gm/{z}.txt")
+        txt = get_text(f"https://tgftp.nws.noaa.gov/data/forecasts/marine/{d}/gm/{z}.txt", quiet_404=True)
         if txt and zone.upper() in txt.upper():
             break
         txt = None
+    if txt is None:
+        log.warning("NWS marine forecast for %s: not found in the coastal or offshore folders", zone)
     out = None
     if txt:
         lines = [l.rstrip() for l in txt.splitlines()]

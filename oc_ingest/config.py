@@ -31,7 +31,7 @@ def save_station_cache(cache):
     # only persist the discovery keys (sites / buoys), not live readings
     out = {}
     for k, v in cache.items():
-        if isinstance(k, tuple) and k and k[0] in ("sites", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid", "wtemp", "storm"):
+        if isinstance(k, tuple) and k and k[0] in ("sites", "sitesd", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid", "wtemp", "storm"):
             # JSON keys must be strings
             out["|".join(str(x) for x in k)] = v
         elif k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open", "satkept") and v:

@@ -1,6 +1,7 @@
 """NOAA CO-OPS and USGS gauge readings.
 
 Part of the ingestion worker; see ingest.py for usage."""
+import zlib
 from datetime import date, datetime, timedelta
 
 from .config import APP, log, USGS_KEY, UTC
@@ -68,28 +69,48 @@ def parse_iso(s):
     return t if t.tzinfo else t.replace(tzinfo=UTC)
 
 NO_SITES_RECHECK_D = 7     # an area with no gauge for a reading is asked again after this many days
+SITES_RECHECK_D = 7        # a spot's list of nearby gauges is found again after this many days
 
 def near_sites(spot, cache, pcode, radius_mi=50, limit=5):
     """Nearest active USGS sites reporting a parameter (00095 conductance, 00010 water temp)."""
-    key = ("sites", spot["id"], pcode)
+    key, today = ("sites", spot["id"], pcode), datetime.now(UTC).date()
+    # A list is found again every week, so a gauge that stops reporting drops out (the new service lists only
+    # gauges that reported in the last 3 days). Until Dec 2026 lists were kept forever: two gauges that had stopped
+    # (Mississippi Sound at St. Joseph Island Light in 2024, CRMS0061 in July 2026) were still asked every run.
+    # Lists saved before then have no date: each gets one spread over the next week, so they aren't all redone
+    # in the same run.
+    dkey, old = ("sitesd", spot["id"], pcode), cache.get(key)
     if key in cache:
-        return cache[key]
-    # "No gauge here" from the new service is remembered for a week (not forever, so a new gauge is found).
-    # Without this, every run asked the old service as well, which is being slowed down before it retires:
-    # it answered "none" too, but often only after a 20-second wait.
-    nokey, today = ("nosites", spot["id"], pcode), datetime.now(UTC).date()
-    try:
-        if (today - date.fromisoformat(str(cache.get(nokey)))).days < NO_SITES_RECHECK_D:
-            return []
-    except ValueError:
-        pass
+        if dkey not in cache:
+            cache[dkey] = (today - timedelta(days=zlib.crc32(f"{spot['id']}{pcode}".encode()) % SITES_RECHECK_D)).isoformat()
+        try:
+            if (today - date.fromisoformat(str(cache[dkey]))).days < SITES_RECHECK_D:
+                return old
+        except ValueError:
+            pass
+    else:
+        # "No gauge here" from the new service is remembered for a week (not forever, so a new gauge is found).
+        # Without this, every run asked the old service as well, which is being slowed down before it retires:
+        # it answered "none" too, but often only after a 20-second wait.
+        nokey = ("nosites", spot["id"], pcode)
+        try:
+            if (today - date.fromisoformat(str(cache.get(nokey)))).days < NO_SITES_RECHECK_D:
+                return []
+        except ValueError:
+            pass
     d = 0.8  # ~50 mi box
     # New API: newest value of every series in the box. Recent = active.
     feats = wd_items("latest-continuous", dict(
         bbox=f"{spot['lon']-d:.4f},{spot['lat']-d:.4f},{spot['lon']+d:.4f},{spot['lat']+d:.4f}",
         parameter_code=pcode, limit=500))
+    if feats is None and old is not None:          # new service down: keep the old list, try again next run
+        return old
+    cache[dkey] = today.isoformat()
     if feats is not None and not feats:            # the new service answered: nothing reports this here
-        cache[nokey] = today.isoformat()
+        cache[("nosites", spot["id"], pcode)] = today.isoformat()
+        cache.pop(key, None); cache.pop(dkey, None)
+        if old:
+            log.info("%s: USGS %s gauges no longer reporting, dropped: %s", spot["id"], pcode, ", ".join(s for s, _ in old))
         return []
     if feats:
         have, found = {sid for k, sid in spot["water"] if k == "usgs"}, {}
@@ -109,7 +130,11 @@ def near_sites(spot, cache, pcode, radius_mi=50, limit=5):
             if dist <= radius_mi:
                 found[sid] = min(round(dist), found.get(sid, 1e9))
         cache[key] = sorted(found.items(), key=lambda x: x[1])[:limit]
-        if cache[key]:
+        if old is not None:
+            gone = sorted({s for s, _ in old} - {s for s, _ in cache[key]})
+            if gone:
+                log.info("%s: USGS %s gauges no longer reporting, dropped: %s", spot["id"], pcode, ", ".join(gone))
+        elif cache[key]:
             log.info("%s near USGS %s: %s", spot["id"], pcode, ", ".join(f"{s}({d}mi)" for s, d in cache[key]))
         return cache[key]
     txt = get_text("https://waterservices.usgs.gov/nwis/site/", dict(
