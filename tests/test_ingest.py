@@ -199,7 +199,8 @@ class SatelliteKept(unittest.TestCase):
             for k in ("ssh_edge", "ssh_anom", "ssat", "sbreak"):
                 self.assertEqual(after[i]["conditions"].get(k), before[i]["conditions"].get(k), (i, k))
             self.assertNotIn("ssh_edge", after[i]["quality"]["missing"])
-        self.assertEqual(after["barat"]["quality"]["sources"]["vis"], before["barat"]["quality"]["sources"]["vis"])
+        va, vb = after["barat"]["quality"]["sources"]["vis"], before["barat"]["quality"]["sources"]["vis"]
+        self.assertEqual((va["source"], va["method"]), (vb["source"], vb["method"]))   # age_min moves with the clock
 
 
 class SatelliteAge(unittest.TestCase):
