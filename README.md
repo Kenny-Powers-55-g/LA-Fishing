@@ -19,6 +19,8 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
   panel layout). For before/after comparisons in a browser, `node scripts/accountflows.js` runs the account flows
   against a stand-in for Supabase, `node scripts/windflows.js` runs wind, boats and alerts, and
   `node scripts/catchflows.js` logs a catch (photo, limits, community report) and checks the log and Patterns.
+  If one of those files fails to load, the page asks for it again at once; if it still can't, it reloads once and then
+  says plainly that part of OceanCast didn't load (`node scripts/loadfail.js` checks this for each file).
   The deploy stamps `map.html` and each of those files except `mapui.js` with one build id; if a cache ever hands over files from
   different deploys, the page reloads once. A new script file must go in `sw.js` `ASSETS` and the
   `cp` list in `.github/workflows/update.yml` (`node tests/check_site.js` checks).
