@@ -1,0 +1,105 @@
+"""The 7-day outlook: tides, river stage, surf and the forecast rows.
+
+Part of the ingestion worker; see ingest.py for usage."""
+from datetime import timedelta
+
+from .config import APP
+from .net import fnum, get_json, parse_gmt
+from .gauges import COOPS
+from .satellite import clarity_hold, clarity_label
+from .coastal import current_at
+
+
+# ---------------------------------------------------------------- 7-day outlook
+def tide_pts(station, now):
+    j = get_json(COOPS, dict(station=station, product="predictions", datum="MLLW", interval="hilo",
+                             begin_date=(now - timedelta(days=1)).strftime("%Y%m%d"),
+                             end_date=(now + timedelta(days=9)).strftime("%Y%m%d"),
+                             units="english", time_zone="gmt", format="json", application=APP))
+    pts = [(parse_gmt(p["t"]), fnum(p.get("v")), p["type"]) for p in (j or {}).get("predictions", [])]
+    return [p for p in pts if p[1] is not None]
+
+def stage_at(pts, t):
+    prev = [p for p in pts if p[0] <= t]
+    nxt = [p for p in pts if p[0] > t]
+    if not prev or not nxt:
+        return None, None
+    pv, nx = prev[-1], nxt[0]
+    rng = abs(nx[1] - pv[1])
+    # Slack only within half an hour of a turn. A weak (neap) tide still moves water, and its
+    # small range already shows up in the tide swing, so it isn't called slack for hours.
+    if min(t - pv[0], nx[0] - t) < timedelta(minutes=30):
+        return "Slack", rng
+    return ("Incoming" if nx[2] == "H" else "Outgoing"), rng
+
+def build_forecast(cond, wx, pts, now, mar=None, bias=None, cev=None, sea=None):
+    """Hourly conditions for the next 168 h. Wind, cloud, rain, pressure and tide are forecasts;
+    water temp is a damped guess from forecast air temp; salinity and level are held at today's value."""
+    S = wx["series"]
+    idx = {t: i for i, t in enumerate(S["t"])}
+    H = lambda n: timedelta(hours=n)
+    def at(key, t):
+        i = idx.get(t)
+        return None if i is None else S[key][i]
+    def a24(t):
+        v = [x for x in (at("air", t - H(k)) for k in range(24)) if x is not None]
+        return sum(v) / len(v) if len(v) >= 18 else None
+    now_h = now.replace(minute=0, second=0, microsecond=0)
+    base = a24(now_h)
+    def wt(t):
+        # Shallow water follows the air, but only so fast: at most about 2.5 F a day from today's reading
+        # (and 12 F in all), so a strong front can't swing the forecast water temp further than water does.
+        a = a24(t)
+        if cond["temp"] is None or a is None or base is None:
+            return None
+        cap = min(12.0, 1.5 + 2.5 * max(0.0, (t - now_h).total_seconds() / 86400))
+        return cond["temp"] + max(-cap, min(cap, 0.3 * (a - base)))
+    start = now_h + H(1)
+    o = {k: [] for k in ("temp", "wind", "gust", "wdir", "cloud", "pres", "tide", "trange", "front", "dtemp", "rain", "clar")}
+    for n in range(168):
+        t = start + H(n)
+        p, p3 = at("pres", t), at("pres", t - H(3))
+        d = None if p is None or p3 is None else p - p3
+        o["pres"].append(None if d is None else "Falling" if d <= -1 else "Rising" if d >= 1 else "Steady")
+        a, a1 = at("air", t), at("air", t - H(24))
+        o["front"].append(None if a is None or a1 is None else round(a - a1))
+        r = [x for x in (at("rain", t - H(k)) for k in range(48)) if x is not None]
+        rain = round(sum(r), 2) if len(r) >= 40 else None
+        o["rain"].append(rain)
+        w, w1 = wt(t), wt(t - H(24))
+        o["temp"].append(None if w is None else round(w))
+        o["dtemp"].append(None if w is None or w1 is None else round(w - w1, 1))
+        if mar:                                   # offshore: modeled sea temp, waves and current
+            mt = lambda key, tt: (mar[key][mar["idx"][tt]] if tt in mar["idx"] else None)
+            s_, s1_ = mt("sst", t), mt("sst", t - H(24))
+            o["temp"][-1] = None if s_ is None else round(s_ + (bias or 0))
+            o["dtemp"][-1] = None if s_ is None or s1_ is None else round(s_ - s1_, 1)
+            for key, nm in (("wave", "wave"), ("cur", "cur")):
+                v_ = mt(key, t)
+                o.setdefault(nm, []).append(None if v_ is None else round(v_, 1))
+        wind, cloud = at("wind", t), at("cloud", t)
+        o["wind"].append(None if wind is None else round(wind))
+        gu, wd = at("gust", t), at("wdir", t)
+        o["gust"].append(None if gu is None else round(gu))
+        o["wdir"].append(None if wd is None else round(wd))
+        o["cloud"].append(None if cloud is None else round(cloud))
+        st, rg = stage_at(pts, t) if pts else (None, None)
+        o["tide"].append(st)
+        o["trange"].append(None if rg is None else round(rg, 1))
+        # Muddy water doesn't clear the moment the wind drops: for a day the forecast keeps today's measured
+        # clarity if it's worse, and for the second day one step better than today's, if that's still worse
+        f_cl = clarity_label(None, wind, cond["sal"], rain)[0]
+        o["clar"].append(clarity_hold(cond.get("clar"), f_cl, n))
+        if cev:                                   # predicted tidal current (knots, either direction)
+            cv = current_at(cev, t)
+            o.setdefault("tcur", []).append(None if cv is None else round(abs(cv), 1))
+    o["start"] = start.isoformat()
+    if sea:                                       # NWS gridded wind and waves, same hourly slots
+        o["sea"] = sea
+    return o
+
+def surf_waves(spot, fc, sea):
+    """Surf spots: the NWS wave forecast in the same hourly slots as the rest of the forecast."""
+    if fc and spot.get("surf") and sea and sea.get("wave") and "wave" not in fc:
+        fc["wave"] = list(sea["wave"][:len(fc["temp"])])
+    return fc

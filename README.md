@@ -235,6 +235,19 @@ Tests: `node tests/check_count.js`.
   Lake Pontchartrain" and the like. They are built on the server only (not kept in the repository). To get them
   indexed faster, add the site to Google Search Console and submit `sitemap.xml`.
 
+## Data job
+
+- `ingest.py` is the hourly data job's entry point (`python ingest.py once`, `validate`, `health`; the full list is at the
+  top of the file). Its code is in `oc_ingest/`, one module per group of sources: `config` (settings, the spots and
+  their gauges), `net` (HTTP, retries, failing hosts), `gauges` (CO-OPS and USGS), `weather` (Open-Meteo, the NWS
+  forecast grid), `satellite` (fronts, sea temperature, chlorophyll, clarity), `depth`, `marine` (buoys, alerts,
+  rivers, water level), `outlook` (the 7-day rows), `collect` (one spot's reading, saving the run), `features`
+  (map lines, sargassum), `places` (rigs, reefs, launches), `tropical`, `coastal` (currents, diversions, dead zone,
+  radar, marine forecasts) and `run` (history, the run, the check commands). Each module imports only from the ones
+  listed before it in `oc_ingest/__init__.py`.
+- `import ingest` still gives every name. Setting one on it (`ingest.get_json = fake`, as the tests do) changes it in
+  every module that uses it.
+
 ## Keeping it running
 
 - The update is scheduled six times an hour (:05, :15, ... :55), and each slot only does the work when the live
@@ -281,7 +294,7 @@ Tests: `node tests/check_count.js`.
   the canned answers in `tests/fakes.py`, clock stopped, in 11 scenarios (every source up, a second run an hour later,
   satellite, USGS and Open-Meteo outages, a storm...), and keeps every file it writes plus which sources it asked.
   `diff -r` two runs. The Python tests can't reach the internet (`tests/conftest.py`), and `python3 -m pyflakes
-  ingest.py` must stay clean (it covers the code the scenarios and tests never run).
+  ingest.py oc_ingest` must stay clean (it covers the code the scenarios and tests never run).
 - Worth doing once: create a free check at healthchecks.io (period 1 hour, grace 2 hours) and save its ping
   URL as the `HEALTHCHECK_URL` repository secret; every successful update pings it, and it emails you if the
   pings stop. Also set the `USGS_API_KEY` repository secret (free at api.waterdata.usgs.gov/signup). Without a working

@@ -816,10 +816,21 @@ class DeadSources(unittest.TestCase):
 class NetworkTrouble(unittest.TestCase):
     """A blip must not be remembered as "nothing here", and a dead host must not eat the run."""
     def setUp(self):
-        # A separate copy of ingest.py: the other tests swap in fake network functions on the shared one
+        # A separate copy of ingest.py and its oc_ingest modules: the other tests swap in fake network
+        # functions on the shared one
         import importlib.util
+        shared = {k: v for k, v in sys.modules.items() if k == "oc_ingest" or k.startswith("oc_ingest.")}
+        for k in shared:
+            del sys.modules[k]
         spec = importlib.util.spec_from_file_location("ingest_net", os.path.join(os.path.dirname(HERE), "ingest.py"))
-        self.ing = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.ing)
+        self.ing = importlib.util.module_from_spec(spec)
+        sys.modules["ingest_net"] = self.ing
+        try:
+            spec.loader.exec_module(self.ing)
+        finally:
+            for k in [k for k in sys.modules if k == "ingest_net" or k == "oc_ingest" or k.startswith("oc_ingest.")]:
+                del sys.modules[k]
+            sys.modules.update(shared)
 
     def test_failing_host_is_skipped_after_a_few_calls(self):
         ing = self.ing

@@ -1,0 +1,457 @@
+"""Cold fronts, satellite sea temperature, chlorophyll, water clarity (KD490) and SSH edges.
+
+Part of the ingestion worker; see ingest.py for usage."""
+import json, math, os, threading
+from datetime import datetime, timedelta
+from urllib.parse import urlparse
+
+from .config import log, UTC
+from .net import erddap_json, f_from_c, get_json, miles
+from .gauges import parse_iso
+
+BOX = (26.4, 30.5, -94.6, -87.4)          # lat0, lat1, lon0, lon1: Louisiana shelf and slope
+
+
+# ---------------------------------------------------------------- cold fronts
+NORTHERLY = lambda d: d is not None and (d >= 290 or d <= 60)      # NW through NE
+SOUTHERLY = lambda d: d is not None and 100 <= d <= 260            # ESE through WSW
+
+def _mean_dir(ds):
+    """Average wind direction (degrees) of a list, None if too few readings."""
+    got = [d for d in ds if d is not None]
+    if len(got) < max(2, len(ds) // 2):
+        return None
+    ds = got
+    x = sum(math.cos(math.radians(d)) for d in ds); y = sum(math.sin(math.radians(d)) for d in ds)
+    return None if abs(x) + abs(y) < 1e-9 else math.degrees(math.atan2(y, x)) % 360
+
+def find_fronts(series, now, min_drop=6.0, min_rise=2.0):
+    """Cold front passages in an hourly weather series (the last 48 h and the next 7 days).
+    A front is where a southerly wind swings to the north, pressure climbs and the 24-hour
+    average air temperature drops. Daily averages are compared so the normal day-night swing
+    doesn't count. Returns [{t, drop_f, rise_hpa, nwind}] with t the hour the wind shifts."""
+    t, pres, air, wdir, wind = (series.get(k) for k in ("t", "pres", "air", "wdir", "wind"))
+    if not t or not pres or not air or not wdir:
+        return []
+    n = len(t)
+    def avg(vals, a, b):
+        v = [x for x in vals[max(0, a):min(n, b)] if x is not None]
+        return sum(v) / len(v) if len(v) >= (b - a) * 0.75 else None
+    out, i = [], 6
+    while i < n - 6:
+        before, after = _mean_dir(wdir[i - 6:i]), _mean_dir(wdir[i + 1:i + 7])
+        if not (NORTHERLY(wdir[i]) and SOUTHERLY(before) and NORTHERLY(after)):
+            i += 1
+            continue
+        warm, cold = avg(air, i - 30, i - 6), avg(air, i + 6, i + 30)
+        p0 = [x for x in pres[max(0, i - 3):i + 1] if x is not None]
+        p1 = [x for x in pres[i + 3:min(n, i + 13)] if x is not None]
+        drop = None if warm is None or cold is None else warm - cold
+        rise = max(p1) - min(p0) if p0 and p1 else None
+        if drop is not None and rise is not None and drop >= min_drop and rise >= min_rise:
+            nw = [w for w, d in zip(wind[i:i + 30], wdir[i:i + 30]) if w is not None and NORTHERLY(d)]
+            out.append({"t": t[i].isoformat(), "drop_f": round(drop), "rise_hpa": round(rise, 1),
+                        "nwind": round(max(nw)) if nw else None})
+            i += 36                                   # one front at a time
+        else:
+            i += 1
+    lo, hi = now - timedelta(hours=72), now + timedelta(days=8)
+    return [f for f in out if lo <= parse_iso(f["t"]) <= hi]
+
+CLAR_ORDER = ("Clear", "Stained", "Muddy")
+
+def clarity_hold(now_cl, fc_cl, hour):
+    """Forecast clarity with today's reading carried over: the worse of the two for the first 24 hours,
+    the worse of (one step clearer than today) and the forecast for the next 24, then the forecast alone."""
+    if now_cl not in CLAR_ORDER or fc_cl not in CLAR_ORDER or hour >= 48:
+        return fc_cl
+    held = CLAR_ORDER.index(now_cl) - (1 if hour >= 24 else 0)
+    return CLAR_ORDER[max(held, CLAR_ORDER.index(fc_cl))]
+
+def clarity_label(turb, wind, sal, rain=None, chl=None):
+    if turb is not None:
+        return ("Clear" if turb < 10 else "Stained" if turb < 40 else "Muddy"), "measured"
+    # VIIRS chlorophyll-a (mg/m3) as a water-color / productivity proxy when no turbidity gauge
+    if chl is not None:
+        # Gulf coastal heuristic: low chl often clearer water; very high often green/stained
+        if chl < 1.5 and (wind or 0) < 15:
+            return "Clear", "satellite"
+        if chl >= 8 or (wind or 0) >= 20:
+            return "Muddy", "satellite"
+        if chl >= 3.5:
+            return "Stained", "satellite"
+        return "Stained", "satellite"
+    if (wind is not None and wind >= 20) or (rain is not None and rain >= 1.5):
+        return "Muddy", "estimated"
+    if sal is not None and sal >= 20 and (wind or 0) < 12 and (rain or 0) < 0.5:
+        return "Clear", "estimated"
+    return "Stained", "estimated"
+
+# Satellite water color (chlorophyll). Since these daily composites stopped updating on 19 Nov 2026, spots on
+# the shelf use chl_composite() (single NOAA-20/21 passes) and these are only the fallback, tried in order. In late 2026 NOAA moved these datasets from
+# coastwatch.pfeg.noaa.gov to coastwatch.noaa.gov under new names; the old addresses redirect there.
+# PolarWatch serves the same datasets. coastwatch.pfeg.noaa.gov also answers GitHub's servers with
+# "403 Forbidden", so it is the last resort.
+CHL_SETS = (("https://coastwatch.noaa.gov/erddap", "noaacwN20VIIRSchlaDaily"),
+            ("https://polarwatch.noaa.gov/erddap", "noaacwN20VIIRSchlaDaily"),
+            ("https://coastwatch.pfeg.noaa.gov/erddap", "nesdisVHNnoaa20chlaDaily"))
+
+# Satellite readings older than this are left out: too old to describe today's water. (One NOAA chlorophyll
+# dataset stopped updating on 17 Nov 2026 and its last image kept being used for 12 days.) The spot then falls
+# back to its other sources, e.g. clarity estimated from wind, rain and salinity.
+SAT_MAX_AGE_D = 10
+_SAT_OLD_SEEN, _SAT_OLD_LOCK = set(), threading.Lock()
+
+def _layer_fresh(kind, t, now):
+    """sat_fresh for a map layer's ISO time string (an unreadable time counts as too old)."""
+    try:
+        return sat_fresh(kind, parse_iso(t), now)
+    except (TypeError, ValueError):
+        return False
+
+def sat_fresh(kind, when, now):
+    """True if a satellite reading from `when` is recent enough to use. Logs once per run per kind when not."""
+    if when is None or now - when <= timedelta(days=SAT_MAX_AGE_D):
+        return True
+    with _SAT_OLD_LOCK:
+        if kind not in _SAT_OLD_SEEN:
+            _SAT_OLD_SEEN.add(kind)
+            log.warning("satellite %s: newest image is %d days old (limit %d); not used", kind,
+                        (now - when).days, SAT_MAX_AGE_D)
+    return False
+
+# Shared across spots in one run: one bad ERDDAP stretch should not burn the whole job
+_SAT_FAILS = 0
+_SAT_DISABLED = False
+
+# Since 19 Nov 2026 the daily chlorophyll composites above have stopped updating. NOAA-20's and NOAA-21's own
+# daily passes over the US (CoastWatch "SectorUS") are still current, but one pass is mostly cloud on many days, so
+# the shelf is built from each satellite's last week of passes: the newest cloud-free value in each cell, within
+# SAT_MAX_AGE_D. A week of passes is ~9 MB, so passes already fetched are kept in CHL_FILE (saved between runs with
+# the station cache) and each run asks only for the list of pass times, fetching a pass it hasn't seen (about two a day).
+CHL_PASSES = (("noaacwN20VIIRSchlaSectorUSDaily", "NOAA-20"), ("noaacwN21VIIRSchlaSectorUSDaily", "NOAA-21"))
+CHL_SERVERS = ("https://coastwatch.noaa.gov/erddap", "https://polarwatch.noaa.gov/erddap")
+CHL_N, CHL_STRIDE = 7, 8          # last 7 passes of each; every 8th cell of the 750 m grid (about 6 km)
+CHL_FILE = "chl_passes.json"
+_CHL_COMP, _CHL_LOCK = {}, threading.Lock()
+# On 5 Dec 2026 those passes stopped updating too. NOAA's Sentinel-3A and 3B OLCI daily chlorophyll (Copernicus
+# satellites, NOAA CoastWatch processing, global 4 km grid) are current, so they come first: the last 7 days of each,
+# newest clear value per cell, kept in OLCI_FILE like the passes. The VIIRS passes above are the fallback.
+OLCI_SETS = (("noaacwS3AOLCIchlaDaily", "Sentinel-3A"), ("noaacwS3BOLCIchlaDaily", "Sentinel-3B"))
+OLCI_STRIDE = 1                    # every cell of the 4 km grid
+OLCI_FILE = "chl_olci.json"
+
+def _chl_get(path):
+    for base in CHL_SERVERS:
+        j = get_json(f"{base}/griddap/{path}", tries=1, timeout=90)
+        if j:
+            return j
+    return None
+
+def _chl_pass(ds, t, box, stride=None):
+    """One pass over the box as {"lat,lon": value} (clear cells only), or None if it couldn't be fetched."""
+    lat0, lat1, lon0, lon1 = box
+    k = stride or CHL_STRIDE
+    j = _chl_get(f"{ds}.json?chlor_a[({t})][(0.0)][({lat1}):{k}:({lat0})][({lon0}):{k}:({lon1})]")
+    try:
+        names, rows = j["table"]["columnNames"], j["table"]["rows"]
+        ilat, ilon = names.index("latitude"), names.index("longitude")
+    except (TypeError, KeyError, ValueError):
+        return None
+    return {f"{r[ilat]:.4f},{r[ilon]:.4f}": round(float(r[-1]), 3) for r in rows
+            if isinstance(r[-1], (int, float)) and r[-1] == r[-1] and 0 < r[-1] < 80}
+
+def chl_best(now):
+    """The chlorophyll composite to use: Sentinel-3 OLCI when it has a recent clear value, else the VIIRS passes."""
+    try:
+        c = chl_olci(now)
+    except Exception:                                   # noqa: BLE001 - fall back to the VIIRS passes
+        log.exception("satellite chlorophyll (OLCI) failed")
+        c = None
+    if c and now - c["newest"] <= timedelta(days=SAT_MAX_AGE_D):
+        return c
+    log.info("satellite chlorophyll: no recent OLCI data; using the VIIRS passes")
+    return chl_composite(now)
+
+def chl_olci(now, box=None, path=None):
+    """Like chl_composite, from the Sentinel-3 OLCI daily sets (OLCI_SETS)."""
+    return chl_composite(now, box, path or OLCI_FILE, sets=OLCI_SETS, stride=OLCI_STRIDE, name="olci")
+
+def chl_composite(now, box=None, path=None, sets=None, stride=None, name="c"):
+    """{"lats","lons","val","t","sats","newest"} over BOX (lats ascending; val/t None where no recent clear
+    pass), or None. Computed once per run. By default from the VIIRS passes (CHL_PASSES)."""
+    sets, stride = sets or CHL_PASSES, stride or CHL_STRIDE
+    with _CHL_LOCK:
+        if name in _CHL_COMP:
+            return _CHL_COMP[name]
+        box, path = box or BOX, path or CHL_FILE
+        try:
+            with open(path) as f:
+                store = json.load(f)
+            if store.get("box") != list(box) or store.get("stride") != stride:
+                store = {}
+        except (OSError, ValueError):
+            store = {}
+        passes = store.get("passes") or {}                       # "<dataset>|<time>": {"sat", "t", "v"}
+        keep = set()
+        for ds, sat in sets:
+            j = _chl_get(f"{ds}.json?time[last-{CHL_N - 1}:1:last]")
+            try:
+                times = [r[0] for r in j["table"]["rows"]]
+            except (TypeError, KeyError, IndexError):
+                times = None                                     # server down: use the passes already kept
+                log.warning("satellite chlorophyll: no %s pass list; using kept passes", sat)
+            if times is None:
+                keep |= {k for k in passes if k.startswith(ds + "|")}
+                continue
+            for t in times:
+                k = f"{ds}|{t}"
+                try:
+                    if now - parse_iso(t) > timedelta(days=SAT_MAX_AGE_D):
+                        continue
+                except (TypeError, ValueError):
+                    continue
+                if k not in passes:
+                    v = _chl_pass(ds, t, box, stride)
+                    if v is None:
+                        continue                                 # try again next run
+                    passes[k] = {"sat": sat, "t": t, "v": v}
+                keep.add(k)
+        passes = {k: v for k, v in passes.items() if k in keep and now - parse_iso(v["t"]) <= timedelta(days=SAT_MAX_AGE_D)}
+        try:
+            with open(path + ".tmp", "w") as f:
+                json.dump({"box": list(box), "stride": stride, "passes": passes}, f, separators=(",", ":"))
+            os.replace(path + ".tmp", path)
+        except OSError:
+            log.warning("satellite chlorophyll: couldn't save %s", path)
+        cells = {}
+        for ps in passes.values():
+            t = parse_iso(ps["t"])
+            for key, v in ps["v"].items():
+                if key not in cells or t > cells[key][0]:
+                    cells[key] = (t, v)
+        comp = None
+        if cells:
+            ks = {k: tuple(float(x) for x in k.split(",")) for k in cells}
+            lats, lons = sorted({a for a, _ in ks.values()}), sorted({b for _, b in ks.values()})
+            li, lj = {v: i for i, v in enumerate(lats)}, {v: i for i, v in enumerate(lons)}
+            val = [[None] * len(lons) for _ in lats]
+            tt = [[None] * len(lons) for _ in lats]
+            for k, (t, v) in cells.items():
+                a, b = ks[k]
+                val[li[a]][lj[b]], tt[li[a]][lj[b]] = v, t
+            sats = sorted({ps["sat"] for ps in passes.values()})
+            comp = {"lats": lats, "lons": lons, "val": val, "t": tt, "sats": sats,
+                    "newest": max(t for t, _ in cells.values())}
+            log.info("satellite chlorophyll: %d clear cells from %d passes (%s), newest %s", len(cells), len(passes),
+                     " + ".join(sats), comp["newest"].date())
+        _CHL_COMP[name] = comp
+        return comp
+
+def chl_near(comp, lat, lon, reach=(0.07, 0.14)):
+    """Median chlorophyll of the composite's clear cells near a point, widening once: (value, time_iso) or None."""
+    if not comp:
+        return None
+    for r in reach:
+        got = [(comp["val"][i][j], comp["t"][i][j])
+               for i, la in enumerate(comp["lats"]) if abs(la - lat) <= r
+               for j, lo in enumerate(comp["lons"]) if abs(lo - lon) <= r and comp["val"][i][j] is not None]
+        if got:
+            vs = sorted(v for v, _ in got)
+            return round(vs[len(vs) // 2], 2), max(t for _, t in got).isoformat()
+    return None
+
+def sat_chlorophyll(lat, lon, cache, now=None):
+    """Recent VIIRS chlorophyll-a (mg/m3) near a spot: (value, time_iso) or None. The multi-pass composite over
+    the shelf first; then the older daily composites (left in case NOAA restarts them)."""
+    global _SAT_FAILS, _SAT_DISABLED
+    lat0, lat1, lon0, lon1 = BOX
+    if lat0 <= lat <= lat1 and lon0 <= lon <= lon1:
+        try:
+            n = now or datetime.now(UTC)
+            c = chl_near(chl_best(n), lat, lon)
+            if not c and _CHL_COMP.get("olci") is not None:           # a cloudy week over this spot: try VIIRS
+                c = chl_near(chl_composite(n), lat, lon)
+        except Exception:                               # noqa: BLE001 - fall back to the older datasets
+            log.exception("satellite chlorophyll composite failed")
+            c = None
+        if c:
+            return c
+    if _SAT_DISABLED:
+        return None
+    # Snap to ~4km grid so nearby spots share one request
+    key = ("chl", round(lat * 4) / 4, round(lon * 4) / 4)
+    if key in cache:
+        return cache[key]
+    out, j = None, None
+    # [last] = newest composite available — avoids 404s for missing calendar days
+    for base, ds in CHL_SETS:
+        j = get_json(f"{base}/griddap/{ds}.json?chlor_a[(last)][(0.0)][({key[1]})][({key[2]})]", tries=1)
+        if j is not None:
+            break
+    try:
+        rows = (j or {}).get("table", {}).get("rows") or []
+        for row in rows:
+            val = row[-1] if row else None
+            if isinstance(val, (int, float)) and 0 < float(val) < 80:
+                out = (round(float(val), 2), row[0])
+                break
+        if out is None and j is None:
+            _SAT_FAILS += 1
+        else:
+            _SAT_FAILS = 0
+    except (TypeError, KeyError, ValueError, IndexError):
+        _SAT_FAILS += 1
+    if _SAT_FAILS >= 4:
+        _SAT_DISABLED = True
+        log.warning("satellite chlorophyll disabled for this run after repeated failures")
+    cache[key] = out
+    return out
+
+# Satellite sea temperature, tried in order: NOAA's Geo-polar Blended analysis (daily, ~3 mi cells) on the
+# CoastWatch server GitHub can reach, then MUR on the West Coast node (which refuses GitHub's runners and has
+# dropped the jplMURSST41 dataset) as a last resort. (server, dataset, stride, label)
+SST_SETS = [("https://coastwatch.noaa.gov/erddap", "noaacwBLENDEDsstDNDaily", 1, "NOAA Geo-polar Blended satellite SST (CoastWatch)"),
+            (None, "jplMURSST41", 3, "MUR satellite SST (NASA/JPL via CoastWatch)")]
+
+def sat_sst(lat, lon, cache):
+    """Satellite sea temperature around a spot: temp at the spot, strongest temperature break (deg F per
+    mile between neighboring cells) and the warm-to-cool range in the box."""
+    key = ("sst", round(lat * 4) / 4, round(lon * 4) / 4)
+    if key in cache:
+        return cache[key]
+    d, out, j, label = 0.25, None, None, None
+    for base, ds, k, name in SST_SETS:
+        q = f"griddap/{ds}.json?analysed_sst[(last)][({lat-d:.2f}):{k}:({lat+d:.2f})][({lon-d:.2f}):{k}:({lon+d:.2f})]"
+        j = get_json(f"{base}/{q}", tries=1, timeout=20) if base else erddap_json(q)
+        if j is not None:
+            label = name
+            break
+    if j is None:                              # no server answered; get_json already logged it
+        cache[key] = None
+        return None
+    try:
+        rows = j["table"]["rows"]
+        grid = {(round(r[1], 3), round(r[2], 3)): r[3] for r in rows if r[3] is not None}
+        lats, lons = sorted({k[0] for k in grid}), sorted({k[1] for k in grid})
+        if len(grid) >= 9:
+            best = 0.0
+            for (la, lo), v in grid.items():
+                for dla, dlo in ((1, 0), (0, 1)):
+                    la2 = lats[lats.index(la) + dla] if dla and lats.index(la) + 1 < len(lats) else (la if not dla else None)
+                    lo2 = lons[lons.index(lo) + dlo] if dlo and lons.index(lo) + 1 < len(lons) else (lo if not dlo else None)
+                    v2 = grid.get((la2, lo2)) if la2 is not None and lo2 is not None else None
+                    if v2 is None:
+                        continue
+                    dist = miles(la, lo, la2, lo2)
+                    if dist > 0:
+                        best = max(best, abs(v2 - v) * 1.8 / dist)
+            near = min(grid, key=lambda k: (k[0] - lat) ** 2 + (k[1] - lon) ** 2)
+            vals = list(grid.values())
+            out = {"sst_f": f_from_c(grid[near]), "break": best, "range": (max(vals) - min(vals)) * 1.8,
+                   "time": rows[0][0], "src": label}
+    except (TypeError, KeyError, IndexError, ValueError) as e:
+        log.warning("satellite SST problem: %s", e)
+    cache[key] = out
+    return out
+
+_GULF_SLA = {}
+_GULF_SLA_LOCK = threading.Lock()
+
+def gulf_mean_sla():
+    """Gulf-wide mean sea-level anomaly today (cm), from a 1-degree sample of the same blended altimetry
+    (24-29.5N, 95-84W). The whole Gulf rises and falls by season (about +3 to +24 cm), so a spot's warm or
+    cold eddy signal is its own anomaly minus this (Ramirez-Mendoza et al. 2024 used the same spatial anomaly)."""
+    with _GULF_SLA_LOCK:
+        if "v" not in _GULF_SLA:
+            j = get_json("https://coastwatch.noaa.gov/erddap/griddap/noaacwBLENDEDsshDaily.json"
+                         "?sla[(last)][(24.0):4:(29.5)][(-95.0):4:(-84.0)]", tries=1, timeout=30)
+            try:
+                v = [r[3] for r in (j or {}).get("table", {}).get("rows") or [] if r[3] is not None]
+                _GULF_SLA["v"] = round(sum(v) / len(v) * 100, 1) if len(v) >= 20 else None
+            except (TypeError, KeyError, IndexError, ValueError):
+                _GULF_SLA["v"] = None
+        return _GULF_SLA["v"]
+
+def sat_ssh_edge(lat, lon, cache):
+    """Loop Current and eddy edges from satellite altimetry (NOAA CoastWatch blended sea level anomaly,
+    daily, 0.25 deg): the steepest change in sea height between neighboring cells within ~50 mi, in cm per
+    mile. Yellowfin, marlin, wahoo and mahi concentrate along these current edges."""
+    key = ("ssh", round(lat * 2) / 2, round(lon * 2) / 2)
+    if key in cache:
+        return cache[key]
+    d, out = 0.75, None
+    j = get_json("https://coastwatch.noaa.gov/erddap/griddap/noaacwBLENDEDsshDaily.json"
+                 f"?sla[(last)][({lat-d:.2f}):1:({lat+d:.2f})][({lon-d:.2f}):1:({lon+d:.2f})]", tries=1, timeout=20)
+    try:
+        rows = (j or {}).get("table", {}).get("rows") or []
+        grid = {(round(r[1], 3), round(r[2], 3)): r[3] for r in rows if r[3] is not None}
+        lats, lons = sorted({k[0] for k in grid}), sorted({k[1] for k in grid})
+        best = None
+        for (la, lo), v in grid.items():
+            i, k = lats.index(la), lons.index(lo)
+            for la2, lo2 in ((lats[i + 1], lo) if i + 1 < len(lats) else (None, None),
+                             (la, lons[k + 1]) if k + 1 < len(lons) else (None, None)):
+                v2 = grid.get((la2, lo2)) if la2 is not None else None
+                if v2 is None:
+                    continue
+                dist = miles(la, lo, la2, lo2)
+                if dist > 0:
+                    g = abs(v2 - v) * 100 / dist        # cm per mile
+                    best = g if best is None or g > best else best
+        if best is not None and len(grid) >= 9:
+            # Sea level anomaly at the spot itself (mean of the cells within ~0.3 deg): positive = raised sea
+            # surface (warm, clockwise eddies and the Loop Current), negative = cold, counterclockwise eddies
+            near = [v for (la, lo), v in grid.items() if abs(la - lat) <= 0.3 and abs(lo - lon) <= 0.3]
+            out = {"edge": round(best, 2), "time": rows[0][0],
+                   "sla": round(sum(near) / len(near) * 100, 1) if near else None}
+    except (TypeError, KeyError, IndexError, ValueError) as e:
+        log.warning("sea height problem: %s", e)
+    cache[key] = out
+    return out
+
+# ---------------------------------------------------------------- water visibility
+# Satellite water clarity: Kd490 = how fast blue-green light fades with depth (per metre).
+# Tried in order. The gap-filled products fill cloudy days but run about a week or more behind.
+# (server, dataset). The new NOAA CoastWatch server and PolarWatch first (see CHL_SETS for why).
+KD_SETS = [("https://coastwatch.noaa.gov/erddap", "noaacwNPPVIIRSkd490Daily"),           # VIIRS near real-time
+           ("https://polarwatch.noaa.gov/erddap", "noaacwNPPN20VIIRSkd490Daily"),        # VIIRS near real-time
+           ("https://polarwatch.noaa.gov/erddap", "noaacwNPPN20S3AkdSCIDINEOF2kmDaily"), # VIIRS + OLCI gap-filled, 2 km
+           ("https://coastwatch.pfeg.noaa.gov/erddap", "nesdisVHNkd490Daily"),           # old addresses, last resort
+           ("https://coastwatch.pfeg.noaa.gov/erddap", "noaacwNPPN20S3AkdSCIDINEOF2kmDaily")]
+_KD_FAILS = {}            # dataset -> failed requests this run; a dataset that keeps failing is skipped
+_KD_LOCK = threading.Lock()
+
+def sat_kd490(lat, lon, cache, now):
+    """Newest satellite Kd490 near a spot: (kd, time, dataset) or None.
+    Takes the median of the water cells within ~6 mi so a land-masked cell at the shoreline
+    doesn't leave a marsh spot without a value."""
+    key = ("kd", round(lat * 10) / 10, round(lon * 10) / 10)
+    if key in cache:
+        return cache[key]
+    best, d = None, 0.1
+    for base, ds in KD_SETS:
+        if _KD_FAILS.get((base, ds), 0) >= 3:
+            continue
+        url = (f"{base}/griddap/{ds}.json"
+               f"?kd_490[(last)][(0.0)][({lat+d:.3f}):({lat-d:.3f})][({lon-d:.3f}):({lon+d:.3f})]")
+        j = get_json(url, tries=1)
+        try:
+            rows = j["table"]["rows"]
+            vals = sorted(float(r[-1]) for r in rows if isinstance(r[-1], (int, float)) and 0.01 < r[-1] < 20)
+            t = parse_iso(rows[0][0]) if rows else None
+        except (TypeError, KeyError, IndexError, ValueError):
+            with _KD_LOCK:
+                _KD_FAILS[(base, ds)] = _KD_FAILS.get((base, ds), 0) + 1
+                if _KD_FAILS[(base, ds)] == 3:
+                    log.warning("satellite clarity %s on %s skipped for this run after repeated failures", ds, urlparse(base).netloc)
+            continue
+        if not vals or t is None:
+            continue
+        cand = (vals[len(vals) // 2], t, ds)
+        if best is None or cand[1] > best[1]:
+            best = cand
+        if now - t <= timedelta(days=4):          # fresh enough: stop looking
+            break
+    cache[key] = best
+    return best

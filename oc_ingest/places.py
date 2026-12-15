@@ -1,0 +1,277 @@
+"""Rigs, reefs and boat launches (weekly static layers).
+
+Part of the ingestion worker; see ingest.py for usage."""
+import io, json, re, zipfile
+from urllib.parse import urlencode, urlparse
+from urllib.request import Request, urlopen
+
+from .config import APP, CONTACT, log
+from .net import fnum, get_bytes, get_json, miles
+from .gauges import parse_iso
+
+
+# ---------------------------------------------------------------- rigs and reefs (weekly)
+RIGS, REEFS, LAUNCHES = "rigs.json", "reefs.json", "launches.json"
+STATIC_DAYS = 7
+# Tried in order until one answers
+# BOEM's own download files come first: its map service (gis.boem.gov) only returns a
+# "Service Unavailable" page now, and the two mirrors below no longer answer at all.
+BOEM_PLATFORM_FILES = ("https://www.data.boem.gov/Platform/Files/platlocfixed.zip",
+                       "https://www.data.boem.gov/Platform/Files/platstrufixed.zip")
+RIG_SOURCES = (   # ArcGIS fallbacks, tried in order if the download files fail
+    "https://gis.boem.gov/arcgis/rest/services/BOEM_BSEE/GOM_Layers/MapServer/0",
+    "https://services2.coastalresilience.org/arcgis/rest/services/Gulf_of_Mexico/Conservation_Blueways/MapServer/18",
+    "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/energy/FeatureServer/12",
+)
+
+def _unzip_text(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        name = next(n for n in z.namelist() if not n.endswith("/"))
+        return z.read(name).decode("latin-1")
+
+def boem_platforms(bbox):
+    """Platforms still standing, from BOEM's fixed-width Platform Locations and Platform
+    Structures files (column positions from BOEM's field definition pages). Returns
+    [[lat, lon, name], ...] inside bbox, or None if the files couldn't be read."""
+    try:
+        raw = [get_bytes(u) for u in BOEM_PLATFORM_FILES]
+        if not all(raw):
+            return None
+        loc_txt, stru_txt = (_unzip_text(b) for b in raw)
+    except (zipfile.BadZipFile, StopIteration, OSError) as e:
+        log.warning("BOEM platform files unreadable: %s", e)
+        return None
+    loc = {}
+    for l in loc_txt.splitlines():   # complex id 4-11, structure no. 12-14, area 15-16, block 17-22, name 23-37, lon 86-99, lat 100-112
+        lon, lat = fnum(l[85:99].strip()), fnum(l[99:112].strip())
+        if lon is None or lat is None:
+            continue
+        loc[(l[3:11].strip(), l[11:14].strip())] = (lat, lon, f"{l[14:16].strip()} {l[16:22].strip()}".strip(), l[22:37].strip())
+    pts = []
+    for l in stru_txt.splitlines():  # complex id 9-16, removal date 44-54, structure no. 82-84
+        if len(l) < 84 or l[43:54].strip():
+            continue                                               # removed structures
+        hit = loc.pop((l[8:16].strip(), l[81:84].strip()), None)
+        if not hit:
+            continue
+        lat, lon, block, name = hit
+        if bbox[0] <= lon <= bbox[2] and bbox[1] <= lat <= bbox[3]:
+            pts.append([round(lat, 4), round(lon, 4), f"{block} {name}".strip()])
+    return pts or None
+REEF_SOURCES = (   # (url, label, filter to the Louisiana box?)
+    ("https://gis.ngdc.noaa.gov/arcgis/rest/services/NMSP/FGB/MapServer/23", "LDWF artificial reefs (via NOAA)", False),
+    ("https://coast.noaa.gov/arcgis/rest/services/Hosted/ArtificialReefs/FeatureServer/0", "Artificial reefs (NOAA Office for Coastal Management)", True),
+)
+
+def _esri_to_geojson(f):
+    """One Esri JSON feature as a GeoJSON feature (points, polygons, polylines)."""
+    g, geom = f.get("geometry") or {}, None
+    if "x" in g and "y" in g:
+        geom = {"type": "Point", "coordinates": [g["x"], g["y"]]}
+    elif g.get("rings"):
+        geom = {"type": "MultiPolygon", "coordinates": [[r] for r in g["rings"]]}
+    elif g.get("paths"):
+        geom = {"type": "MultiLineString", "coordinates": g["paths"]}
+    return {"type": "Feature", "properties": f.get("attributes") or {}, "geometry": geom}
+
+def arcgis_geojson(url, where="1=1", bbox=None, max_pages=10, page=2000):
+    """All features from an ArcGIS layer query as GeoJSON features. Tries GeoJSON with
+    paging first, then Esri JSON (older servers), then a single unpaged request.
+    Returns None when no form of the query answered, [] when it answered with nothing."""
+    base = dict(where=where, outFields="*", returnGeometry="true", outSR="4326")
+    if bbox:
+        base.update(geometry=",".join(map(str, bbox)), geometryType="esriGeometryEnvelope",
+                    inSR="4326", spatialRel="esriSpatialRelIntersects")
+    for fmt, paged in (("geojson", True), ("json", True), ("json", False)):
+        feats, answered = [], False
+        for k in range(max_pages if paged else 1):
+            params = dict(base, f=fmt)
+            if paged:
+                params.update(resultOffset=k * page, resultRecordCount=page)
+            j = get_json(url + "/query", params, tries=2, timeout=60)
+            fs = j.get("features") if isinstance(j, dict) else None
+            if fs is None:
+                break
+            answered = True
+            feats += fs if fmt == "geojson" else [_esri_to_geojson(x) for x in fs]
+            if len(fs) < page and not j.get("exceededTransferLimit"):
+                break
+        if answered:
+            return feats
+    return None
+
+def point_of(geom):
+    """Representative (lat, lon) for a point or polygon geometry."""
+    if not geom:
+        return None
+    t, c = geom.get("type"), geom.get("coordinates")
+    try:
+        if t == "Point":
+            return c[1], c[0]
+        ring = c[0] if t == "Polygon" else c[0][0]
+        return sum(p[1] for p in ring) / len(ring), sum(p[0] for p in ring) / len(ring)
+    except (TypeError, IndexError, ZeroDivisionError):
+        return None
+
+def static_layers(now, rigs_path=RIGS, reefs_path=REEFS, launches_path=LAUNCHES, cache=None):
+    """Refresh rigs.json and reefs.json about once a week (the workflow downloads the
+    current copies from the live site first)."""
+    def stale(path):
+        try:
+            with open(path) as f:
+                return (now - parse_iso(json.load(f)["generated"])).days >= STATIC_DAYS
+        except (OSError, KeyError, ValueError, TypeError, json.JSONDecodeError):
+            return True
+    bbox = (-94.5, 26.4, -87.5, 30.6)
+    try:
+        _rigs(now, rigs_path, bbox, stale)
+    except Exception:
+        log.exception("rigs.json update failed")
+    try:
+        _reefs(now, reefs_path, stale)
+    except Exception:
+        log.exception("reefs.json update failed")
+    try:
+        _launches(now, launches_path, stale, cache if cache is not None else {})
+    except Exception:
+        log.exception("launches.json update failed")
+
+# ---------------------------------------------------------------- boat launches (OpenStreetMap)
+# Boat ramps mapped in OpenStreetMap as leisure=slipway (© OpenStreetMap contributors, ODbL). No state
+# agency publishes a current launch list as open data. Refreshed weekly; private ramps are left out.
+OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+                 "https://overpass.kumi.systems/api/interpreter")
+LAUNCH_RETRY_H = 6          # after a failed download, wait this long before trying again (the servers are often busy)
+LAUNCH_BOX = (28.8, -94.1, 33.1, -88.7)          # south, west, north, east: Louisiana and its coast
+
+# Ramps that are mapped but aren't for the public, whatever their access tag says
+NOT_PUBLIC = re.compile(r"\b(coast guard|uscg|navy|naval|military|air force|army|national guard|police|sheriff|fire department)\b", re.I)
+UNNAMED = "Boat launch"
+NAMED_EXTRA_MI = 2          # a named ramp up to this much farther is shown instead of an unnamed one
+
+def parse_launches(j):
+    """Overpass JSON -> [[lat, lon, name, note], ...] for ramps the public can use."""
+    out, seen = [], set()
+    for e in (j or {}).get("elements") or []:
+        t = e.get("tags") or {}
+        if t.get("access") in ("private", "no", "customers") or t.get("boat") == "no":
+            continue
+        lat, lon = (e.get("lat"), e.get("lon")) if "lat" in e else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
+        if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+            continue
+        key = (round(lat, 3), round(lon, 3))           # the same ramp mapped as a point and a line
+        if key in seen:
+            continue
+        seen.add(key)
+        name = str(t.get("name") or t.get("operator") or UNNAMED)[:60]
+        if NOT_PUBLIC.search(name) or NOT_PUBLIC.search(str(t.get("operator") or "")):
+            continue
+        note = "fee" if t.get("fee") == "yes" else "free" if t.get("fee") == "no" else ""
+        out.append([round(lat, 5), round(lon, 5), name, note])
+    return out
+
+def _launches(now, path, stale, cache):
+    if not stale(path):
+        return
+    tried = cache.get("launches_tried")                # kept between runs in stations_cache.json
+    try:
+        if tried and (now - parse_iso(tried)).total_seconds() < LAUNCH_RETRY_H * 3600:
+            return
+    except (TypeError, ValueError):
+        pass
+    cache["launches_tried"] = now.isoformat()
+    s, w, n, e = LAUNCH_BOX
+    q = f'[out:json][timeout:50];(nwr["leisure"="slipway"]({s},{w},{n},{e}););out center tags;'
+    for url in OVERPASS_URLS:
+        try:
+            req = Request(url, data=urlencode({"data": q}).encode(), headers={"User-Agent": f"{APP} ({CONTACT})"})
+            with urlopen(req, timeout=60) as r:
+                ramps = parse_launches(json.load(r))
+        except Exception as ex:                       # noqa: BLE001 - try the next mirror
+            log.warning("boat launches from %s failed: %s", urlparse(url).netloc, ex)
+            continue
+        if len(ramps) < 20:                            # an empty or broken answer must not replace a good file
+            log.warning("boat launches: only %d from %s, keeping the previous file", len(ramps), urlparse(url).netloc)
+            continue
+        with open(path, "w") as fh:
+            json.dump({"generated": now.isoformat(), "source": "OpenStreetMap contributors (ODbL)", "launches": ramps}, fh, separators=(",", ":"))
+        log.info("launches.json: %d boat launches from %s", len(ramps), urlparse(url).netloc)
+        cache.pop("launches_tried", None)
+        return
+
+def nearest_launches(results, path=LAUNCHES, max_mi=15):
+    """Give each inshore spot its nearest public launch (within max_mi), for the spot page."""
+    try:
+        with open(path) as f:
+            ramps = json.load(f).get("launches") or []
+    except (OSError, ValueError):
+        return
+    ramps = [x for x in ramps if not NOT_PUBLIC.search(str(x[2]))]      # also cleans an older weekly file
+    for r in results:
+        if r.get("zone") == "offshore" or r.get("lat") is None:
+            continue
+        near = sorted((miles(r["lat"], r["lon"], la, lo), la, lo, nm, nt) for la, lo, nm, nt in ramps)
+        best = near[0] if near else None
+        named = next((x for x in near if x[3] != UNNAMED), None)
+        if best and named and best[3] == UNNAMED and named[0] <= best[0] + NAMED_EXTRA_MI:
+            best = named                                              # "Bayou Rigaud launch" beats "Boat launch" a mile closer
+        if best and best[0] <= max_mi:
+            r["launch"] = {"name": best[3], "lat": best[1], "lon": best[2], "mi": round(best[0], 1), "note": best[4]}
+
+def _rigs(now, rigs_path, bbox, stale):
+    if not stale(rigs_path):
+        return
+    pts = boem_platforms(bbox)
+    if pts:
+        with open(rigs_path, "w") as fh:
+            json.dump({"generated": now.isoformat(), "source": "BOEM platform structures (data.boem.gov)", "rigs": pts}, fh,
+                      separators=(",", ":"))
+        log.info("rigs.json: %d platforms from BOEM download files", len(pts))
+        return
+    if True:                                                       # fallback: ArcGIS map services
+        feats = None
+        for url in RIG_SOURCES:
+            feats = arcgis_geojson(url, bbox=bbox)
+            if feats:
+                break
+        if feats:
+            pts = []
+            for f in feats:
+                p = f.get("properties") or {}
+                if any(p.get(k) for k in ("REMOVAL_DATE", "removal_da", "REMOVAL_DT")):
+                    continue                                       # removed structures
+                ll = point_of(f.get("geometry"))
+                if not ll:
+                    continue
+                name = next((str(p[k]) for k in ("STRUCTURE_NAME", "STR_NAME", "str_name", "AREA_BLOCK",
+                                                  "PLATFORM_", "COMPLEX_ID_NUM", "complex_id") if p.get(k)), "")
+                pts.append([round(ll[0], 4), round(ll[1], 4), name])
+            with open(rigs_path, "w") as fh:
+                json.dump({"generated": now.isoformat(), "source": "BOEM/BSEE OCS platforms", "rigs": pts}, fh,
+                          separators=(",", ":"))
+            log.info("rigs.json: %d platforms", len(pts))
+        else:
+            log.warning("rigs.json: no platform source answered; will retry next run")
+
+def _reefs(now, reefs_path, stale, bbox=(-94.5, 26.4, -87.5, 30.6)):
+    if not stale(reefs_path):
+        return
+    for url, label, use_bbox in REEF_SOURCES:
+        feats = arcgis_geojson(url, bbox=bbox if use_bbox else None)
+        if not feats:
+            continue
+        reefs = []
+        for f in feats:
+            p, ll = f.get("properties") or {}, point_of(f.get("geometry"))
+            if not ll:
+                continue
+            name = next((str(p[k]) for k in ("multilabel", "reefname", "NAME", "Name", "REEF_NAME", "SITE_NAME") if p.get(k)), "Artificial reef")
+            d = p.get("waterdepthfeet")
+            if isinstance(d, (int, float)) and d > 0:
+                name += f" ({round(d)} ft)"
+            reefs.append([round(ll[0], 4), round(ll[1], 4), name])
+        with open(reefs_path, "w") as fh:
+            json.dump({"generated": now.isoformat(), "source": label, "reefs": reefs}, fh, separators=(",", ":"))
+        log.info("reefs.json: %d reefs from %s", len(reefs), label)
+        return
+    log.warning("reefs.json: no reef source answered; will retry next run")
