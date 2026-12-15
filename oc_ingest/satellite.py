@@ -314,12 +314,60 @@ def sat_chlorophyll(lat, lon, cache, now=None):
 SST_SETS = [("https://coastwatch.noaa.gov/erddap", "noaacwBLENDEDsstDNDaily", 1, "NOAA Geo-polar Blended satellite SST (CoastWatch)"),
             (None, "jplMURSST41", 3, "MUR satellite SST (NASA/JPL via CoastWatch)")]
 
-def sat_sst(lat, lon, cache):
+# Readings kept between runs. From 12 Dec 2026 NOAA's satellite servers often went down for an hour or more
+# (coastwatch.noaa.gov and PolarWatch restarting together), and every spot lost sea height and water clarity in
+# those runs. The images only change about once a day, so each reading is kept in the station cache ("satkept")
+# with the time it was fetched: one fetched in the last SAT_REFRESH_H hours is used without asking the server
+# again, and an older one stands in when no server answers. The image's own date still has to pass the usual
+# age rules (sat_fresh, and the Kd490 limits in collect). The health check doesn't pass keep, so it tests the
+# servers themselves.
+SAT_REFRESH_H = 3
+_KEEP_LOCK = threading.Lock()
+_KEPT_SEEN = set()
+
+def _keep_get(cache, key):
+    """(True, value, fetched time) kept from an earlier fetch for this key, or (False, None, None)."""
+    with _KEEP_LOCK:
+        e = (cache.get("satkept") or {}).get("|".join(str(x) for x in key))
+    try:
+        return True, e["v"], parse_iso(e["at"])
+    except (KeyError, TypeError, ValueError):
+        return False, None, None
+
+def _keep_put(cache, key, value, now):
+    with _KEEP_LOCK:
+        cache.setdefault("satkept", {})["|".join(str(x) for x in key)] = {"v": value, "at": now.isoformat()}
+
+def _keep_recent(cache, key, now):
+    """A reading fetched in the last SAT_REFRESH_H hours: (True, value), else (False, None)."""
+    ok, v, at = _keep_get(cache, key)
+    if ok and timedelta(0) <= now - at < timedelta(hours=SAT_REFRESH_H):
+        return True, v
+    return False, None
+
+def _keep_fallback(cache, key, kind):
+    """The kept reading for a key when no server answered (None if there is none)."""
+    ok, v, _ = _keep_get(cache, key)
+    if ok and v is not None:
+        with _KEEP_LOCK:
+            if kind not in _KEPT_SEEN:
+                _KEPT_SEEN.add(kind)
+                log.warning("satellite %s: no server answered; using readings kept from earlier runs", kind)
+        return v
+    return None
+
+def sat_sst(lat, lon, cache, keep=False):
     """Satellite sea temperature around a spot: temp at the spot, strongest temperature break (deg F per
     mile between neighboring cells) and the warm-to-cool range in the box."""
     key = ("sst", round(lat * 4) / 4, round(lon * 4) / 4)
     if key in cache:
         return cache[key]
+    now = datetime.now(UTC)
+    if keep:
+        ok, v = _keep_recent(cache, key, now)
+        if ok:
+            cache[key] = v
+            return v
     d, out, j, label = 0.25, None, None, None
     for base, ds, k, name in SST_SETS:
         q = f"griddap/{ds}.json?analysed_sst[(last)][({lat-d:.2f}):{k}:({lat+d:.2f})][({lon-d:.2f}):{k}:({lon+d:.2f})]"
@@ -328,8 +376,8 @@ def sat_sst(lat, lon, cache):
             label = name
             break
     if j is None:                              # no server answered; get_json already logged it
-        cache[key] = None
-        return None
+        cache[key] = _keep_fallback(cache, key, "sea temperature") if keep else None
+        return cache[key]
     try:
         rows = j["table"]["rows"]
         grid = {(round(r[1], 3), round(r[2], 3)): r[3] for r in rows if r[3] is not None}
@@ -352,17 +400,25 @@ def sat_sst(lat, lon, cache):
                    "time": rows[0][0], "src": label}
     except (TypeError, KeyError, IndexError, ValueError) as e:
         log.warning("satellite SST problem: %s", e)
+    if keep:
+        _keep_put(cache, key, out, now)
     cache[key] = out
     return out
 
 _GULF_SLA = {}
 _GULF_SLA_LOCK = threading.Lock()
 
-def gulf_mean_sla():
+def gulf_mean_sla(cache=None):
     """Gulf-wide mean sea-level anomaly today (cm), from a 1-degree sample of the same blended altimetry
     (24-29.5N, 95-84W). The whole Gulf rises and falls by season (about +3 to +24 cm), so a spot's warm or
-    cold eddy signal is its own anomaly minus this (Ramirez-Mendoza et al. 2024 used the same spatial anomaly)."""
+    cold eddy signal is its own anomaly minus this (Ramirez-Mendoza et al. 2024 used the same spatial anomaly).
+    With the run's cache, the value is kept between runs like the spot readings."""
+    key, now = ("gulfsla",), datetime.now(UTC)
     with _GULF_SLA_LOCK:
+        if "v" not in _GULF_SLA and cache is not None:
+            ok, v = _keep_recent(cache, key, now)
+            if ok:
+                _GULF_SLA["v"] = v
         if "v" not in _GULF_SLA:
             j = get_json("https://coastwatch.noaa.gov/erddap/griddap/noaacwBLENDEDsshDaily.json"
                          "?sla[(last)][(24.0):4:(29.5)][(-95.0):4:(-84.0)]", tries=1, timeout=30)
@@ -371,15 +427,26 @@ def gulf_mean_sla():
                 _GULF_SLA["v"] = round(sum(v) / len(v) * 100, 1) if len(v) >= 20 else None
             except (TypeError, KeyError, IndexError, ValueError):
                 _GULF_SLA["v"] = None
+            if cache is not None:
+                if j is None:
+                    _GULF_SLA["v"] = _keep_fallback(cache, key, "Gulf mean sea height")
+                else:
+                    _keep_put(cache, key, _GULF_SLA["v"], now)
         return _GULF_SLA["v"]
 
-def sat_ssh_edge(lat, lon, cache):
+def sat_ssh_edge(lat, lon, cache, keep=False):
     """Loop Current and eddy edges from satellite altimetry (NOAA CoastWatch blended sea level anomaly,
     daily, 0.25 deg): the steepest change in sea height between neighboring cells within ~50 mi, in cm per
     mile. Yellowfin, marlin, wahoo and mahi concentrate along these current edges."""
     key = ("ssh", round(lat * 2) / 2, round(lon * 2) / 2)
     if key in cache:
         return cache[key]
+    now = datetime.now(UTC)
+    if keep:
+        ok, v = _keep_recent(cache, key, now)
+        if ok:
+            cache[key] = v
+            return v
     d, out = 0.75, None
     j = get_json("https://coastwatch.noaa.gov/erddap/griddap/noaacwBLENDEDsshDaily.json"
                  f"?sla[(last)][({lat-d:.2f}):1:({lat+d:.2f})][({lon-d:.2f}):1:({lon+d:.2f})]", tries=1, timeout=20)
@@ -407,6 +474,11 @@ def sat_ssh_edge(lat, lon, cache):
                    "sla": round(sum(near) / len(near) * 100, 1) if near else None}
     except (TypeError, KeyError, IndexError, ValueError) as e:
         log.warning("sea height problem: %s", e)
+    if keep:
+        if j is None:                              # no answer: the kept reading stands in
+            out = _keep_fallback(cache, key, "sea height")
+        else:
+            _keep_put(cache, key, out, now)
     cache[key] = out
     return out
 
@@ -422,14 +494,19 @@ KD_SETS = [("https://coastwatch.noaa.gov/erddap", "noaacwNPPVIIRSkd490Daily"),  
 _KD_FAILS = {}            # dataset -> failed requests this run; a dataset that keeps failing is skipped
 _KD_LOCK = threading.Lock()
 
-def sat_kd490(lat, lon, cache, now):
+def sat_kd490(lat, lon, cache, now, keep=False):
     """Newest satellite Kd490 near a spot: (kd, time, dataset) or None.
     Takes the median of the water cells within ~6 mi so a land-masked cell at the shoreline
     doesn't leave a marsh spot without a value."""
     key = ("kd", round(lat * 10) / 10, round(lon * 10) / 10)
     if key in cache:
         return cache[key]
-    best, d = None, 0.1
+    if keep:                                   # kept as [kd, image time, dataset]
+        ok, v = _keep_recent(cache, key, now)
+        if ok:
+            cache[key] = _kd_back(v)
+            return cache[key]
+    best, d, answered = None, 0.1, False
     for base, ds in KD_SETS:
         if _KD_FAILS.get((base, ds), 0) >= 3:
             continue
@@ -446,6 +523,7 @@ def sat_kd490(lat, lon, cache, now):
                 if _KD_FAILS[(base, ds)] == 3:
                     log.warning("satellite clarity %s on %s skipped for this run after repeated failures", ds, urlparse(base).netloc)
             continue
+        answered = True
         if not vals or t is None:
             continue
         cand = (vals[len(vals) // 2], t, ds)
@@ -453,5 +531,17 @@ def sat_kd490(lat, lon, cache, now):
             best = cand
         if now - t <= timedelta(days=4):          # fresh enough: stop looking
             break
+    if keep:
+        if answered:
+            _keep_put(cache, key, [best[0], best[1].isoformat(), best[2]] if best else None, now)
+        else:
+            best = _kd_back(_keep_fallback(cache, key, "water clarity"))
     cache[key] = best
     return best
+
+def _kd_back(v):
+    """A kept [kd, image time, dataset] back to (kd, datetime, dataset)."""
+    try:
+        return (v[0], parse_iso(v[1]), v[2]) if v else None
+    except (TypeError, ValueError, IndexError):
+        return None

@@ -34,7 +34,7 @@ def save_station_cache(cache):
         if isinstance(k, tuple) and k and k[0] in ("sites", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid", "wtemp", "storm"):
             # JSON keys must be strings
             out["|".join(str(x) for x in k)] = v
-        elif k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open") and v:
+        elif k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open", "satkept") and v:
             out[k] = v
     try:
         with open(STATION_CACHE + ".tmp", "w") as f:
@@ -45,7 +45,7 @@ def save_station_cache(cache):
 
 def hydrate_station_cache(cache, disk):
     for k, v in (disk or {}).items():
-        if k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open"):
+        if k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open", "satkept"):
             cache.setdefault(k, v)
             continue
         if "|" in k:

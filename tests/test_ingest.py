@@ -110,6 +110,98 @@ class OpenMeteoBatches(unittest.TestCase):
             fakes.install(ingest)
 
 
+class SatelliteKept(unittest.TestCase):
+    """NOAA's satellite servers go down for hours at a time: readings are kept between runs in the station cache,
+    reused for a few hours without asking again, and stand in when no server answers."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.saved_cache = ingest.STATION_CACHE
+        ingest.STATION_CACHE = os.path.join(self.tmp, "stations_cache.json")
+        fakes.install(ingest)
+        fakes.STATE["sstssh"] = True
+        ingest._KD_FAILS.clear(); ingest._GULF_SLA.clear(); ingest._KEPT_SEEN.clear()
+
+    def tearDown(self):
+        for k in ("sstssh", "sat_down"):
+            fakes.STATE.pop(k, None)
+        ingest._GULF_SLA.clear(); ingest._KD_FAILS.clear()
+        ingest.STATION_CACHE = self.saved_cache
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def next_run(self, cache, hours_later):
+        """The cache a later run starts with: only the kept readings, fetched `hours_later` hours earlier."""
+        kept = json.loads(json.dumps(cache["satkept"]))
+        for e in kept.values():
+            e["at"] = (ingest.parse_iso(e["at"]) - timedelta(hours=hours_later)).isoformat()
+        ingest._GULF_SLA.clear()
+        return {"satkept": kept}
+
+    def test_recent_reading_is_used_without_asking_again(self):
+        c1 = {}
+        first = ingest.sat_sst(28.5, -90.0, c1, keep=True)
+        self.assertIsNotNone(first)
+        self.assertEqual(fakes.CALLS.get("sst"), 1)
+        again = ingest.sat_sst(28.5, -90.0, self.next_run(c1, 1), keep=True)
+        self.assertEqual(again, first)
+        self.assertEqual(fakes.CALLS.get("sst"), 1)                  # an hour later: not asked again
+        ingest.sat_sst(28.5, -90.0, self.next_run(c1, ingest.SAT_REFRESH_H + 1), keep=True)
+        self.assertEqual(fakes.CALLS.get("sst"), 2)                  # older: asked again
+
+    def test_servers_down_use_the_kept_readings(self):
+        c1, now = {}, datetime.now(timezone.utc)
+        sst = ingest.sat_sst(28.5, -90.0, c1, keep=True)
+        ssh = ingest.sat_ssh_edge(28.5, -90.0, c1, keep=True)
+        gulf = ingest.gulf_mean_sla(c1)
+        kd = ingest.sat_kd490(29.3, -90.0, c1, now, keep=True)
+        self.assertTrue(sst and ssh and gulf is not None and kd)
+        fakes.STATE["sat_down"] = True
+        c2 = self.next_run(c1, 6)
+        self.assertEqual(ingest.sat_sst(28.5, -90.0, c2, keep=True), sst)
+        self.assertEqual(ingest.sat_ssh_edge(28.5, -90.0, c2, keep=True), ssh)
+        self.assertEqual(ingest.gulf_mean_sla(c2), gulf)
+        self.assertEqual(ingest.sat_kd490(29.3, -90.0, c2, now, keep=True), kd)   # image time back as a datetime
+        self.assertGreater(fakes.CALLS.get("sat-down", 0), 0)       # the servers were asked first
+
+    def test_health_check_asks_the_servers_themselves(self):
+        c1, now = {}, datetime.now(timezone.utc)
+        ingest.sat_sst(28.5, -90.0, c1, keep=True)
+        ingest.sat_kd490(29.3, -90.0, c1, now, keep=True)
+        fakes.STATE["sat_down"] = True
+        c2 = self.next_run(c1, 6)
+        self.assertIsNone(ingest.sat_sst(28.5, -90.0, c2))
+        self.assertIsNone(ingest.sat_kd490(29.3, -90.0, c2, now))
+
+    def test_whole_run_keeps_offshore_readings_through_an_outage(self):
+        cwd = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            ingest.run_once()
+            with open("latest.json") as f:
+                before = {s["id"]: s for s in json.load(f)["spots"]}
+            with open(ingest.STATION_CACHE) as f:
+                disk = json.load(f)
+            self.assertIn("satkept", disk)                           # saved for the next run
+            for e in disk["satkept"].values():
+                e["at"] = (ingest.parse_iso(e["at"]) - timedelta(hours=6)).isoformat()
+            with open(ingest.STATION_CACHE, "w") as f:
+                json.dump(disk, f)
+            fakes.STATE["sat_down"] = True
+            ingest._GULF_SLA.clear(); ingest._KD_FAILS.clear()
+            ingest.run_once()
+            with open("latest.json") as f:
+                after = {s["id"]: s for s in json.load(f)["spots"]}
+        finally:
+            os.chdir(cwd)
+        off = [i for i, s in before.items() if s["conditions"].get("ssh_edge") is not None]
+        self.assertTrue(off)
+        for i in off:
+            for k in ("ssh_edge", "ssh_anom", "ssat", "sbreak"):
+                self.assertEqual(after[i]["conditions"].get(k), before[i]["conditions"].get(k), (i, k))
+            self.assertNotIn("ssh_edge", after[i]["quality"]["missing"])
+        self.assertEqual(after["barat"]["quality"]["sources"]["vis"], before["barat"]["quality"]["sources"]["vis"])
+
+
 class SatelliteAge(unittest.TestCase):
     """Satellite readings older than SAT_MAX_AGE_D (10 days) are left out."""
 

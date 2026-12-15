@@ -147,7 +147,7 @@ def collect(spot, now, cache):
             }
 
     if spot.get("marine"):                    # satellite sea temperature and temperature breaks
-        ss = sat_sst(spot["lat"], spot["lon"], cache)
+        ss = sat_sst(spot["lat"], spot["lon"], cache, keep=True)
         if ss:
             try:
                 sdt = datetime.fromisoformat(str(ss["time"]).replace("Z", "+00:00"))
@@ -160,7 +160,7 @@ def collect(spot, now, cache):
             ssrc = {"source": ss.get("src") or "satellite SST", "age_min": round(max(0, (now - sdt).total_seconds() / 60))}
             got["sbreak"], src["sbreak"] = (ss["break"], sdt, None), ssrc
             got["ssat"], src["ssat"] = (ss["sst_f"], sdt, None), ssrc
-        sh = sat_ssh_edge(spot["lat"], spot["lon"], cache)
+        sh = sat_ssh_edge(spot["lat"], spot["lon"], cache, keep=True)
         if sh:
             try:
                 hdt = parse_iso(sh["time"])
@@ -169,7 +169,7 @@ def collect(spot, now, cache):
             if sat_fresh("current edges (altimetry)", hdt, now):
                 got["ssh_edge"], src["ssh_edge"] = (sh["edge"], hdt, None), {
                     "source": "NOAA blended altimetry (CoastWatch)", "age_min": round(max(0, (now - hdt).total_seconds() / 60))}
-                g = gulf_mean_sla() if sh.get("sla") is not None else None
+                g = gulf_mean_sla(cache) if sh.get("sla") is not None else None
                 if g is not None:
                     got["ssh_anom"], src["ssh_anom"] = (round(sh["sla"] - g, 1), hdt, None), dict(src["ssh_edge"])
         if ss:
@@ -232,7 +232,7 @@ def collect(spot, now, cache):
 
     # Visibility (how many feet down you can see), best source first
     vis, vsrc = None, None
-    kd = sat_kd490(spot["lat"], spot["lon"], cache, now)
+    kd = sat_kd490(spot["lat"], spot["lon"], cache, now, keep=True)
     kd_age = None if not kd else (now - kd[1]).total_seconds() / 86400
     if turb is not None:
         vis = vis_from_turbidity(turb)

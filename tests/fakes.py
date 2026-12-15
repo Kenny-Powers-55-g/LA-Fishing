@@ -159,6 +159,15 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
         bump("ncei"); return {"value":"-128.4","name":"Pixel"}
     if "etopo180" in url:
         bump("etopo"); return {"table":{"rows":[[28.0,-90.0,-412]]}}
+    if "erddap" in url and STATE.get("sat_down") and ("kd_490" in url or "analysed_sst" in url or "sla[" in url):
+        bump("sat-down"); return None
+    if STATE.get("sstssh") and ("analysed_sst" in url or "sla[" in url):
+        # Sea temperature or sea height: a 5x5 grid dated yesterday, warmer / higher to the south-east
+        sst = "analysed_sst" in url
+        bump("sst" if sst else ("gulf-sla" if ":4:" in url else "sla"))
+        t = (now - timedelta(days=1)).strftime("%Y-%m-%dT12:00:00Z")
+        return {"table": {"rows": [[t, 28.0 + 0.25 * i, -90.5 + 0.25 * k, (22.0 + 0.3 * i + 0.2 * k) if sst else (0.05 + 0.02 * i + 0.01 * k)]
+                                   for i in range(5) for k in range(5)]}}
     if "kd_490" in url:
         bump("kd:"+url.split("griddap/")[1].split(".json")[0])
         mode=STATE["kd"]
