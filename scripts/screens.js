@@ -49,7 +49,7 @@ async function serve(route) {
 const row = p => p.click("#bblist .bb-row");
 const pause = (p, ms) => p.waitForTimeout(ms);
 const photo = async p => { await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
-  await p.check('[data-sat="photo"]'); await p.waitForSelector("#satpass", { timeout: 30000 }); };
+  await p.check('[data-sat="photo"]'); await p.waitForFunction(() => document.getElementById("satpass") || /satellite photo/i.test((document.getElementById("satnote") || {}).textContent || ""), null, { timeout: 30000 }); };
 const sat = async p => { await p.click("#layersbtn"); await pause(p, 300); await p.selectOption("#basesel", "sat"); };
 const STEPS = {
   overview: async () => {},
