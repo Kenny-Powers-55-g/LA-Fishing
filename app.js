@@ -294,15 +294,22 @@ const BASES={
  chart:{mk:()=>new NoaaChart("",{minZoom:2,maxZoom:16,maxNativeZoom:16,className:"basetiles",attribution:"NOAA Office of Coast Survey"}),max:16,
    note:"NOAA nautical chart with soundings and depth contours. Zoom in to read the soundings. Not for navigation."},
  shade:{mk:()=>new NceiShade("",{maxZoom:14,className:"basetiles",attribution:"NOAA NCEI DEM Global Mosaic"}),max:14,
-   note:"Seafloor depth shading from NOAA NCEI: deeper water is darker blue. Shows the shelf edge, canyons and lumps; tap the map for a depth reading."}
+   note:"Seafloor depth shading from NOAA NCEI: deeper water is darker blue. Shows the shelf edge, canyons and lumps; tap the map for a depth reading."},
+ // USGS National Map orthoimagery (USDA NAIP aerial photos, about 1 m): public domain, no key. Covers land and the
+ // marsh and bays; there is no imagery far offshore, so those tiles are blank or "not found" (see setBase).
+ sat:{mk:()=>L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
+   {maxZoom:17,maxNativeZoom:16,className:"basetiles sattiles",attribution:"USGS The National Map: Orthoimagery (USDA NAIP)"}),max:17,
+   note:"Aerial photos from USGS and USDA (updated every few years, not live): marsh edges, cuts, ponds and reefs near shore. No photos far offshore."}
 };
 let BASELAYER=null,DEPTHPIN=null;
 function setBase(k){
  if(!MAP)return;const B=BASES[k]||BASES.street;
  if(BASELAYER)MAP.removeLayer(BASELAYER);
  {const ct=MAP.getContainer();for(const x of Object.keys(BASES))ct.classList.toggle("base-"+x,x===k||(!BASES[k]&&x==="street"))}
- BASELAYER=B.mk();let errs=0;
- BASELAYER.on("tileerror",()=>{if(++errs===6)$("basenote").textContent="This map layer isn't loading right now. Try another one."});
+ BASELAYER=B.mk();let errs=0,loads=0;
+ // Warn only if nothing loads: some layers (satellite photos far offshore) have no tile for parts of the map
+ BASELAYER.on("tileload",()=>{loads++});
+ BASELAYER.on("tileerror",()=>{if(++errs===6&&!loads)$("basenote").textContent="This map layer isn't loading right now. Try another one."});
  BASELAYER.addTo(MAP);BASELAYER.bringToBack();MAP.setMaxZoom(B.max);
  $("basenote").textContent=B.note;
  try{localStorage.setItem("la-fish-mapbase",k)}catch(e){}

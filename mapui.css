@@ -68,6 +68,12 @@ html[data-theme="dark"] .bb-row{background:linear-gradient(170deg,#0d2a47,#081d3
 
 .basetiles{filter:var(--chart-filter)!important}
 #mapcard,#map{background:var(--chart-bg)!important}
+/* Satellite photos: shown as they are (the chart filter above would wash them out, or invert them in dark mode);
+   only dimmed a little in dark mode. Dark blue where there are no photos (open Gulf). */
+.basetiles.sattiles{filter:none!important}
+@media (prefers-color-scheme: dark){html:not([data-theme="light"]) .basetiles.sattiles{filter:brightness(.8)!important}}
+html[data-theme="dark"] .basetiles.sattiles{filter:brightness(.8)!important}
+#map.base-sat{background:#0d2a3f!important}
 /* ---- console, timeline, rows, map tools ---- */
 /* Instrument map page (prototype) */
 :root{--side:408px}

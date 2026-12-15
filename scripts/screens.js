@@ -48,6 +48,7 @@ async function serve(route) {
 // Map panel states. Each starts from the loaded map with the setup and tips already dismissed.
 const row = p => p.click("#bblist .bb-row");
 const pause = (p, ms) => p.waitForTimeout(ms);
+const sat = async p => { await p.click("#layersbtn"); await pause(p, 300); await p.selectOption("#basesel", "sat"); };
 const STEPS = {
   overview: async () => {},
   spot: async p => { await row(p); },
@@ -73,6 +74,9 @@ const STEPS = {
     await p.click('#splist [data-k="sheepshead"]'); },
   dayspot: async p => { await p.click("#bbdays .bb-day:nth-child(3)"); await pause(p, 800); await row(p); },
   fullmap: async p => { await p.click("#mapsize"); },     // phones: the full-screen map; desktop: the big map
+  satmap: async p => { await sat(p); await p.click("#layersclose"); await pause(p, 2500); },   // satellite base map
+  satlayers: async p => { await sat(p); await pause(p, 2500); },                                 // ...with the layers panel and its note
+  satzoom: async p => { await sat(p); await p.click("#layersclose"); await p.evaluate(() => MAP.setView([29.21, -90.03], 14)); await pause(p, 4000); },  // Grand Isle up close
   link: async p => { await row(p); await pause(p, 800); await p.reload(); await pause(p, 4500); },
 };
 const PHONE_ONLY = /^(expand)$/, DESKTOP_ONLY = /^(spotfull|next|listfull|catches|friends|more)$/;
