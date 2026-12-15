@@ -1,9 +1,24 @@
-// The page, scoring.js, account.js, wind.js, myalerts.js, catches.js and this file must come from the same deploy
-// (the deploy stamps them all with one build id). If a slow network hands over a fresh page with an older saved copy of a file, or the other way round, reload once.
+// The page and the script files before this one (scoring.js, account.js, wind.js, myalerts.js, catches.js) must all
+// have run, and come from the same deploy (the deploy stamps each with one build id). map.html already asks once more
+// for a file that didn't run. If one is still missing, or a slow network handed over a fresh page with an older saved
+// copy of a file (or the other way round), reload once. If a file is still missing after that, say so plainly rather
+// than leave the page stuck on "Loading".
 {const OC_BUILD="__OC_BUILD__",m=document.querySelector('meta[name="oc-build"]'),pb=m&&m.content,
-  sb=(typeof OC_BUILD_SCORING==="string"?OC_BUILD_SCORING:"missing")+[["account",typeof OC_BUILD_ACCOUNT==="string"&&OC_BUILD_ACCOUNT],["wind",typeof OC_BUILD_WIND==="string"&&OC_BUILD_WIND],["alerts",typeof OC_BUILD_ALERTS==="string"&&OC_BUILD_ALERTS],["catches",typeof OC_BUILD_CATCHES==="string"&&OC_BUILD_CATCHES]].map(([n,v])=>v===OC_BUILD_SCORING?"":"/"+n).join("");
- if(pb&&(pb!==OC_BUILD||sb!==OC_BUILD)){let again=false;try{const key=pb+"|"+sb+"|"+OC_BUILD;again=sessionStorage.getItem("oc-build-retry")===key;if(!again)sessionStorage.setItem("oc-build-retry",key)}catch(e){again=true}
-  if(!again){location.reload();throw new Error("the page and its script files are from different deploys; reloading")}}}
+  parts={"scoring.js":typeof OC_BUILD_SCORING==="string"?OC_BUILD_SCORING:null,"account.js":typeof OC_BUILD_ACCOUNT==="string"?OC_BUILD_ACCOUNT:null,
+   "wind.js":typeof OC_BUILD_WIND==="string"?OC_BUILD_WIND:null,"myalerts.js":typeof OC_BUILD_ALERTS==="string"?OC_BUILD_ALERTS:null,
+   "catches.js":typeof OC_BUILD_CATCHES==="string"?OC_BUILD_CATCHES:null},
+  missing=Object.keys(parts).filter(k=>parts[k]==null),
+  stale=!!pb&&(pb!==OC_BUILD||Object.values(parts).some(v=>v!=null&&v!==OC_BUILD));
+ if(missing.length||stale){let again=false;try{const key=[pb,OC_BUILD,...Object.values(parts)].join("|");again=sessionStorage.getItem("oc-build-retry")===key;if(!again)sessionStorage.setItem("oc-build-retry",key)}catch(e){again=true}
+  if(!again){location.reload();throw new Error("the page and its script files are from different deploys or didn't all load; reloading")}
+  if(missing.length){
+   const d=document.createElement("div");d.id="ocfail";d.setAttribute("role","alert");
+   d.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99999;max-width:520px;margin:0 auto;padding:14px 16px;border-radius:12px;background:#0b2a3c;color:#fff;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)";
+   d.innerHTML='<b>Part of OceanCast didn\'t load.</b> Check your connection, or a content blocker if you use one, then reload. <button type="button" style="margin-left:6px;padding:6px 14px;border:0;border-radius:8px;background:#fff;color:#0b2a3c;font:inherit;font-weight:600;cursor:pointer">Reload</button>';
+   d.querySelector("button").onclick=()=>{try{sessionStorage.removeItem("oc-build-retry")}catch(e){}location.reload()};
+   (document.body||document.documentElement).appendChild(d);
+   const st=document.getElementById("status");if(st)st.textContent="Couldn't load";
+   throw new Error("couldn't load "+missing.join(", "))}}}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 // Next highs and lows from latest.json "tides" (ingest.py v3)
 function tideTimes(spot,ts=Date.now()){
