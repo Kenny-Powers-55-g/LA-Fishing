@@ -551,11 +551,16 @@ def _kd_back(v):
 # updating in Nov-Dec 2026. Copernicus Marine's global gap-free product (OCEANCOLOUR_GLO_BGC_L4_NRT_009_102,
 # daily, 4 km, about two days behind; no account needed) is read straight from its public Zarr store. Checked
 # against VIIRS for 15 Nov - 5 Dec 2026, it tracks VIIRS offshore but reads 5-8 times too clear in the marshes
-# and bays, so collect only asks for it at marine spots. Chunks are 5 days x 256 x 256 cells (about 10 x 10
+# and bays, so collect only asks for it at marine spots, and not at the three marine spots near the coast where it
+# was just as far off (CMEMS_SKIP: Ship Shoal 0.24 of VIIRS, Cameron rigs 0.22, 40 mi SW of Calcasieu 0.28). At the
+# other 19 spots with VIIRS matches it read 0.49-0.80 of VIIRS (median 0.64), so readings are divided by
+# CMEMS_TO_VIIRS to stay on the scale vis_from_kd490 and the scores were set up with. Chunks are 5 days x 256 x 256 cells (about 10 x 10
 # degrees), so a whole run needs two or three downloads of about 250 kB. Tried after the NOAA sets.
 CMEMS_ZARR = ("https://s3.waw3-1.cloudferro.com/mdl-arco-geo-044/arco/OCEANCOLOUR_GLO_BGC_L4_NRT_009_102/"
               "cmems_obs-oc_glo_bgc-transp_nrt_l4-gapfree-multi-4km_P1D_202311/geoChunked.zarr")
 CMEMS_LABEL = "Copernicus Marine gap-free 4 km"
+CMEMS_TO_VIIRS = 0.64
+CMEMS_SKIP = {"shipshoal", "off_cameron", "off_west40"}
 CMEMS_LAT0, CMEMS_LON0, CMEMS_STEP = -90 + 1 / 48, -180 + 1 / 48, 1 / 24      # cell centres, ascending
 _CM = {}                  # this run: "newest" -> (time index, datetime) or None, chunk key -> values or None
 _CM_LOCK = threading.Lock()
@@ -604,8 +609,8 @@ def _cm_cell(t, iy, ix):
     return v if 0.01 < v < 20 else None
 
 def sat_kd490_cmems(lat, lon, cache, now, keep=False):
-    """Copernicus gap-free Kd490 near a spot: (kd, time, label) or None. Median of the 5 x 5 cells around
-    the spot (about 12 mi across), like the NOAA reading."""
+    """Copernicus gap-free Kd490 near a spot, scaled to VIIRS: (kd, time, label) or None. Median of the 5 x 5
+    cells around the spot (about 12 mi across), like the NOAA reading."""
     key = ("kdcm", round(lat * 10) / 10, round(lon * 10) / 10)
     if key in cache:
         return cache[key]
@@ -623,7 +628,7 @@ def sat_kd490_cmems(lat, lon, cache, now, keep=False):
             vals = sorted(v for dy in range(-2, 3) for dx in range(-2, 3)
                           for v in [_cm_cell(newest[0] - back, iy + dy, ix + dx)] if v is not None)
             if vals:
-                best = (vals[len(vals) // 2], newest[1] - timedelta(days=back), CMEMS_LABEL)
+                best = (vals[len(vals) // 2] / CMEMS_TO_VIIRS, newest[1] - timedelta(days=back), CMEMS_LABEL)
                 break
     if keep:
         if newest:

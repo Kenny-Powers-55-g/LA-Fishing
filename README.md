@@ -286,7 +286,9 @@ Tests: `node tests/check_count.js`.
   Copernicus Marine's gap-free daily 4 km Kd490 (about two days behind, no clouds), read from its public Zarr store
   with a small standard-library Blosc/LZ4 decoder (`oc_ingest/blosc.py`). It isn't used inshore: checked against
   NOAA's VIIRS passes it reads 5-8 times too clear in the bays and marshes, which keep the wind, rain and salinity
-  estimate. Two or three chunk downloads (about 250 kB each) cover every offshore spot.
+  estimate, and about 4 times too clear at three marine spots near the coast (`CMEMS_SKIP`), which keep the
+  chlorophyll estimate. Elsewhere offshore it reads about 0.64 of VIIRS, so values are divided by `CMEMS_TO_VIIRS`.
+  Two or three chunk downloads (about 250 kB each) cover every offshore spot.
 - A gauge that misses a run keeps its last water temperature for up to 6 hours (`WTEMP_HOLD_H`), shown as
   "(last reading)" with its real age, instead of the spot jumping to the air-temperature estimate for an hour.
 - Wind readings often come from a gauge in a sheltered harbor. Where one differs from this hour's forecast by 8 mph

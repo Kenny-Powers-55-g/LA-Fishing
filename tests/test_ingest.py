@@ -250,7 +250,7 @@ class CopernicusClarity(unittest.TestCase):
     def test_reading_and_downloads(self):
         now = datetime.now(timezone.utc)
         kd = ingest.sat_kd490_cmems(28.5, -90.6, {}, now)
-        self.assertEqual((round(kd[0], 4), kd[1], kd[2]), (0.05, fakes.CM_NEWEST + timedelta(hours=12), ingest.CMEMS_LABEL))
+        self.assertEqual((round(kd[0] * ingest.CMEMS_TO_VIIRS, 4), kd[1], kd[2]), (0.05, fakes.CM_NEWEST + timedelta(hours=12), ingest.CMEMS_LABEL))
         for s in [s for s in ingest.SPOTS if s.get("marine")]:
             self.assertIsNotNone(ingest.sat_kd490_cmems(s["lat"], s["lon"], {}, now), s["id"])
         self.assertEqual(fakes.CALLS["cmems-meta"], 2)        # the store's layout and newest day: once a run
@@ -278,6 +278,7 @@ class CopernicusClarity(unittest.TestCase):
         self.assertEqual(ingest.sat_kd490_cmems(28.5, -90.6, {"satkept": kept}, now, keep=True), kd)
 
     def test_whole_run_uses_it_offshore_only(self):
+        """Offshore spots get it; inshore spots and the near-shore marine spots in CMEMS_SKIP don't."""
         fakes.STATE["kd"] = "stale"                          # NOAA: only a 9-day-old gap-filled image
         cwd = os.getcwd()
         os.chdir(self.tmp)
@@ -289,10 +290,10 @@ class CopernicusClarity(unittest.TestCase):
             os.chdir(cwd)
         for s in ingest.SPOTS:
             vis = spots[s["id"]]["quality"]["sources"].get("vis") or {}
-            if s.get("marine"):
+            if s.get("marine") and s["id"] not in ingest.CMEMS_SKIP:
                 self.assertIn("Copernicus", vis.get("source", ""), s["id"])
                 self.assertEqual(vis["method"], "satellite")
-                self.assertEqual(round(spots[s["id"]]["conditions"]["kd490"], 3), 0.05)
+                self.assertEqual(spots[s["id"]]["conditions"]["kd490"], round(0.05 / ingest.CMEMS_TO_VIIRS, 3))
             else:
                 self.assertNotIn("Copernicus", vis.get("source", ""), s["id"])
 
