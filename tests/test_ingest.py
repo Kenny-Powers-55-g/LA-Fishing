@@ -120,12 +120,12 @@ class SatelliteKept(unittest.TestCase):
         ingest.STATION_CACHE = os.path.join(self.tmp, "stations_cache.json")
         fakes.install(ingest)
         fakes.STATE["sstssh"] = True
-        ingest._KD_FAILS.clear(); ingest._GULF_SLA.clear(); ingest._KEPT_SEEN.clear()
+        ingest._KD_FAILS.clear(); ingest._CM.clear(); ingest._GULF_SLA.clear(); ingest._KEPT_SEEN.clear()
 
     def tearDown(self):
         for k in ("sstssh", "sat_down"):
             fakes.STATE.pop(k, None)
-        ingest._GULF_SLA.clear(); ingest._KD_FAILS.clear()
+        ingest._GULF_SLA.clear(); ingest._KD_FAILS.clear(); ingest._CM.clear()
         ingest.STATION_CACHE = self.saved_cache
         shutil.rmtree(self.tmp, ignore_errors=True)
 
@@ -187,7 +187,7 @@ class SatelliteKept(unittest.TestCase):
             with open(ingest.STATION_CACHE, "w") as f:
                 json.dump(disk, f)
             fakes.STATE["sat_down"] = True
-            ingest._GULF_SLA.clear(); ingest._KD_FAILS.clear()
+            ingest._GULF_SLA.clear(); ingest._KD_FAILS.clear(); ingest._CM.clear()
             ingest.run_once()
             with open("latest.json") as f:
                 after = {s["id"]: s for s in json.load(f)["spots"]}
@@ -201,6 +201,100 @@ class SatelliteKept(unittest.TestCase):
             self.assertNotIn("ssh_edge", after[i]["quality"]["missing"])
         va, vb = after["barat"]["quality"]["sources"]["vis"], before["barat"]["quality"]["sources"]["vis"]
         self.assertEqual((va["source"], va["method"]), (vb["source"], vb["method"]))   # age_min moves with the clock
+
+
+class BloscReader(unittest.TestCase):
+    """The standard-library reader for Copernicus Marine's Blosc/LZ4 Zarr chunks."""
+    # 600 floats (i % 37 * 0.01 + 0.05), compressed by the Blosc library with LZ4 and byte shuffle
+    FRAME = bytes.fromhex(
+        "020121046009000060090000d60000001400000032000000ff16cd90290aecccae90b829990a7beb5ccc3dae1e8fffb87129e19a52"
+        "0ac37b33eca45c15cd852500ffff1d500aecccae9032000000ff16ccc25cd751cc47c21e5c99d714518fcc0a4785c2ff1e3d5c7a99"
+        "b8d7f5143351708faecceb2500ffff1d50d751cc47c232000000ff164c758fa3b8cce1f5050f19232e38424c57616b757f858a8f94"
+        "999ea3a8aeb3b8bdc2c7ccd12500ffff1d50a3b8cce1f51c000000133d01001f3e0100090324001f3d2400090f2500fff8503d3d3d3d3d")
+
+    def test_lz4_with_shuffle(self):
+        got = ingest.floats_le(ingest.blosc_decode(self.FRAME))
+        self.assertEqual(len(got), 600)
+        for i, v in enumerate(got):
+            self.assertAlmostEqual(v, i % 37 * 0.01 + 0.05, places=5)
+
+    def test_stored_frame_and_bad_input(self):
+        import struct
+        raw = struct.pack("<3f", 1.5, -999.0, 0.25)
+        self.assertEqual(ingest.floats_le(ingest.blosc_decode(fakes.blosc_frame(raw))), (1.5, -999.0, 0.25))
+        zstd = bytearray(self.FRAME); zstd[2] = 0x81          # another codec
+        with self.assertRaises(ValueError):
+            ingest.blosc_decode(bytes(zstd))
+        with self.assertRaises(ValueError):
+            ingest.blosc_decode(self.FRAME[:100])             # cut short
+
+
+class CopernicusClarity(unittest.TestCase):
+    """Offshore water clarity from Copernicus Marine's gap-free product, once NOAA's Kd490 is stale."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.saved_cache = ingest.STATION_CACHE
+        ingest.STATION_CACHE = os.path.join(self.tmp, "stations_cache.json")
+        fakes.install(ingest)
+        fakes.STATE["cmems"] = True
+        ingest._KD_FAILS.clear(); ingest._CM.clear(); ingest._KEPT_SEEN.clear()
+
+    def tearDown(self):
+        fakes.STATE.pop("cmems", None)
+        fakes.STATE["kd"] = "fresh"
+        ingest._KD_FAILS.clear(); ingest._CM.clear()
+        ingest.STATION_CACHE = self.saved_cache
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_reading_and_downloads(self):
+        now = datetime.now(timezone.utc)
+        kd = ingest.sat_kd490_cmems(28.5, -90.6, {}, now)
+        self.assertEqual((round(kd[0], 4), kd[1], kd[2]), (0.05, fakes.CM_NEWEST + timedelta(hours=12), ingest.CMEMS_LABEL))
+        for s in [s for s in ingest.SPOTS if s.get("marine")]:
+            self.assertIsNotNone(ingest.sat_kd490_cmems(s["lat"], s["lon"], {}, now), s["id"])
+        self.assertEqual(fakes.CALLS["cmems-meta"], 2)        # the store's layout and newest day: once a run
+        self.assertLessEqual(fakes.CALLS["cmems-chunk"], 4)  # time + two or three 10-degree chunks
+        iy = 11 * 256                                        # first row of a chunk: land in the fake
+        self.assertIsNone(ingest._cm_cell(9, iy, 8 * 256 + 10))
+        self.assertEqual(round(ingest._cm_cell(9, iy + 1, 8 * 256 + 10), 4), 0.05)
+
+    def test_store_down(self):
+        fakes.STATE["cmems"] = False
+        now = datetime.now(timezone.utc)
+        with self.assertLogs(ingest.log, "WARNING"):
+            self.assertIsNone(ingest.sat_kd490_cmems(28.5, -90.6, {}, now))
+        self.assertIsNone(ingest.sat_kd490_cmems(28.0, -91.0, {}, now))
+        self.assertEqual(fakes.CALLS["cmems-meta"], 1)        # not asked again this run
+
+    def test_kept_reading_stands_in(self):
+        now = datetime.now(timezone.utc)
+        c1 = {}
+        kd = ingest.sat_kd490_cmems(28.5, -90.6, c1, now, keep=True)
+        kept = json.loads(json.dumps(c1["satkept"]))
+        for e in kept.values():
+            e["at"] = (ingest.parse_iso(e["at"]) - timedelta(hours=6)).isoformat()
+        fakes.STATE["cmems"] = False; ingest._CM.clear()
+        self.assertEqual(ingest.sat_kd490_cmems(28.5, -90.6, {"satkept": kept}, now, keep=True), kd)
+
+    def test_whole_run_uses_it_offshore_only(self):
+        fakes.STATE["kd"] = "stale"                          # NOAA: only a 9-day-old gap-filled image
+        cwd = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            ingest.run_once()
+            with open("latest.json") as f:
+                spots = {s["id"]: s for s in json.load(f)["spots"]}
+        finally:
+            os.chdir(cwd)
+        for s in ingest.SPOTS:
+            vis = spots[s["id"]]["quality"]["sources"].get("vis") or {}
+            if s.get("marine"):
+                self.assertIn("Copernicus", vis.get("source", ""), s["id"])
+                self.assertEqual(vis["method"], "satellite")
+                self.assertEqual(round(spots[s["id"]]["conditions"]["kd490"], 3), 0.05)
+            else:
+                self.assertNotIn("Copernicus", vis.get("source", ""), s["id"])
 
 
 class SatelliteAge(unittest.TestCase):
@@ -422,7 +516,7 @@ class FullRun(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp()
         os.chdir(cls.tmp)
         fakes.install(ingest)
-        ingest._KD_FAILS.clear()
+        ingest._KD_FAILS.clear(); ingest._CM.clear()
         ingest.run_once()
         with open("latest.json") as f:
             cls.latest = json.load(f)

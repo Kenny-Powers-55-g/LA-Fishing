@@ -282,6 +282,11 @@ Tests: `node tests/check_count.js`.
   `stations_cache.json`. One fetched in the last 3 hours is used without asking NOAA again (`SAT_REFRESH_H`; the
   images change about once a day), and when NOAA's servers don't answer (often from 12 Dec 2026, when they kept
   restarting) the last kept reading stands in, still subject to the 10-day limit. The health check doesn't use them.
+- NOAA's satellite clarity (Kd490) sets stopped updating in Nov-Dec 2026. Offshore spots now fall back to
+  Copernicus Marine's gap-free daily 4 km Kd490 (about two days behind, no clouds), read from its public Zarr store
+  with a small standard-library Blosc/LZ4 decoder (`oc_ingest/blosc.py`). It isn't used inshore: checked against
+  NOAA's VIIRS passes it reads 5-8 times too clear in the bays and marshes, which keep the wind, rain and salinity
+  estimate. Two or three chunk downloads (about 250 kB each) cover every offshore spot.
 - A gauge that misses a run keeps its last water temperature for up to 6 hours (`WTEMP_HOLD_H`), shown as
   "(last reading)" with its real age, instead of the spot jumping to the air-temperature estimate for an hour.
 - Wind readings often come from a gauge in a sheltered harbor. Where one differs from this hour's forecast by 8 mph

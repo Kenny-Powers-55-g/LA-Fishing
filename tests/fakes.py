@@ -28,7 +28,41 @@ def _om_weather():
        "wind_direction_10m":[180]*n,"wind_gusts_10m":[14+4*math.sin(i/5) for i in range(n)],"cloud_cover":[50]*n,"surface_pressure":[1016-i*0.02 for i in range(n)],
        "precipitation":[0.0]*n,"temperature_2m":[65+5*math.sin(i/24*6.28) for i in range(n)]}}
 
+# Copernicus Marine clarity store (cloudferro). Down unless STATE["cmems"] is set; then 10 days, the newest
+# (index 9) dated yesterday, and every cell 0.05/m except a land strip (-999) and a muddier patch.
+CM_NEWEST = now.replace(hour=0, minute=0) - timedelta(days=1)
+def blosc_frame(raw):
+    """A Blosc frame that stores its bytes as is (the 'memcpyed' flag)."""
+    import struct
+    return struct.pack("<BBBBIII", 2, 1, 0x23, 4, len(raw), len(raw), len(raw) + 16) + raw
+_CM_CHUNK = []
+def cm_chunk():
+    if not _CM_CHUNK:
+        import array
+        a = array.array("f", [0.05]) * (5 * 256 * 256)
+        for t in range(5):
+            for x in range(256):
+                a[t * 65536 + 0 * 256 + x] = -999.0           # first row of every day: land
+        _CM_CHUNK.append(a.tobytes())
+    return _CM_CHUNK[0]
+def fake_cmems_json(url):
+    bump("cmems-meta")
+    if not STATE.get("cmems"):
+        return None
+    return {"shape": [10, 4320, 8640], "chunks": [5, 256, 256]} if "KD490/" in url else {"shape": [10], "chunks": [8]}
+def fake_cmems_bytes(url):
+    import array
+    bump("cmems-chunk")
+    if not STATE.get("cmems"):
+        return None
+    if "/time/" in url:
+        d = (CM_NEWEST - datetime(1900, 1, 1, tzinfo=UTC)).days
+        return blosc_frame(array.array("f", [d - 1, d] + [float("nan")] * 6).tobytes())
+    return blosc_frame(cm_chunk())
+
 def fake_json(url, params=None, tries=3, timeout=15, headers=None):
+    if "cloudferro" in url:
+        return fake_cmems_json(url)
     p=dict(params or {})
     if "?" in url: p.update({k:v[0] for k,v in parse_qs(urlparse(url).query).items()})
     if "mdapi" in url and "stations.json" in url:
@@ -311,6 +345,8 @@ def boem_zip(kind):
     return buf.getvalue()
 
 def fake_bytes(url, timeout=60):
+    if "cloudferro" in url:
+        return fake_cmems_bytes(url)
     bump("bytes")
     if not STATE.get("boem_files"):
         return None                                  # default: BOEM files "down", ArcGIS fallback is used
@@ -329,6 +365,7 @@ def install(ingest):
     ingest.urlopen = no_network
     ingest.USGS_KEY = "test-key"
     ingest._CHL_COMP.clear()
+    ingest._CM.clear()
     ingest.CHL_FILE = os.path.join(TMP, "chl_passes.json")
     ingest.OLCI_FILE = os.path.join(TMP, "chl_olci.json")
     for f in (ingest.CHL_FILE, ingest.OLCI_FILE):

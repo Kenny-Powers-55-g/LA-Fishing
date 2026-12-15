@@ -13,7 +13,7 @@ from .config import (APP, CONTACT, hydrate_station_cache, load_station_cache, lo
 from .net import get_json, miles
 from .gauges import coops_latest, MDAPI, near_sites, parse_iso, usgs_source_legacy, usgs_source_new, wd_items
 from .weather import prefetch_open_meteo, weather
-from .satellite import sat_chlorophyll, sat_kd490, sat_ssh_edge, sat_sst
+from .satellite import sat_chlorophyll, sat_kd490, sat_kd490_cmems, sat_ssh_edge, sat_sst
 from .depth import depth_m
 from .marine import buoy_obs, river_gauge, rivers
 from .places import (arcgis_geojson, boem_platforms, nearest_launches, REEF_SOURCES, RIG_SOURCES,
@@ -421,6 +421,10 @@ def health(out_md="health.md"):
     check("USGS Water Data API (new)", usgs)
     check("NWS river gauges", river)
     check("Satellite water clarity (Kd490)", kd490)
+    def kd490_cmems():
+        kd = sat_kd490_cmems(28.5, -90.6, {}, now)
+        return kd, f"{kd[0]:.3f}/m, {kd[1]:%Y-%m-%d}" if kd else "store did not answer"
+    check("Copernicus water clarity (offshore)", kd490_cmems)
     def mur():
         ss = sat_sst(28.5, -90.6, {})
         return ss, f"{ss['sst_f']:.1f} F, break {ss['break']:.2f} F/mi, {ss['time'][:10]} ({ss.get('src')})" if ss else "no server answered"

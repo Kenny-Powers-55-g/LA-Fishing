@@ -8,7 +8,7 @@ from .config import DB, GAUGE_SOURCES, log, STALE_MIN, UTC, WTEMP_HOLD_H
 from .net import psu
 from .gauges import coops_source, LEVEL_STEP, near_sites, parse_iso, usgs_source
 from .weather import nws_grid, weather
-from .satellite import (clarity_label, find_fronts, gulf_mean_sla, sat_chlorophyll, sat_fresh, sat_kd490,
+from .satellite import (clarity_label, find_fronts, gulf_mean_sla, sat_chlorophyll, sat_fresh, sat_kd490, sat_kd490_cmems,
     SAT_MAX_AGE_D, sat_ssh_edge, sat_sst)
 from .depth import (bottom_depth, clarity_from_vis, color_label, depth_extra, kd490_from_chl,
     vis_from_kd490, vis_from_turbidity)
@@ -233,6 +233,10 @@ def collect(spot, now, cache):
     # Visibility (how many feet down you can see), best source first
     vis, vsrc = None, None
     kd = sat_kd490(spot["lat"], spot["lon"], cache, now, keep=True)
+    if spot.get("marine") and not (kd and now - kd[1] <= timedelta(days=4)):
+        cm = sat_kd490_cmems(spot["lat"], spot["lon"], cache, now, keep=True)   # offshore only: too clear inshore
+        if cm and (not kd or cm[1] > kd[1]):
+            kd = cm
     kd_age = None if not kd else (now - kd[1]).total_seconds() / 86400
     if turb is not None:
         vis = vis_from_turbidity(turb)

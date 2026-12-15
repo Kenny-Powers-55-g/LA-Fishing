@@ -1,12 +1,13 @@
 """Cold fronts, satellite sea temperature, chlorophyll, water clarity (KD490) and SSH edges.
 
 Part of the ingestion worker; see ingest.py for usage."""
-import json, math, os, threading
+import json, math, os, struct, threading
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 from .config import log, UTC
-from .net import erddap_json, f_from_c, get_json, miles
+from .net import erddap_json, f_from_c, get_bytes, get_json, miles
+from .blosc import blosc_decode, floats_le
 from .gauges import parse_iso
 
 BOX = (26.4, 30.5, -94.6, -87.4)          # lat0, lat1, lon0, lon1: Louisiana shelf and slope
@@ -545,3 +546,89 @@ def _kd_back(v):
         return (v[0], parse_iso(v[1]), v[2]) if v else None
     except (TypeError, ValueError, IndexError):
         return None
+
+# Copernicus Marine gap-free water clarity, for offshore spots only. NOAA's VIIRS Kd490 sets above stopped
+# updating in Nov-Dec 2026. Copernicus Marine's global gap-free product (OCEANCOLOUR_GLO_BGC_L4_NRT_009_102,
+# daily, 4 km, about two days behind; no account needed) is read straight from its public Zarr store. Checked
+# against VIIRS for 15 Nov - 5 Dec 2026, it tracks VIIRS offshore but reads 5-8 times too clear in the marshes
+# and bays, so collect only asks for it at marine spots. Chunks are 5 days x 256 x 256 cells (about 10 x 10
+# degrees), so a whole run needs two or three downloads of about 250 kB. Tried after the NOAA sets.
+CMEMS_ZARR = ("https://s3.waw3-1.cloudferro.com/mdl-arco-geo-044/arco/OCEANCOLOUR_GLO_BGC_L4_NRT_009_102/"
+              "cmems_obs-oc_glo_bgc-transp_nrt_l4-gapfree-multi-4km_P1D_202311/geoChunked.zarr")
+CMEMS_LABEL = "Copernicus Marine gap-free 4 km"
+CMEMS_LAT0, CMEMS_LON0, CMEMS_STEP = -90 + 1 / 48, -180 + 1 / 48, 1 / 24      # cell centres, ascending
+_CM = {}                  # this run: "newest" -> (time index, datetime) or None, chunk key -> values or None
+_CM_LOCK = threading.Lock()
+
+def _cm_frame(path):
+    """The decoded bytes of one Zarr chunk, or None."""
+    raw = get_bytes(f"{CMEMS_ZARR}/{path}", timeout=30)
+    try:
+        return blosc_decode(raw) if raw else None
+    except (ValueError, struct.error) as e:
+        log.warning("Copernicus clarity: could not read %s (%s)", path, e)
+        return None
+
+def _cm_newest():
+    """(time index, image time) of the newest day in the store, or None. Called with _CM_LOCK held."""
+    if "newest" not in _CM:
+        _CM["newest"] = None
+        meta = get_json(f"{CMEMS_ZARR}/KD490/.zarray", tries=1, timeout=20)
+        try:
+            nt = int(meta["shape"][0])
+            tchunk = int((get_json(f"{CMEMS_ZARR}/time/.zarray", tries=1, timeout=20) or {}).get("chunks", [8])[0])
+            frame = _cm_frame(f"time/{(nt - 1) // tchunk}")
+            days = floats_le(frame) if frame else ()
+            for i in range(nt - 1, (nt - 1) // tchunk * tchunk - 1, -1):
+                d = days[i % tchunk] if i % tchunk < len(days) else float("nan")
+                if d == d:                                      # not NaN
+                    _CM["newest"] = (i, datetime(1900, 1, 1, 12, tzinfo=UTC) + timedelta(days=d))
+                    break
+        except (TypeError, KeyError, ValueError, IndexError):
+            pass
+        if _CM["newest"] is None:
+            log.warning("Copernicus clarity: store did not answer; skipped for this run")
+    return _CM["newest"]
+
+def _cm_cell(t, iy, ix):
+    """KD490 in one 4 km cell on day index t, or None for land, no data or a failed download."""
+    key = (t // 5, iy // 256, ix // 256)
+    with _CM_LOCK:
+        if key not in _CM:
+            frame = _cm_frame(f"KD490/{key[0]}.{key[1]}.{key[2]}")
+            _CM[key] = floats_le(frame) if frame and len(frame) == 5 * 256 * 256 * 4 else None
+        vals = _CM[key]
+    if vals is None:
+        return None
+    v = vals[(t % 5) * 65536 + (iy % 256) * 256 + ix % 256]
+    return v if 0.01 < v < 20 else None
+
+def sat_kd490_cmems(lat, lon, cache, now, keep=False):
+    """Copernicus gap-free Kd490 near a spot: (kd, time, label) or None. Median of the 5 x 5 cells around
+    the spot (about 12 mi across), like the NOAA reading."""
+    key = ("kdcm", round(lat * 10) / 10, round(lon * 10) / 10)
+    if key in cache:
+        return cache[key]
+    if keep:                                   # kept as [kd, image time, label]
+        ok, v = _keep_recent(cache, key, now)
+        if ok:
+            cache[key] = _kd_back(v)
+            return cache[key]
+    with _CM_LOCK:
+        newest = _cm_newest()
+    best = None
+    if newest:
+        iy = round((lat - CMEMS_LAT0) / CMEMS_STEP); ix = round((lon - CMEMS_LON0) / CMEMS_STEP)
+        for back in range(3):                  # the newest day can be listed before its cells are written
+            vals = sorted(v for dy in range(-2, 3) for dx in range(-2, 3)
+                          for v in [_cm_cell(newest[0] - back, iy + dy, ix + dx)] if v is not None)
+            if vals:
+                best = (vals[len(vals) // 2], newest[1] - timedelta(days=back), CMEMS_LABEL)
+                break
+    if keep:
+        if newest:
+            _keep_put(cache, key, [best[0], best[1].isoformat(), best[2]] if best else None, now)
+        else:
+            best = _kd_back(_keep_fallback(cache, key, "Copernicus water clarity"))
+    cache[key] = best
+    return best

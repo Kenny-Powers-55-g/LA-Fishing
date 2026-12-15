@@ -27,6 +27,7 @@ SCENARIOS = {
     "olci": {"olci": True},
     "chl_down": {"chl_down": True},
     "kd_stale": {"kd": "stale"},
+    "kd_copernicus": {"kd": "stale", "cmems": True},
     "usgs_down": {"usgs_down": True},
     "usgs_empty": {"wd_empty": True},
     "openmeteo_batch_fails": {"om_batch_fails": True},
