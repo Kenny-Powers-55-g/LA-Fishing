@@ -134,6 +134,7 @@ html[data-theme="dark"] .bb-row{background:linear-gradient(170deg,#0d2a47,#081d3
  #bnav{background:var(--con-bg)!important;border-top:1px solid var(--con-line)!important;box-shadow:none!important}
  #bnav button{color:var(--con-mu)!important;font-family:var(--font-ui)}
  #bnav button.on{color:var(--con-hi)!important;box-shadow:inset 0 3px 0 var(--con-hi)}
+ body.mapfull #bnav button[data-panel].on{color:var(--con-mu)!important;box-shadow:none}   /* only Map is lit on the full map */
  #bnav button svg{stroke:currentColor}
 }
 
@@ -181,6 +182,8 @@ body.nv-list #panel-fish #spbar,body.nv-list #panel-fish #tabs,body.nv-list #pan
  body.nv-list #panel-fish #spbar,body.nv-list #panel-fish #tabs,body.nv-list #panel-fish .depth-bar{display:none!important}
 @media(max-width:899px){
  body.nvb:not(.nv-list):not(.nv-log){--maph:34vh}
+ /* the full-screen map (app.css) must win over the heights above, which are more specific */
+ body.mapfull:not(.nv-list):not(.nv-log),body.mapfull.nv-list,body.mapfull.nv-log{--maph:calc(100dvh - var(--appbar) - env(safe-area-inset-top,0px))}
  .nv-more{display:none!important}
  .nvb .bb-day{padding:6px 2px!important}
  .nvb #bblist>li{flex-basis:72%}

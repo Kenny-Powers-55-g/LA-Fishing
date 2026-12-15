@@ -72,6 +72,7 @@ const STEPS = {
   pickfish: async p => { await myFish(p, ["redfish", "flounder"]); await p.click(".nv-pf"); await pause(p, 500);
     await p.click('#splist [data-k="sheepshead"]'); },
   dayspot: async p => { await p.click("#bbdays .bb-day:nth-child(3)"); await pause(p, 800); await row(p); },
+  fullmap: async p => { await p.click("#mapsize"); },     // phones: the full-screen map; desktop: the big map
   link: async p => { await row(p); await pause(p, 800); await p.reload(); await pause(p, 4500); },
 };
 const PHONE_ONLY = /^(expand)$/, DESKTOP_ONLY = /^(spotfull|next|listfull|catches|friends|more)$/;
