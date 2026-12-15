@@ -48,6 +48,8 @@ async function serve(route) {
 // Map panel states. Each starts from the loaded map with the setup and tips already dismissed.
 const row = p => p.click("#bblist .bb-row");
 const pause = (p, ms) => p.waitForTimeout(ms);
+const photo = async p => { await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
+  await p.check('[data-sat="photo"]'); await p.waitForSelector("#satpass", { timeout: 30000 }); };
 const sat = async p => { await p.click("#layersbtn"); await pause(p, 300); await p.selectOption("#basesel", "sat"); };
 const STEPS = {
   overview: async () => {},
@@ -77,6 +79,8 @@ const STEPS = {
   satmap: async p => { await sat(p); await p.click("#layersclose"); await pause(p, 2500); },   // satellite base map
   satlayers: async p => { await sat(p); await pause(p, 2500); },                                 // ...with the layers panel and its note
   satzoom: async p => { await sat(p); await p.click("#layersclose"); await p.evaluate(() => MAP.setView([29.21, -90.03], 14)); await pause(p, 4000); },  // Grand Isle up close
+  photo: async p => { await photo(p); await p.click("#layersclose"); await p.evaluate(() => MAP.setView([29.35, -89.9], 9)); await pause(p, 6000); },  // 30 m satellite photo overlay
+  photolayers: async p => { await photo(p); await p.evaluate(() => document.getElementById("satnote").scrollIntoView({ block: "center" })); await pause(p, 2000); },                                                    // ...with its note and pass picker
   link: async p => { await row(p); await pause(p, 800); await p.reload(); await pause(p, 4500); },
 };
 const PHONE_ONLY = /^(expand)$/, DESKTOP_ONLY = /^(spotfull|next|listfull|catches|friends|more)$/;

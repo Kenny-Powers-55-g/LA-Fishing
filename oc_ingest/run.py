@@ -13,6 +13,7 @@ from .config import (APP, CONTACT, hydrate_station_cache, load_station_cache, lo
 from .net import get_json, miles
 from .gauges import coops_latest, MDAPI, near_sites, parse_iso, usgs_source_legacy, usgs_source_new, wd_items
 from .weather import prefetch_open_meteo, weather
+from .photo import photo_passes
 from .satellite import sat_chlorophyll, sat_kd490, sat_kd490_cmems, sat_ssh_edge, sat_sst
 from .depth import depth_m
 from .marine import buoy_obs, river_gauge, rivers
@@ -196,7 +197,7 @@ def run_once():
         log.exception("river gauges failed")
         cache["rivers"] = {}
     for key, fn in (("deadzone", lambda: deadzone(now)), ("diversions", lambda: diversions(now, cache)),
-                    ("sargassum", lambda: sargassum(now))):
+                    ("sargassum", lambda: sargassum(now)), ("photo", lambda: photo_passes(now, cache))):
         try:
             cache[key] = fn()
         except Exception:                       # extras must never stop the run
@@ -232,6 +233,10 @@ def run_once():
             res = fn()
             if name == "ocean lines" and res is not None and cache.get("sargassum"):
                 res["sargassum"] = cache["sargassum"]
+            if name == "ocean lines" and res is not None and (cache.get("photo") or {}).get("passes"):
+                ph = cache["photo"]                 # published without the per-tile scores
+                res["photo"] = {"checked": ph["checked"], "stack": ph["stack"],
+                                "passes": [{k: p[k] for k in ("id", "who", "date", "clear", "cloud")} for p in ph["passes"]]}
             if name == "ocean lines" and res:
                 with open(OCEAN + ".tmp", "w") as fh:
                     json.dump(res, fh, separators=(",", ":"))

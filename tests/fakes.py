@@ -344,9 +344,54 @@ def boem_zip(kind):
         z.writestr("platloc.DAT" if kind == "loc" else "platstru.DAT", txt)
     return buf.getvalue()
 
-def fake_bytes(url, timeout=60):
+def png(w, h, pixel, filters=(0,)):
+    """An 8-bit RGBA PNG; pixel(x, y) -> (r, g, b, a). Rows cycle through the given filter types (0-4)."""
+    import struct, zlib
+    rows, prev, raw = [], bytearray(w * 4), bytearray()
+    for y in range(h):
+        line = bytearray(b for x in range(w) for b in pixel(x, y))
+        f = filters[y % len(filters)]
+        out = bytearray(line)
+        for k in range(len(line)):
+            a = line[k - 4] if k >= 4 else 0; b = prev[k]; c = prev[k - 4] if k >= 4 else 0
+            if f == 1: out[k] = (line[k] - a) & 255
+            elif f == 2: out[k] = (line[k] - b) & 255
+            elif f == 3: out[k] = (line[k] - (a + b) // 2) & 255
+            elif f == 4:
+                p_ = a + b - c; pa, pb, pc = abs(p_ - a), abs(p_ - b), abs(p_ - c)
+                out[k] = (line[k] - (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        raw += bytes([f]) + out; prev = line
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
+
+# NASA GIBS satellite photo tiles: answered only when STATE["gibs"] is set. Sentinel-2 two days ago is clear
+# over the whole coast; Landsat yesterday has a strip, half of it cloud; other days have no pass (empty tiles).
+_GIBS = {}
+def fake_gibs(url):
+    bump("gibs")
+    if not STATE.get("gibs"):
+        return None
+    d = url.split("/default/")[1].split("/")[0]
+    s30 = "HLS_S30" in url
+    if s30 and d == (now - timedelta(days=2)).date().isoformat():
+        kind = "clear"
+    elif not s30 and d == (now - timedelta(days=1)).date().isoformat():
+        kind = "strip"
+    else:
+        kind = "empty"
+    if kind not in _GIBS:
+        px = {"clear": lambda x, y: (30, 60, 80, 255),
+              "strip": lambda x, y: ((240, 240, 240, 255) if x < 32 else (90, 80, 50, 255)) if x < 64 else (0, 0, 0, 0),
+              "empty": lambda x, y: (0, 0, 0, 0)}[kind]
+        _GIBS[kind] = png(256, 256, px)
+    return _GIBS[kind]
+
+def fake_bytes(url, timeout=60, quiet_404=False):
     if "cloudferro" in url:
         return fake_cmems_bytes(url)
+    if "gibs.earthdata" in url:
+        return fake_gibs(url)
     bump("bytes")
     if not STATE.get("boem_files"):
         return None                                  # default: BOEM files "down", ArcGIS fallback is used

@@ -229,6 +229,88 @@ class BloscReader(unittest.TestCase):
             ingest.blosc_decode(self.FRAME[:100])             # cut short
 
 
+class SatellitePhoto(unittest.TestCase):
+    """The map's 30 m satellite photo layer: the hourly job scores recent Landsat / Sentinel-2 passes for clear and
+    cloudy coast and publishes which to stack (ocean.json "photo")."""
+
+    def setUp(self):
+        fakes.install(ingest)
+
+    def tearDown(self):
+        fakes.STATE.pop("gibs", None)
+
+    def test_png_decoder_every_filter(self):
+        px = lambda x, y: ((x * 37 + y * 11) % 256, (x * y) % 256, (200 - x * 3) % 256, 255 if (x + y) % 5 else 0)
+        data = fakes.png(19, 10, px, filters=(0, 1, 2, 3, 4))
+        w, h, rows = ingest.png_rgba(data)
+        self.assertEqual((w, h), (19, 10))
+        for y in range(h):
+            self.assertEqual(bytes(rows[y]), bytes(b for x in range(w) for b in px(x, y)), y)
+        with self.assertRaises(ValueError):
+            ingest.png_rgba(b"not a png")
+
+    def test_clear_and_cloud_shares(self):
+        # left quarter cloud (white), next quarter muddy water, right half no imagery
+        tile = fakes.png(64, 64, lambda x, y: ((240, 240, 240, 255) if x < 16 else (90, 80, 50, 255)) if x < 32 else (0, 0, 0, 0))
+        clear, cloud = ingest.tile_scores(tile)
+        self.assertAlmostEqual(clear, 0.25, places=2)
+        self.assertAlmostEqual(cloud, 0.25, places=2)
+
+    def test_stack_prefers_clear_coverage_over_newest_scraps(self):
+        today = datetime(2026, 12, 15).date()
+        t = lambda *c: [[v, 0.0] for v in c] + [[0.0, 0.0]] * (len(ingest.PHOTO_TILES) - len(c))
+        passes = [{"date": "2026-12-13", "clear": 0.01, "cloud": 0.3, "tiles": t(0.04, 0.02)},     # newest: a cloudy scrap
+                  {"date": "2026-12-11", "clear": 0.3, "cloud": 0.0, "tiles": t(1.0, 1.0)},
+                  {"date": "2026-12-10", "clear": 0.3, "cloud": 0.0, "tiles": t(0.9, 0.9)},       # same ground, older
+                  {"date": "2026-12-08", "clear": 0.2, "cloud": 0.1, "tiles": t(0, 0, 0.8, 0.8)}]
+        for p in passes:
+            p["clear"] = sum(c for c, _ in p["tiles"]) / len(p["tiles"])
+        st = ingest.pick_stack(passes, today)
+        self.assertEqual(sorted(st), [1, 3])                  # the scrap and the duplicate are left out
+        self.assertEqual(st[0], 3)                            # the cloudier pass at the bottom
+
+    def test_hourly_job_and_refresh(self):
+        fakes.STATE["gibs"] = True
+        now, cache = datetime.now(timezone.utc), {}
+        out = ingest.photo_passes(now, cache)
+        n = len(ingest.PHOTO_SRC) * ingest.PHOTO_DAYS * len(ingest.PHOTO_TILES)
+        self.assertEqual(fakes.CALLS["gibs"], n)
+        self.assertEqual([(p["who"], p["date"]) for p in out["passes"]],
+                         [("Landsat", (now - timedelta(days=1)).date().isoformat()),
+                          ("Sentinel-2", (now - timedelta(days=2)).date().isoformat())])
+        self.assertEqual(out["passes"][1]["clear"], 1.0)
+        self.assertEqual(out["passes"][0]["cloud"], 0.125)
+        self.assertEqual([out["passes"][i]["who"] for i in out["stack"]], ["Sentinel-2"])   # covers it all already
+        self.assertIs(ingest.photo_passes(now + timedelta(hours=1), cache), out)            # not asked again yet
+        self.assertEqual(fakes.CALLS["gibs"], n)
+        later = now + timedelta(hours=ingest.PHOTO_REFRESH_H)
+        ingest.photo_passes(later, cache)    # later: only the newest PHOTO_RECHECK_D days are scored again (a day that
+        # starts after midnight is one of them, and the older days are already known)
+        self.assertEqual(fakes.CALLS["gibs"], n + len(ingest.PHOTO_SRC) * ingest.PHOTO_RECHECK_D * len(ingest.PHOTO_TILES))
+
+    def test_gibs_down_keeps_the_last_list(self):
+        now = datetime.now(timezone.utc)
+        old = {"checked": (now - timedelta(hours=8)).isoformat(), "all": [], "passes": [{"date": "x"}], "stack": [0]}
+        with self.assertLogs(ingest.log, "WARNING"):
+            self.assertIs(ingest.photo_passes(now, {"photo": old}), old)
+
+    def test_whole_run_publishes_it(self):
+        fakes.STATE["gibs"] = True
+        d = tempfile.mkdtemp(); cwd = os.getcwd(); os.chdir(d)
+        saved = ingest.STATION_CACHE
+        ingest.STATION_CACHE = os.path.join(d, "stations_cache.json")
+        try:
+            ingest.run_once()
+            with open(ingest.OCEAN) as f:
+                ph = json.load(f)["photo"]
+            with open(ingest.STATION_CACHE) as f:
+                self.assertIn("photo", json.load(f))         # scores kept for the next run
+        finally:
+            os.chdir(cwd); ingest.STATION_CACHE = saved; shutil.rmtree(d, ignore_errors=True)
+        self.assertEqual(set(ph), {"checked", "stack", "passes"})
+        self.assertEqual(set(ph["passes"][0]), {"id", "who", "date", "clear", "cloud"})   # no per-tile scores
+
+
 class CopernicusClarity(unittest.TestCase):
     """Offshore water clarity from Copernicus Marine's gap-free product, once NOAA's Kd490 is stale."""
 

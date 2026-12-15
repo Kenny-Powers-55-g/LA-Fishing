@@ -296,6 +296,11 @@ Tests: `node tests/check_count.js`.
   is kept and tried again next run.
 - NWS marine forecasts are looked up in the coastal folder, then the offshore one; the "not found" from the first
   folder for an offshore zone (GMZ041, GMZ056) is expected and no longer logged.
+- The map's "Satellite photo (mud lines)" layer shows NASA's 30 m Landsat and Sentinel-2 true-colour passes (HLS, via
+  GIBS). Each pass covers a strip of the coast and keeps its clouds, so every 6 hours (`PHOTO_REFRESH_H`) the job
+  scores the last 16 days' passes on six coast tiles for clear and cloudy share (`oc_ingest/photo.py`, standard-library
+  PNG reader) and publishes the passes and a stack of up to 6 that covers the coast with the least cloud in
+  ocean.json ("photo"). Older passes count for less, and the cloudiest chosen pass is drawn at the bottom.
 - A gauge that misses a run keeps its last water temperature for up to 6 hours (`WTEMP_HOLD_H`), shown as
   "(last reading)" with its real age, instead of the spot jumping to the air-temperature estimate for an hour.
 - Wind readings often come from a gauge in a sheltered harbor. Where one differs from this hour's forecast by 8 mph

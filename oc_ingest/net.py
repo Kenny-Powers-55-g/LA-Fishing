@@ -85,13 +85,14 @@ def get_json(url, params=None, tries=3, timeout=None, headers=None):
     host_result(url, False)
     return None
 
-def get_bytes(url, timeout=60):
+def get_bytes(url, timeout=60, quiet_404=False):
     """Raw bytes of a download (zip files), or None."""
     try:
         with urlopen(Request(url, headers={"User-Agent": f"{APP} ({CONTACT})"}), timeout=timeout) as r:
             return r.read()
     except HTTPError as e:
-        log.warning("fetch failed (HTTP %s): %s", e.code, url)
+        if not (quiet_404 and e.code == 404):
+            log.warning("fetch failed (HTTP %s): %s", e.code, url)
     except (URLError, TimeoutError, OSError) as e:
         log.warning("fetch failed (%s): %s", e, url)
     return None

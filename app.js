@@ -242,7 +242,13 @@ const SATL={
   src:[{id:"VIIRS_NOAA21_Chlorophyll_a",tms:"GoogleMapsCompatible_Level7",who:"NOAA-21 VIIRS"},
        {id:"VIIRS_NOAA20_Chlorophyll_a",tms:"GoogleMapsCompatible_Level7",who:"NOAA-20 VIIRS"},
        {id:"OCI_PACE_Chlorophyll_a",tms:"GoogleMapsCompatible_Level7",who:"PACE OCI"},
-       {id:"MODIS_Aqua_L2_Chlorophyll_A",tms:"GoogleMapsCompatible_Level7",who:"MODIS Aqua"}]}
+       {id:"MODIS_Aqua_L2_Chlorophyll_A",tms:"GoogleMapsCompatible_Level7",who:"MODIS Aqua"}]},
+ // True-color photos at 30 m from NASA's Harmonized Landsat Sentinel-2 (HLS). Each pass covers only a strip of the
+ // coast and clouds are not removed, so the newest few passes are stacked (newest on top) and one can be picked alone.
+ photo:{n:"Satellite photo",photo:true,
+  tips:"Brown and green water is muddy or river water; dark blue is clean. White is cloud. The clearest recent passes are combined; pick one pass to see a single day.",
+  src:[{id:"HLS_S30_Nadir_BRDF_Adjusted_Reflectance",tms:"GoogleMapsCompatible_Level12",who:"Sentinel-2"},
+       {id:"HLS_L30_Nadir_BRDF_Adjusted_Reflectance",tms:"GoogleMapsCompatible_Level12",who:"Landsat"}]}
 };
 const GIBS="https://gibs.earthdata.nasa.gov/wmts/epsg3857/best";
 const PROBE=[[6,26,15],[6,26,16]];          // z/y/x tiles over the Louisiana shelf
@@ -263,10 +269,37 @@ async function newestDate(src){
  if(date)try{localStorage.setItem(key,JSON.stringify({checked:today,date}))}catch(e){}   // a miss is retried next time
  return date;
 }
+// Recent photo passes over the Louisiana coast and the stack to draw: chosen by the hourly job (ocean.json "photo"),
+// which scores each pass's clear and cloudy share along the coast, so the page doesn't download tiles to find out.
+async function photoList(){
+ const d=await ovData("ocean.json"),ph=d&&d.photo;
+ if(!ph||!Array.isArray(ph.passes)||!ph.passes.length)return null;
+ const src=Object.fromEntries(SATL.photo.src.map(x=>[x.id,x]));
+ const passes=ph.passes.filter(p=>src[p.id]).map(p=>({...p,src:src[p.id]}));
+ return{passes,stack:(ph.stack||[]).map(i=>passes[i]).filter(Boolean)};
+}
+const passLabel=p=>{const seen=p.clear+p.cloud,cl=seen>0?p.cloud/seen:0;
+ return`${new Date(p.date+"T12:00:00Z").toLocaleDateString([],{month:"short",day:"numeric"})} · ${p.src.who}${cl>=.5?" · cloudy":cl>=.15?" · some cloud":""}`};
+function photoLayer(list){                       // list is bottom first: the last pass is drawn on top
+ const g=L.layerGroup();
+ for(const p of list)
+  L.tileLayer(`${GIBS}/${p.src.id}/default/${p.date}/${p.src.tms}/{z}/{y}/{x}.png`,{opacity:.95,maxNativeZoom:12,maxZoom:17,attribution:"Imagery: NASA HLS (Landsat, Sentinel-2) via GIBS"}).addTo(g);
+ return g.addTo(MAP);
+}
+async function setPhoto(S,req){
+ const note=$("satnote"),pl=await photoList();if(req!==SATREQ)return;
+ if(!pl||!pl.stack.length){note.textContent="No recent satellite photo covers the Louisiana coast right now. Try again later.";return}
+ const{passes,stack}=pl,days=stack.map(p=>p.date).sort(),fmt=d=>new Date(d+"T12:00:00Z").toLocaleDateString([],{month:"short",day:"numeric"});
+ note.innerHTML=`${S.n}s, 30 m: <select id="satpass" aria-label="Which satellite pass"><option value="">Best of ${fmt(days[0])}–${fmt(days[days.length-1])} (${stack.length} passes)</option>${passes.map((p,i)=>`<option value="${i}">${esc(passLabel(p))}</option>`).join("")}</select> ${S.tips}`;
+ SATLAYER=photoLayer(stack);
+ $("satpass").onchange=e=>{if(req!==SATREQ)return;if(SATLAYER)MAP.removeLayer(SATLAYER);
+  SATLAYER=photoLayer(e.target.value===""?stack:[passes[+e.target.value]])};
+}
 async function setSat(k){
  if(!MAP)return;const req=++SATREQ;if(SATLAYER){MAP.removeLayer(SATLAYER);SATLAYER=null}
  const S=SATL[k],note=$("satnote");if(!S){note.textContent="";return}
  note.textContent=`Finding the newest ${S.n.toLowerCase()} image…`;
+ if(S.photo)return setPhoto(S,req);
  for(const src of S.src){
   const date=await newestDate(src);if(req!==SATREQ)return;      // user picked something else meanwhile
   if(!date)continue;
