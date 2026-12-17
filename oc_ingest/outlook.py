@@ -83,6 +83,9 @@ def build_forecast(cond, wx, pts, now, mar=None, bias=None, cev=None, sea=None):
         o["gust"].append(None if gu is None else round(gu))
         o["wdir"].append(None if wd is None else round(wd))
         o["cloud"].append(None if cloud is None else round(cloud))
+        # Fog: forecast visibility in miles, kept only under 3 miles (clear hours stay null to keep the file small)
+        vis = at("vis", t) if "vis" in S else None
+        o.setdefault("fog", []).append(None if vis is None or vis >= 3 else round(vis, 2))
         st, rg = stage_at(pts, t) if pts else (None, None)
         o["tide"].append(st)
         o["trange"].append(None if rg is None else round(rg, 1))
@@ -93,6 +96,8 @@ def build_forecast(cond, wx, pts, now, mar=None, bias=None, cev=None, sea=None):
         if cev:                                   # predicted tidal current (knots, either direction)
             cv = current_at(cev, t)
             o.setdefault("tcur", []).append(None if cv is None else round(abs(cv), 1))
+    if not any(v is not None for v in o["fog"]):
+        del o["fog"]                              # no fog in the week (or no visibility forecast)
     o["start"] = start.isoformat()
     if sea:                                       # NWS gridded wind and waves, same hourly slots
         o["sea"] = sea

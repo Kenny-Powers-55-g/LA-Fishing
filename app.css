@@ -1180,6 +1180,11 @@ input[type=checkbox],input[type=radio]{width:24px;height:24px;accent-color:var(-
 .pin span::after{border-top-color:var(--pin-ring)}
 .pin.na span{background:var(--surface-2);color:var(--ink-3)}
 .pin.top span{box-shadow:0 0 0 1.5px var(--pin-halo),0 0 0 5px color-mix(in srgb,var(--f) 45%,transparent),0 4px 14px rgba(0,0,0,.4)}
+/* No-go for the chosen boat now: greyed with a dashed red edge, so it can't read as the place to go */
+.pin.nogo span{background:var(--surface-2);color:var(--ink-2);border:2px dashed var(--nogo)}
+.pin.nogo span::after{border-top-color:var(--nogo)}
+.dial.nogo span{opacity:.75}
+.pill.nogo{background:var(--surface-2)!important;color:var(--ink-2)!important;border-color:var(--line-strong)!important}
 /* Boat safety: its own look (tinted pill, icon shape and word), never the score colours */
 .ww-b.l0,.ww-b.l1,.ww-b.l2,.ww-b.lw{display:inline-flex;align-items:center;gap:6px;border-radius:var(--r-pill);border:1.5px solid var(--vc);background:var(--vbg);color:var(--vink);font-weight:700;font-size:var(--fs-label);padding:4px 12px 4px 8px}
 .ww-b.l2{--vc:var(--go);--vbg:var(--go-bg);--vink:var(--go-ink)}.ww-b.l1{--vc:var(--caution);--vbg:var(--caution-bg);--vink:var(--caution-ink)}
@@ -1219,3 +1224,6 @@ svg.hs .hs-l{font-size:13px;font-weight:700;fill:var(--ink-2)}svg.hs .hs-t{font-
 @media(max-width:420px){.o7{grid-template-columns:58px minmax(0,1fr) auto auto}.o7-sp{display:none}}
 .bb-offer{margin:-4px 0 14px;padding:12px 14px;border-radius:var(--r-lg);background:var(--info-bg);border:1px solid var(--info-line)}.bb-offer p{margin:0 0 8px}
 .bb-offer-b{display:flex;gap:8px;flex-wrap:wrap}.bb-offer-b .t{min-height:44px}.a2hs summary{min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--accent);cursor:pointer}.a2hs ol{margin:4px 0 10px;padding-left:22px}
+/* Score badges always use their own ink (dark on the light shades, white on the dark ones). The light theme's
+   white pill text above was turning low and middle scores into white on pale (Wind & waves 2, fish picker 36). */
+:root[data-theme] .pill[data-s],:root[data-theme] .spitem .b[data-s],:root .pill[data-s][data-s],:root .spitem .b[data-s][data-s]{color:var(--i)}

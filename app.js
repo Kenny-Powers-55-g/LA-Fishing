@@ -761,7 +761,7 @@ function mapInit(){
 function pinIcon(s,r){
  if(OVLAYER.wind)return windIcon(s);
  const na=!r||r.gate,v=na?"–":r.total;
- return L.divIcon({className:`pin${na?" na":""}${!na&&r.total>=90?" top":""}${s.id===sel?" sel":""}${s.user?" user":""}${s.zone==="offshore"?" off":""}`,iconSize:[0,0],
+ return L.divIcon({className:`pin${na?" na":""}${!na&&r.nogo?" nogo":""}${!na&&!r.nogo&&r.total>=90?" top":""}${s.id===sel?" sel":""}${s.user?" user":""}${s.zone==="offshore"?" off":""}`,iconSize:[0,0],
   html:`<span${na?"":` data-s="${SCN(r.total)}"`}>${v}</span>`});
 }
 // ---- Map filters: score threshold, water type, only my spots. Remembered, and synced when signed in. ----
@@ -789,15 +789,16 @@ function mapUpdate(list){
  if(!MAP)return;
  const f=mapFilter(),favs=getFavs(),day=typeof BBDAY==="string"&&BBDAY!=="now"&&FC?BBDAY:null;let shown=0;
  // A day picked in the day strip: pins show each spot's best 3 hours that day instead of now
- if(day)list=list.map(({s,r})=>{if(r.gate)return{s,r};const w=dayScore(s,sp,day);return{s,r:w?{...r,total:w.v,win:w}:{...r,gate:"no forecast for that day"}}});
+ if(day)list=list.map(({s,r})=>{if(r.gate)return{s,r};const w=dayScore(s,sp,day);return{s,r:w?{...r,total:w.v,win:w,nogo:boat()!=="none"&&w.lv===0}:{...r,gate:"no forecast for that day"}}});
+ else list=list.map(({s,r})=>r.gate?{s,r}:{s,r:{...r,nogo:nogoNow(s)}});
  list.forEach(({s,r})=>{const m=MK[s.id];if(!m)return;
   const ok=s.id===sel||passesFilter(s,r,f,favs);if(ok)shown++;
   if(ok&&!MAP.hasLayer(m))m.addTo(MAP);else if(!ok&&MAP.hasLayer(m)){MAP.removeLayer(m);return}else if(!ok)return;
   m.setIcon(pinIcon(s,r));m.setZIndexOffset(s.id===sel?1000:0);
-  m.unbindTooltip().bindTooltip(OVLAYER.wind?windTip(s):`${esc(s.name)}${day?` (${esc(dayLong(day))})`:""}: ${r.gate?"n/a":r.total+" "+lab(r.total)}${r.win?`, best ${esc(winTxt(r.win,false))}`:""}`,{direction:"top",offset:[0,-16]})});
+  m.unbindTooltip().bindTooltip(OVLAYER.wind?windTip(s):`${esc(s.name)}${day?` (${esc(dayLong(day))})`:""}: ${r.gate?"n/a":r.total+" "+lab(r.total)}${r.win?`, best ${esc(winTxt(r.win,false))}`:""}${!r.gate&&r.nogo?` · no-go for your ${esc(BOAT_SHORT[boat()]||"boat")}`:""}`,{direction:"top",offset:[0,-16]})});
  if(OVLAYER.wind)windBarSync();
  mapFilterUI(shown,list.length);
- list.forEach(({s,r})=>PINPRI[s.id]=r.gate?-1:r.total);
+ list.forEach(({s,r})=>PINPRI[s.id]=r.gate?-1:r.nogo?r.total/200:r.total);
  declutterPins();
 }
 // When pins overlap (zoomed out), the best-scoring one keeps its full pin and the others become small
@@ -1060,12 +1061,16 @@ let DAILY=null,SU={step:1,fish:"redfish",area:null,more:false};
 function isSetupDone(){try{return localStorage.getItem(SETUP_KEY)==="1"}catch(e){return true}}
 function getArea(){let a="";try{a=localStorage.getItem(AREA_KEY)||""}catch(e){}return AREAS.some(x=>x.k===a)?a:null}
 function setupFish(){const f=getMyFish()[0];return f&&SP[f]?f:(SP[sp]?sp:"redfish")}
+// No-go for the chosen boat right now. Such spots aren't put forward as the best spot anywhere (map rings, the
+// fish picker, setup), so the biggest number on screen is never one you shouldn't take your boat to.
+function nogoNow(x){if(boat()==="none")return false;
+ const B=boatNow(x,{...x.conditions,alerts:(x.alerts||[]).map(a=>a.event).join("|")});return!!(B&&!B.wait&&B.lv===0)}
 function bestCandidates(fish,area,n){
  const ud=userDepth(),tropNo=DATA&&DATA.tropical&&DATA.tropical.rank>=4,out=[];
  for(const x of DATA.spots){
   if(x.user||!inArea(x,area)||(tropNo&&x.zone==="offshore"))continue;
   const q=score(fish,x,Date.now(),ud);
-  if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65))continue;
+  if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65)||nogoNow(x))continue;
   out.push({x,v:q.total,reason:q.reason||""})}
  // Within about 2 points, the nearer spot first (measured from the chosen launch area): a 92 a mile away
  // beats a 93 fifty miles away. The score shown doesn't change.
@@ -1322,14 +1327,15 @@ function render(){
  const dayBox=DW?`<div class="dayfc" style="--c:${col(DW.v)}"><span class="dayfc-sc" data-s="${SCN(DW.v)}">${DW.v}</span><div class="dayfc-t">
   <span class="note">${esc(dayLong(BBDAY))}'s forecast</span><b>${lab(DW.v)}, best ${esc(winTxt(DW,false))}</b>
   <span class="dayfc-b"><button type="button" class="t" data-hsday="${new Date(BBDAY).getTime()}" data-dayjump="1">Hour by hour</button><button type="button" class="t" data-daynow="1">Show now instead</button></span></div></div>`:"";
- let h=dayBox+`<div class="big"><div class="dial" style="--p:${r.gate?0:r.total};--c:${r.gate?"var(--mu)":col(r.total)}"><span style="color:var(--c)">${r.gate?"—":r.total}</span></div><div>
+ const BN=boatNow(spot,c),NG=!r.gate&&!DW&&BN&&!BN.wait&&BN.lv===0;
+ let h=dayBox+`<div class="big"><div class="dial${NG?" nogo":""}" style="--p:${r.gate?0:r.total};--c:${r.gate||NG?"var(--mu)":col(r.total)}"${NG?` title="Fishing score ${r.total}, but no-go for your boat now"`:""}><span style="color:var(--c)">${r.gate?"—":r.total}</span></div><div>
   <div style="font-size:17px;font-weight:600">${p.name} at ${esc(spot.name)} <button class="fav ${favs.includes(spot.id)?"on":""}" data-fav="${spot.id}" title="Pin spot" aria-label="Pin ${esc(spot.name)}" aria-pressed="${favs.includes(spot.id)}">★</button></div>
   ${(W=>W?`<div class="gorow"><span class="ww-b l${W.lv}">${W.label}</span> <span class="note">${esc(W.txt)}</span></div>`:"")(waterAccess(spot))}
   ${spot.launch&&spot.launch.name?`<div class="gorow note">Nearest launch: ${esc(spot.launch.name)}, ${spot.launch.mi} mi${spot.launch.note?" ("+esc(spot.launch.note)+")":""} <span class="nowrap">· <a href="https://www.google.com/maps/dir/?api=1&destination=${(+spot.launch.lat).toFixed(5)},${(+spot.launch.lon).toFixed(5)}" target="_blank" rel="noopener">Directions</a></span></div>`:""}
-  ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${LV_TXT[B.lv]}${B.old?"":" now"} for a ${B.boat}: ${esc(B.why)}. Open wind and waves">${LV_TXT[B.lv]}${B.old?"":" now"} · ${B.boat}</button> <span class="note">${B.why?esc(B.why):""}</span></div>`:"")(boatNow(spot,c))}
+  ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${LV_TXT[B.lv]}${B.old?"":" now"} for a ${B.boat}: ${esc(B.why)}. Open wind and waves">${LV_TXT[B.lv]}${B.old?"":" now"} · ${B.boat}</button> <span class="note">${B.why?esc(B.why):""}</span></div>`:"")(BN)}
   ${BW&&!BW.safe&&BW.lv!=null&&boat()!=="none"?`<div class="gorow"><span class="ww-b l${BW.lv}">${LV_TXT[BW.lv]} at best time</span> <span class="note">${esc(winPlain(winTxt(BW)))}, when fishing scores highest</span></div>`:""}
   ${r.gate?`<span class="pill" style="background:var(--surface-2);color:var(--ink-2);border:var(--bw) solid var(--line-strong)">Not applicable</span> <span class="note">${esc(r.gate)}</span>`
-  :`<span class="pill" data-s="${SCN(r.total)}">${lab(r.total)}</span>${r.wind?` <span class="pill windsc" data-s="${SCN(r.wind.score)}" title="Wind and waves score for ${esc(p.name)}: ${esc(r.wind.txt)}. Scored on its own; not part of the fishing score.">Wind &amp; waves ${r.wind.score}</span>`:""}
+  :`<span class="pill${NG?" nogo":""}" data-s="${SCN(r.total)}">${lab(r.total)}${NG?" fishing, but not for your boat now":""}</span>${r.wind?` <span class="pill windsc" data-s="${SCN(r.wind.score)}" title="Wind and waves score for ${esc(p.name)}: ${esc(r.wind.txt)}. Scored on its own; not part of the fishing score.">Wind &amp; waves ${r.wind.score}</span>`:""}
      <span class="conf ${confClass(r.coverage)}${(scoreAge(r,q)||0)>180?" stale":""}" title="How many of the readings this score uses are available, and how old they are"><span class="dot"></span>${confLabel(r.coverage)}${scoreAge(r,q)!=null?` · ${ageTxt(scoreAge(r,q))}`:""}</span>
      <span class="moon" title="Moon">${mi.txt}</span>${r.tuned?` <span class="tuned" title="Weights adjusted from your catch log. Turn off under My catches.">Tuned to your catches</span>`:""}${r.comm?` <span class="tuned" title="Weights adjusted a little from ${r.comm.caught+r.comm.slow} anonymous trips${r.comm.area!=="all"?" in "+esc(areaName(r.comm.area)):""}. See Community reports under My catches.">Community-tuned</span>`:""}
      <p class="verdict">${verdictTxt(r)}</p>`}</div></div>`;
@@ -1563,12 +1569,14 @@ function setSpecies(k){if(!SP[k])return;sp=k;ocEvent("fish:"+k);
 function bestSpotId(k){const ud=userDepth(),area=getArea(),cand=[];
  for(const x of DATA.spots){const r=score(k,x,Date.now(),ud);if(!r.gate)cand.push({id:x.id,v:r.total-(r.coverage<.5?30:0),mine:!!area&&areaOfC(x)===area})}
  cand.sort((a,b)=>(b.mine-a.mine)||(b.v-a.v));return cand.length?cand[0].id:DATA.spots[0].id}
-function bestFor(k){let b=null;const ud=userDepth();
- for(const x of DATA.spots){const r=score(k,x,Date.now(),ud);if(!r.gate&&(!b||r.total>b.v))b={v:r.total,s:x}}return b}
+function bestFor(k){let b=null,nb=null;const ud=userDepth();
+ for(const x of DATA.spots){const r=score(k,x,Date.now(),ud);if(r.gate)continue;
+  if(nogoNow(x)){if(!nb||r.total>nb.v)nb={v:r.total,s:x,nogo:true}}else if(!b||r.total>b.v)b={v:r.total,s:x}}
+ return b||nb}
 function renderSpeciesBar(){
  const b=bestFor(sp),p=SP[sp],grp=SP_GROUPS.find(g=>g[0]===spGroup(sp))[1];
  $("spbar").innerHTML=`<button type="button" class="sppick" id="sppick" aria-haspopup="dialog"><span class="ic">${FISH_SVG}</span>
-  <span class="tx"><span class="lbl">${grp}</span><span class="nm">${esc(p.name)}</span><span class="bst">${b?`Best now: <b style="color:${col(b.v)}">${b.v}</b> at ${esc(b.s.name)}`:closedNow(p)?`Closed season now (${esc(p.closedTxt)})`:"No spot has data for this fish right now"}</span></span>
+  <span class="tx"><span class="lbl">${grp}</span><span class="nm">${esc(p.name)}</span><span class="bst">${b?`Best now: <b style="color:${col(b.v)}">${b.v}</b> at ${esc(b.s.name)}${b.nogo?` (too rough for your ${esc(BOAT_SHORT[boat()]||"boat")})`:""}`:closedNow(p)?`Closed season now (${esc(p.closedTxt)})`:"No spot has data for this fish right now"}</span></span>
   <span class="chev">Change ▾</span></button>`;
  const quick=[...new Set([sp,...getMyFish(),...getRecent(),...QUICK_DEFAULT])].slice(0,8);
  $("tabs").innerHTML=`<span class="qlbl">Quick</span>`+quick.map(k=>`<button class="t${k===sp?" on":""}" type="button" data-k="${k}" aria-pressed="${k===sp}">${esc(SP[k].name)}</button>`).join("")+
@@ -1583,7 +1591,7 @@ function openPicker(){
    if(!ks.length)return"";
    return`<div class="spgrp">${lab}</div><div class="spgrid">${ks.map(k=>{const b=scores[k];
     return`<button type="button" class="spitem${k===sp?" on":""}" data-k="${k}"><span class="b score${b?"":" na"}"${b?` data-s="${SCN(b.v)}"`:""}>${b?b.v:"–"}</span>
-     <span class="t2"><b>${esc(SP[k].name)}</b><span>${b?`best at ${esc(b.s.name)}`:closedNow(SP[k])?"closed season now":"no data right now"}</span></span></button>`}).join("")}</div>`}).join("")||`<p class="note">No fish match “${esc(q.value)}”.</p>`};
+     <span class="t2"><b>${esc(SP[k].name)}</b><span>${b?`best at ${esc(b.s.name)}${b.nogo?", too rough now":""}`:closedNow(SP[k])?"closed season now":"no data right now"}</span></span></button>`}).join("")}</div>`}).join("")||`<p class="note">No fish match “${esc(q.value)}”.</p>`};
  draw();q.oninput=draw;
  $("splist").onclick=e=>{const b=e.target.closest("[data-k]");if(b){d.close();setSpecies(b.dataset.k)}};
  $("editmyfish").onclick=()=>{d.close();if(innerWidth<900)showPanel("fish");myFishCard(true)};
@@ -1681,7 +1689,7 @@ function setOffline(on){const el=$("offline");if(!el)return;
 const LATEST_KEY="oc-latest-saved";
 function readSaved(){try{const d=JSON.parse(localStorage.getItem(LATEST_KEY)||"null");return d&&Array.isArray(d.spots)&&d.spots.length?d:null}catch(e){return null}}
 function writeSaved(d){try{localStorage.setItem(LATEST_KEY,JSON.stringify(d))}catch(e){}}
-let FRESH=null,FROM_SAVED=false;
+let FRESH=null,FROM_SAVED=false;const SW_SAVED=new WeakSet();
 const LOAD_TIMEOUT=20000;let REFRESH_FAILED=false;
 // "Updated 12 min ago" in the header pill and on the map; refreshed every minute so it never goes stale.
 function showAge(){
@@ -1708,20 +1716,23 @@ async function load(isRefresh){
   if(isRefresh&&FRESH){d=FRESH;FRESH=null}
   else{
    const ctl=typeof AbortController==="function"?new AbortController():null,tmo=setTimeout(()=>{if(ctl)ctl.abort()},LOAD_TIMEOUT);
-   const net=fetch(dataPath("latest.json")+"?t="+Date.now(),ctl?{signal:ctl.signal}:{}).finally(()=>clearTimeout(tmo)).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
+   const net=fetch(dataPath("latest.json")+"?t="+Date.now(),ctl?{signal:ctl.signal}:{}).finally(()=>clearTimeout(tmo)).then(r=>{if(!r.ok)throw new Error(r.status);const sv=!!r.headers.get("X-OC-Saved");return r.json().then(x=>{if(sv&&x&&typeof x==="object")SW_SAVED.add(x);return x})})
     .then(x=>{if(!x||!Array.isArray(x.spots)||!x.spots.length)throw new Error("empty");return x});
    const saved=!isRefresh&&!DATA?readSaved():null;
    if(saved){
     // Give the network a moment; if it's slower, show the saved scores now and swap when it arrives
     d=await Promise.race([net,new Promise(r=>setTimeout(()=>r(null),1200))]).catch(()=>null);
     if(!d){d=saved;FROM_SAVED=true;
-     net.then(x=>{FRESH=x;load(true)}).catch(()=>{FROM_SAVED=false;REFRESH_FAILED=true;showAge()})}
+     net.then(x=>{if(SW_SAVED.has(x)&&DATA&&String(x.generated)<=String(DATA.generated))return;FRESH=x;load(true)}).catch(()=>{FROM_SAVED=false;REFRESH_FAILED=true;showAge()})}
    }else d=await net;
   }
   if(!d||!Array.isArray(d.spots)||!d.spots.length)throw new Error("empty");
   if(!DATA&&!sel&&!location.hash){const f=getMyFish()[0];if(f&&SP[f])sp=f}
   deepClean(d);          // feed text is shown in many places; make sure none of it can carry markup
-  if(isRefresh)FROM_SAVED=false;
+  // The offline cache (sw.js) answered with its saved copy because the network was slow or down: show it as
+  // saved, not as fresh, and swap in the download when the cache says it has arrived
+  if(SW_SAVED.has(d)){FROM_SAVED=true;setTimeout(()=>{if(FROM_SAVED&&DATA===d){REFRESH_FAILED=true;showAge()}},LOAD_TIMEOUT+10e3)}
+  else if(isRefresh)FROM_SAVED=false;
   if(!FROM_SAVED)writeSaved(d);           // only fresh downloads replace the saved copy
   DATA=d;
   setOffline(!navigator.onLine);
@@ -1879,6 +1890,9 @@ addEventListener("offline",()=>setOffline(true));
 // (the usual case right after an update), reload once so the new version shows straight away.
 // Later than that, the new version simply applies next time, so nothing typed is lost.
 if("serviceWorker"in navigator){const had=!!navigator.serviceWorker.controller,t0=Date.now();let swReloaded=false;
+ navigator.serviceWorker.addEventListener("message",e=>{const m=e.data||{};if(!/latest\.json$/.test(m.path||"")||!DATA||!FROM_SAVED)return;
+  // The download has just been saved: read it from there rather than downloading it again
+  if(m.type==="oc-fresh")caches.match(m.path).then(r=>r&&r.json()).then(x=>{if(x&&Array.isArray(x.spots)&&x.spots.length&&DATA&&FROM_SAVED){FRESH=x;load(true)}}).catch(()=>{});else if(m.type==="oc-failed"){REFRESH_FAILED=true;showAge()}});
  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!swReloaded&&Date.now()-t0<15000){swReloaded=true;location.reload()}});
  addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{try{r.update()}catch(e){}}).catch(()=>{}))}
 let ip=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();ip=e;$("install").hidden=false});

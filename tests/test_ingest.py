@@ -756,6 +756,14 @@ class FullRun(unittest.TestCase):
         self.assertEqual(sea["wave"][30], 4.0)
         self.assertIsNone(sea["wave"][120])                  # past the last span
 
+    def test_fog_forecast(self):
+        f = self.forecast["spots"]["barat"]
+        self.assertEqual(len(f["fog"]), 168)                 # miles, only when under 3; clear hours stay empty
+        self.assertEqual(f["fog"][5:9], [0.12] * 4)          # 200 m of dense fog
+        self.assertEqual(f["fog"][9], 0.62)
+        self.assertIsNone(f["fog"][4])
+        self.assertIsNone(f["fog"][10])
+
     def test_no_nws_grid_far_offshore(self):
         f = self.forecast["spots"]["off_deep"]
         self.assertNotIn("sea", f)                           # beyond the NWS grid: model forecast only

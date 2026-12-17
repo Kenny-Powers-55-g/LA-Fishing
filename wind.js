@@ -46,7 +46,7 @@ function seaSeries(f){
  const S=f&&f.sea,n=f&&f.wind?f.wind.length:0;
  const pick=(a,b)=>{const o=new Array(n);for(let i=0;i<n;i++)o[i]=a&&a[i]!=null?a[i]:b&&b[i]!=null?b[i]:null;return o};
  return{nws:!!S,office:S&&S.office,n,wind:pick(S&&S.wind,f&&f.wind),gust:pick(S&&S.gust,f&&f.gust),
-  dir:pick(S&&S.dir,f&&f.wdir),wave:pick(S&&S.wave,f&&f.wave),per:pick(S&&S.per,null)}}
+  dir:pick(S&&S.dir,f&&f.wdir),wave:pick(S&&S.wave,f&&f.wave),per:pick(S&&S.per,null),fog:pick(f&&f.fog,null)}}
 // Arrow points the way the wind blows (NWS directions are where it comes from)
 const windArrow=d=>d==null?"":`<svg class="wa" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${Math.round(d)}deg)"><path d="M12 3v16M6 13l6 7 6-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 // 2 = go, 1 = caution, 0 = no-go, null = unknown. Gusts over the caution wind limit turn "go" into "caution".
@@ -54,6 +54,11 @@ function seaLevel(B,w,g,h,hasW){
  if(w==null||(hasW&&h==null))return null;
  const hh=hasW?h:0;let lv=(hh<=B.go[0]&&w<=B.go[1])?2:(hh<=B.cau[0]&&w<=B.cau[1])?1:0;
  if(lv===2&&g!=null&&g>B.cau[1])lv=1;return lv}
+// Dense fog (visibility a quarter mile or less, the NWS dense fog limit): at most "caution", whatever the wind.
+// Running a marsh or a ship channel blind is how boats get lost or hit. Fog alone never makes it "no-go".
+const DENSE_FOG_MI=0.25;
+const fogLevel=(lv,v)=>lv!=null&&v!=null&&v<=DENSE_FOG_MI?Math.min(lv,1):lv;
+const fogTxt=v=>v<0.1?"under 0.1 mi":`${v<0.95?v.toFixed(v<0.3?2:1):Math.round(v)} mi`;
 const LV_TXT=["No-go","Caution","Go"];
 // One line for the score header: go / caution / no-go for the person's boat right now, from the same
 // forecast and limits as the Wind and waves section. Severe marine alerts and storms override it.
@@ -84,14 +89,16 @@ function windShown(spot,c,dir){if(c.wind==null)return null;const fw=fcWindNow(sp
  return `${c.wind} mph${d}`+(fw!=null&&Math.abs(fw-c.wind)>=8?` · forecast ${Math.round(fw)}`:"")}
 function boatNow(spot,c){
  if(boat()==="none")return null;               // fishing from the bank: no boat verdict
- const B=BOATS[boat()]||BOATS.small,f=FC&&FC.spots&&FC.spots[spot.id];let w=c.wind,g=null,h=c.wave,hasW=c.wave!=null;
+ const B=BOATS[boat()]||BOATS.small,f=FC&&FC.spots&&FC.spots[spot.id];let w=c.wind,g=null,h=c.wave,hasW=c.wave!=null,fog=null;
  if(!f&&FC_WAIT)return{wait:true};          // gusts come with the forecast: don't say "Go" before they're known
  if(f&&f.wind){const S=seaSeries(f),t0=Date.parse(f.start);let i=0;while(i<S.n-1&&t0+i*36e5<Date.now()-18e5)i++;
-  hasW=S.wave.some(v=>v!=null);if(S.wind[i]!=null){w=S.wind[i];g=S.gust[i];h=S.wave[i]}}
+  hasW=S.wave.some(v=>v!=null);if(S.wind[i]!=null){w=S.wind[i];g=S.gust[i];h=S.wave[i]}fog=S.fog[i]}
  let lv=seaLevel(B,w,g,h,hasW),why=w==null?"":`wind ${wspd(w)} ${windUnit()}${g!=null&&g>=w+5?`, gusts ${wspd(g)}`:""}${hasW&&h!=null?`, waves ${ftTxt(h)}`:""}`;
+ if(fog!=null&&fog<=1&&lv!=null){const lv2=fogLevel(lv,fog);why=(lv2<lv||fog<=DENSE_FOG_MI?`dense fog (visibility ${fogTxt(fog)})`:`patchy fog (visibility ${fogTxt(fog)})`)+(why?", "+why:"");lv=lv2}
  const al=c.alerts||"",tr=DATA&&DATA.tropical;
  if(/Gale|Storm|Hurricane|Tropical|Hazardous Seas/i.test(al)||(spot.zone==="offshore"&&tr&&tr.rank>=4)){lv=0;why="marine warning or storm"}
  else if(/Small Craft/i.test(al)&&lv!=null){lv=Math.min(lv,1);why="small craft advisory"+(why?", "+why:"")}
+ if(/Dense Fog/i.test(al)&&lv!=null&&lv>0){lv=Math.min(lv,1);if(!/fog/.test(why))why="dense fog advisory"+(why?", "+why:"")}
  let old=false;
  if(!f&&lv!=null){const ws=spot.quality&&spot.quality.sources&&spot.quality.sources.wind_mph,gen=DATA&&DATA.generated?Math.max(0,(Date.now()-new Date(DATA.generated))/6e4):0,
    age=ws&&ws.age_min!=null?ws.age_min+gen:gen;old=age>=90;
@@ -109,7 +116,7 @@ function seaState(){
  el.hidden=false;
  const B=BOATS[boat()]||BOATS.small,S=seaSeries(f),n=S.n,t0=Date.parse(f.start),u=windUnit(),now=Date.now();
  const hasW=S.wave.some(v=>v!=null);
- const L=S.wind.map((w,i)=>seaLevel(B,w,S.gust[i],S.wave[i],hasW));
+ const L=S.wind.map((w,i)=>fogLevel(seaLevel(B,w,S.gust[i],S.wave[i],hasW),S.fog[i]));
  const tsOf=i=>t0+i*36e5,dayKey=ts=>new Date(ts).toDateString();
  let i0=0;while(i0<n-1&&tsOf(i0)<now-18e5)i0++;
  // Now, and the rest of today's daylight (or tomorrow's, after dark)
@@ -134,6 +141,9 @@ function seaState(){
   stretch=`Best stretch: <b>${dn(a)} ${tm(a)}${dayKey(a)===dayKey(z)?"–"+tm(z):" to "+dn(z)+" "+tm(z)}</b> (${best[1]-best[0]} hours).`}
  else stretch="No stretch of 3 or more hours is calm enough for this boat in the next 7 days.";
  if(!hasW)stretch+=" No wave forecast here, so this uses wind only.";
+ // Dense fog in the next two days: when, so "caution" on a calm morning isn't a puzzle
+ {let a=null,z=null,lo=9;for(let i=i0;i<Math.min(n,i0+48);i++){const v=S.fog[i];if(v!=null&&v<=DENSE_FOG_MI){if(a==null)a=i;z=i;lo=Math.min(lo,v)}else if(a!=null)break}
+  if(a!=null){const fa=tsOf(a),fz=tsOf(z)+36e5;stretch+=` <span class="ww-fog">Dense fog forecast <b>${dayKey(fa)===dayKey(now)?"":dn(fa)+" "}${tm(fa)}–${tm(fz)}</b> (visibility down to ${fogTxt(lo)}): caution until it lifts.</span>`}}
  // Day rows with 3-hour detail
  const days=[];{let cur=null;for(let i=i0;i<n;i++){const k=dayKey(tsOf(i));if(!cur||cur.k!==k){cur={k,ts:tsOf(i),all:[]};days.push(cur)}cur.all.push(i)}}
  const chev=`<svg class="ww-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

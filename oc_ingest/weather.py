@@ -19,7 +19,7 @@ from .gauges import nearest
 OM_FORECAST = "https://api.open-meteo.com/v1/forecast"
 OM_MARINE = "https://marine-api.open-meteo.com/v1/marine"
 WX_PARAMS = dict(current="wind_speed_10m,wind_direction_10m,cloud_cover,surface_pressure,temperature_2m",
-                 hourly="surface_pressure,temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover",
+                 hourly="surface_pressure,temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,visibility",
                  past_hours=240, forecast_hours=169,
                  wind_speed_unit="mph", temperature_unit="fahrenheit", precipitation_unit="inch", timezone="GMT")
 MAR_PARAMS = dict(past_days=2, forecast_days=8, timezone="GMT",
@@ -83,7 +83,9 @@ def weather(lat, lon):
                 "series": {"t": times, "pres": H["surface_pressure"], "air": H["temperature_2m"], "rain": H["precipitation"],
                            "wind": H["wind_speed_10m"], "cloud": H["cloud_cover"],
                            "wdir": H.get("wind_direction_10m") or [None] * len(times),
-                           "gust": H.get("wind_gusts_10m") or [None] * len(times)}}
+                           "gust": H.get("wind_gusts_10m") or [None] * len(times),
+                           # visibility in miles (Open-Meteo gives metres): fog for the boat verdict
+                           "vis": [None if v is None else v / 1609.34 for v in (H.get("visibility") or [None] * len(times))]}}
     except (TypeError, KeyError, ValueError):
         return None
 

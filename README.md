@@ -305,6 +305,16 @@ Tests: `node tests/check_count.js`.
   "(last reading)" with its real age, instead of the spot jumping to the air-temperature estimate for an hour.
 - Wind readings often come from a gauge in a sheltered harbor. Where one differs from this hour's forecast by 8 mph
   or more, the spot page shows both ("3 mph SSE · forecast 16"); the boat check always uses the forecast.
+- Fog: the job adds Open-Meteo's forecast visibility to forecast.json ("fog", miles, only hours under 3 miles).
+  Dense fog (a quarter mile or less, `DENSE_FOG_MI` in wind.js) or an NWS Dense Fog Advisory makes the boat check
+  "caution" at most, never "no-go" on its own, so best windows skip foggy mornings; the Wind tab says when it lifts.
+- Spots that are no-go for the person's boat right now are never put forward as the best spot: they get no top-score
+  ring and are greyed with a dashed red edge on the map, the fish picker's "best at" skips them, and on the spot card
+  the score dial and rating are greyed ("Excellent fishing, but not for your boat now").
+- Offline: at install, sw.js also saves latest.json, forecast.json, history.json, scores-daily.json and the map library,
+  so a phone that opened the map once has scores, wind and waves, and the map without signal. When the network is slow
+  (4 s) or down, sw.js answers data files with its saved copy marked `X-OC-Saved`; the page shows it as "Saved ·
+  updating…" rather than fresh, and swaps in the download when sw.js reports that it has arrived.
 - Before publishing, the check also refuses a forecast.json whose hourly series don't line up.
 - The hourly scripts that score spots (`snapshot.js` for the home page card and trends, `pages.js`, `alerts.js`)
   run the page's own scoring code through `scripts/scoring.js`, so they always agree with the app. It runs the scripts

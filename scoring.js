@@ -883,7 +883,7 @@ function fcHours(spot,spId,f,from,to){
  for(let i=0;i<f.temp.length;i++){const ts=t0+i*36e5;if(ts<from)continue;if(ts>to)break;
   const dark=!SP[spId].night&&(lightNow(spot,ts)==="Night"||lightNow(spot,ts+80*6e4)==="Night"); // Night starts 60 min after sunset: +80 = the hour's end +20
   const r=dark?null:scoreC(spId,fcConditions(spot,f,i,ts,ud),spot.quality||{},ts);
-  out.push({ts,v:r&&!r.gate?r.total:null,dark,lv:B?seaLevel(B,S.wind[i],S.gust[i],S.wave[i],hasW):2})}
+  out.push({ts,v:r&&!r.gate?r.total:null,dark,lv:B?fogLevel(seaLevel(B,S.wind[i],S.gust[i],S.wave[i],hasW),S.fog[i]):2})}
  return out}
 // The best 3-hour window among the hours given: the highest-scoring one the person's boat can go out in (an
 // unknown boat verdict counts as fine). If no window is safe, the best one anyway, marked unsafe. When every

@@ -9,10 +9,19 @@ const ASSETS = ["./", "index.html", "map.html", "tokens.css", "app.css", "mapui.
 const DATA_RE = /\/(latest|forecast|status|history|scores-daily|board|ocean|rigs|reefs|launches|tropical|deadzone|community)\.json$/;
 const CDN_RE = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm\/@supabase)\//;
 const SLOW_MS = 4000;                            // give up waiting on the network after this
+// Saved at install too, so a phone that opened the map once has scores, the forecast (wind, waves and the boat
+// verdict) and the map itself offline. The page's own first downloads happen before this worker runs.
+const DATA_FIRST = ["latest.json", "forecast.json", "history.json", "scores-daily.json"];
+const CDN_FIRST = ["https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js?oc=2",
+                   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css?oc=2"];
 
 self.addEventListener("install", e => {
   // Cache each file on its own so one missing file (say, an icon) doesn't break offline mode
-  e.waitUntil(caches.open(V).then(c => Promise.all(ASSETS.map(a => c.add(a).catch(() => null)))));
+  e.waitUntil(Promise.all([
+    caches.open(V).then(c => Promise.all(ASSETS.concat(DATA_FIRST).map(a => c.add(a).catch(() => null)))),
+    caches.open(CDN_CACHE).then(c => Promise.all(CDN_FIRST.map(u => c.match(u).then(m => m ||
+      fetch(u, { mode: "cors", credentials: "omit" }).then(r => (r.ok ? c.put(u, r) : null))).catch(() => null)))),
+  ]));
   self.skipWaiting();
 });
 
@@ -24,9 +33,21 @@ self.addEventListener("activate", e => {
   );
 });
 
+// A saved copy handed to the page in place of a download is marked, so the page says "Saved" instead of
+// showing it as fresh. When the download then arrives, the page is told so it can swap it in.
+const markSaved = m => {
+  const h = new Headers(m.headers); h.set("X-OC-Saved", "1");
+  return new Response(m.body, { status: m.status, statusText: m.statusText, headers: h });
+};
+const tellFresh = (key, type = "oc-fresh") => self.clients.matchAll({ type: "window" })
+  .then(cs => cs.forEach(c => c.postMessage({ type, path: String(key) })));
+
 // Network first. If the network fails, or is slower than SLOW_MS and a saved copy exists,
 // use the saved copy. The network response still updates the cache when it arrives.
-function networkFirst(req, key, fallback) {
+// mark: data files, whose saved copies are marked (above).
+function networkFirst(req, key, fallback, mark) {
+  let answered = false, usedSaved = false;
+  const asSaved = m => { if (!m || !mark) return m; usedSaved = true; return markSaved(m); };
   // Always ask the server whether the file changed ("no-cache" revalidates; it doesn't skip the cache),
   // so a new version shows up on the next open instead of up to 10 minutes later.
   let fresh = req;
@@ -39,14 +60,19 @@ function networkFirst(req, key, fallback) {
     // A page that redirects (/spots -> /spots/): fetch() followed it, and a browser won't take a followed
     // redirect as a page load, so send the browser there itself
     if (r.redirected && req.mode === "navigate") return Response.redirect(r.url, 302);
-    if (r.ok) { const c = r.clone(); caches.open(V).then(x => x.put(key, c)); }
+    if (r.ok) {
+      const c = r.clone();
+      caches.open(V).then(x => x.put(key, c)).then(() => { if (usedSaved) tellFresh(key); });
+    }
     return r;
   });
-  const saved = () => caches.match(key).then(m => m || (fallback ? fallback() : undefined));
+  net.then(r => { if (!r.ok && usedSaved) tellFresh(key, "oc-failed"); }, () => { if (usedSaved) tellFresh(key, "oc-failed"); });
+  const saved = () => caches.match(key).then(m => (m ? asSaved(m) : fallback ? fallback() : undefined));
   // A server error (say a GitHub Pages 503) counts as no answer when a saved copy exists
-  const good = net.then(r => (r.ok || (r.status >= 300 && r.status < 400) ? r : caches.match(key).then(m => m || r)));
-  const slow = new Promise(res => setTimeout(res, SLOW_MS)).then(() => caches.match(key));
-  return Promise.race([good.catch(saved), slow.then(m => m || good.catch(saved))])
+  const good = net.then(r => (r.ok || (r.status >= 300 && r.status < 400) ? r : caches.match(key).then(m => (m ? asSaved(m) : r))));
+  good.then(() => { answered = true; }, () => {});
+  const slow = new Promise(res => setTimeout(res, SLOW_MS)).then(() => (answered ? null : caches.match(key)));
+  return Promise.race([good.catch(saved), slow.then(m => (m ? asSaved(m) : good.catch(saved)))])
     .then(r => r || saved());
 }
 
@@ -82,7 +108,7 @@ self.addEventListener("fetch", e => {
   }
   if (DATA_RE.test(u.pathname)) {
     e.respondWith(networkFirst(req, u.pathname, () =>
-      new Response('{"error":"offline"}', { status: 503, headers: { "Content-Type": "application/json" } })));
+      new Response('{"error":"offline"}', { status: 503, headers: { "Content-Type": "application/json" } }), true));
     return;
   }
 
