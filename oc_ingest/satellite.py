@@ -141,6 +141,8 @@ _CHL_COMP, _CHL_LOCK = {}, threading.Lock()
 OLCI_SETS = (("noaacwS3AOLCIchlaDaily", "Sentinel-3A"), ("noaacwS3BOLCIchlaDaily", "Sentinel-3B"))
 OLCI_STRIDE = 1                    # every cell of the 4 km grid
 OLCI_FILE = "chl_olci.json"
+OLCI_LABEL = "Sentinel-3 OLCI (NOAA CoastWatch)"
+VIIRS_LABEL = "VIIRS NOAA-20/21 passes (NOAA CoastWatch)"
 
 def _chl_get(path):
     for base in CHL_SERVERS:
@@ -163,16 +165,23 @@ def _chl_pass(ds, t, box, stride=None):
             if isinstance(r[-1], (int, float)) and r[-1] == r[-1] and 0 < r[-1] < 80}
 
 def chl_best(now):
-    """The chlorophyll composite to use: Sentinel-3 OLCI when it has a recent clear value, else the VIIRS passes."""
+    """The chlorophyll composite to use: Sentinel-3 OLCI when it has a recent clear value, else the VIIRS passes,
+    else Copernicus (see chl_cmems: callers use it only offshore). A composite's "src" says which."""
+    fresh = lambda c: c and now - c["newest"] <= timedelta(days=SAT_MAX_AGE_D)
+    for name, fn in (("OLCI", chl_olci), ("VIIRS passes", chl_composite)):
+        try:
+            c = fn(now)
+        except Exception:                               # noqa: BLE001 - fall back to the next source
+            log.exception("satellite chlorophyll (%s) failed", name)
+            c = None
+        if fresh(c):
+            return c
+        log.info("satellite chlorophyll: no recent %s data", name)
     try:
-        c = chl_olci(now)
-    except Exception:                                   # noqa: BLE001 - fall back to the VIIRS passes
-        log.exception("satellite chlorophyll (OLCI) failed")
-        c = None
-    if c and now - c["newest"] <= timedelta(days=SAT_MAX_AGE_D):
-        return c
-    log.info("satellite chlorophyll: no recent OLCI data; using the VIIRS passes")
-    return chl_composite(now)
+        return chl_cmems(now)
+    except Exception:                                   # noqa: BLE001
+        log.exception("satellite chlorophyll (Copernicus) failed")
+        return None
 
 def chl_olci(now, box=None, path=None):
     """Like chl_composite, from the Sentinel-3 OLCI daily sets (OLCI_SETS)."""
@@ -243,7 +252,8 @@ def chl_composite(now, box=None, path=None, sets=None, stride=None, name="c"):
                 val[li[a]][lj[b]], tt[li[a]][lj[b]] = v, t
             sats = sorted({ps["sat"] for ps in passes.values()})
             comp = {"lats": lats, "lons": lons, "val": val, "t": tt, "sats": sats,
-                    "newest": max(t for t, _ in cells.values())}
+                    "newest": max(t for t, _ in cells.values()), "src": name,
+                    "label": OLCI_LABEL if name == "olci" else VIIRS_LABEL}
             log.info("satellite chlorophyll: %d clear cells from %d passes (%s), newest %s", len(cells), len(passes),
                      " + ".join(sats), comp["newest"].date())
         _CHL_COMP[name] = comp
@@ -262,17 +272,28 @@ def chl_near(comp, lat, lon, reach=(0.07, 0.14)):
             return round(vs[len(vs) // 2], 2), max(t for _, t in got).isoformat()
     return None
 
-def sat_chlorophyll(lat, lon, cache, now=None):
-    """Recent VIIRS chlorophyll-a (mg/m3) near a spot: (value, time_iso) or None. The multi-pass composite over
-    the shelf first; then the older daily composites (left in case NOAA restarts them)."""
+def sat_chlorophyll(lat, lon, cache, now=None, cm_ok=False):
+    """Recent satellite chlorophyll-a (mg/m3) near a spot: (value, time_iso, source label) or None. The composite
+    over the shelf first (chl_best); then the older VIIRS daily composites (left in case NOAA restarts them).
+    Copernicus is used only with cm_ok (offshore spots that match OLCI), also when a cloudy week leaves the
+    OLCI composite with nothing near the spot."""
     global _SAT_FAILS, _SAT_DISABLED
     lat0, lat1, lon0, lon1 = BOX
     if lat0 <= lat <= lat1 and lon0 <= lon <= lon1:
         try:
             n = now or datetime.now(UTC)
-            c = chl_near(chl_best(n), lat, lon)
-            if not c and _CHL_COMP.get("olci") is not None:           # a cloudy week over this spot: try VIIRS
-                c = chl_near(chl_composite(n), lat, lon)
+            comp = chl_best(n)
+            c = chl_near(comp, lat, lon) if comp and (comp["src"] != "cm" or cm_ok) else None
+            if c:
+                c = (*c, comp["label"])
+            if not c and comp and comp["src"] == "olci":              # a cloudy week over this spot: try VIIRS
+                v = chl_composite(n)
+                c = chl_near(v, lat, lon)
+                c = c and (*c, v["label"])
+            if not c and cm_ok:                                       # then Copernicus (no cloud gaps)
+                cm = chl_cmems(n)
+                c = chl_near(cm, lat, lon)
+                c = c and (*c, cm["label"])
         except Exception:                               # noqa: BLE001 - fall back to the older datasets
             log.exception("satellite chlorophyll composite failed")
             c = None
@@ -295,7 +316,7 @@ def sat_chlorophyll(lat, lon, cache, now=None):
         for row in rows:
             val = row[-1] if row else None
             if isinstance(val, (int, float)) and 0 < float(val) < 80:
-                out = (round(float(val), 2), row[0])
+                out = (round(float(val), 2), row[0], f"VIIRS daily composite (NOAA CoastWatch, {ds})")
                 break
         if out is None and j is None:
             _SAT_FAILS += 1
@@ -594,48 +615,94 @@ CMEMS_LAT0, CMEMS_LON0, CMEMS_STEP = -90 + 1 / 48, -180 + 1 / 48, 1 / 24      # 
 _CM = {}                  # this run: "newest" -> (time index, datetime) or None, chunk key -> values or None
 _CM_LOCK = threading.Lock()
 
-def _cm_frame(path):
+# The same product's gap-free chlorophyll, in its own store with the same layout: the last backup for water colour
+# (see chl_best). (store, variable, what it is called in the log, valid range)
+CM_KD = (CMEMS_ZARR, "KD490", "Copernicus clarity", (0.01, 20))
+CM_CHL = (CMEMS_ZARR.replace("bgc-transp", "bgc-plankton"), "CHL", "Copernicus chlorophyll", (0, 80))
+
+def _cm_frame(path, store=CMEMS_ZARR, name="Copernicus clarity"):
     """The decoded bytes of one Zarr chunk, or None."""
-    raw = get_bytes(f"{CMEMS_ZARR}/{path}", timeout=30)
+    raw = get_bytes(f"{store}/{path}", timeout=30)
     try:
         return blosc_decode(raw) if raw else None
     except (ValueError, struct.error) as e:
-        log.warning("Copernicus clarity: could not read %s (%s)", path, e)
+        log.warning("%s: could not read %s (%s)", name, path, e)
         return None
 
-def _cm_newest():
+def _cm_newest(ds=CM_KD):
     """(time index, image time) of the newest day in the store, or None. Called with _CM_LOCK held."""
-    if "newest" not in _CM:
-        _CM["newest"] = None
-        meta = get_json(f"{CMEMS_ZARR}/KD490/.zarray", tries=1, timeout=20)
+    store, var, name, _ = ds
+    nk = "newest" if ds is CM_KD else ("newest", var)
+    if nk not in _CM:
+        _CM[nk] = None
+        meta = get_json(f"{store}/{var}/.zarray", tries=1, timeout=20)
         try:
             nt = int(meta["shape"][0])
-            tchunk = int((get_json(f"{CMEMS_ZARR}/time/.zarray", tries=1, timeout=20) or {}).get("chunks", [8])[0])
-            frame = _cm_frame(f"time/{(nt - 1) // tchunk}")
+            tchunk = int((get_json(f"{store}/time/.zarray", tries=1, timeout=20) or {}).get("chunks", [8])[0])
+            frame = _cm_frame(f"time/{(nt - 1) // tchunk}", store, name)
             days = floats_le(frame) if frame else ()
             for i in range(nt - 1, (nt - 1) // tchunk * tchunk - 1, -1):
                 d = days[i % tchunk] if i % tchunk < len(days) else float("nan")
                 if d == d:                                      # not NaN
-                    _CM["newest"] = (i, datetime(1900, 1, 1, 12, tzinfo=UTC) + timedelta(days=d))
+                    _CM[nk] = (i, datetime(1900, 1, 1, 12, tzinfo=UTC) + timedelta(days=d))
                     break
         except (TypeError, KeyError, ValueError, IndexError):
             pass
-        if _CM["newest"] is None:
-            log.warning("Copernicus clarity: store did not answer; skipped for this run")
-    return _CM["newest"]
+        if _CM[nk] is None:
+            log.warning("%s: store did not answer; skipped for this run", name)
+    return _CM[nk]
 
-def _cm_cell(t, iy, ix):
-    """KD490 in one 4 km cell on day index t, or None for land, no data or a failed download."""
-    key = (t // 5, iy // 256, ix // 256)
+def _cm_cell(t, iy, ix, ds=CM_KD):
+    """The variable in one 4 km cell on day index t, or None for land, no data or a failed download."""
+    store, var, name, (lo, hi) = ds
+    key = (t // 5, iy // 256, ix // 256) if ds is CM_KD else (var, t // 5, iy // 256, ix // 256)
     with _CM_LOCK:
         if key not in _CM:
-            frame = _cm_frame(f"KD490/{key[0]}.{key[1]}.{key[2]}")
+            frame = _cm_frame(f"{var}/{key[-3]}.{key[-2]}.{key[-1]}", store, name)
             _CM[key] = floats_le(frame) if frame and len(frame) == 5 * 256 * 256 * 4 else None
         vals = _CM[key]
     if vals is None:
         return None
     v = vals[(t % 5) * 65536 + (iy % 256) * 256 + ix % 256]
-    return v if 0.01 < v < 20 else None
+    return v if lo < v < hi else None
+
+# Water colour backup. NOAA's VIIRS chlorophyll passes stopped on 5 Dec 2026, so when the Sentinel-3 OLCI sets
+# fail too, the map's colour lines and the offshore spots use Copernicus Marine's gap-free daily chlorophyll (same
+# product and store layout as the clarity above). Checked against OLCI on the same days (18 Nov - 16 Dec 2026,
+# about 66,000 cells): over blue and blue-green water (OLCI under 1 mg/m3) it reads 0.92-1.00 of OLCI, and 95% of
+# cells fall on the same side of the 0.3 and 1 colour lines. In muddy water it reads far lower (0.3 of OLCI above
+# 10 mg/m3; about 6-8 in every bay where OLCI reads 10-70) and no fixed conversion held up between the east and
+# west coast, so inshore spots don't use it (their clarity comes from wind, rain and salinity), nor do the three
+# offshore spots near the coast where it also reads low (CMEMS_SKIP: 0.37-0.60 of OLCI). The other 20 offshore
+# spots read 0.75-1.34 of OLCI (median per spot over Nov 18 - Dec 8).
+CMEMS_CHL_LABEL = "Copernicus Marine gap-free 4 km chlorophyll"
+
+def chl_cmems(now, box=None):
+    """A composite like chl_composite's from the newest Copernicus gap-free day over BOX (no cloud gaps), or None."""
+    with _CHL_LOCK:
+        if "cm" in _CHL_COMP:
+            return _CHL_COMP["cm"]
+        lat0, lat1, lon0, lon1 = box or BOX
+        with _CM_LOCK:
+            newest = _cm_newest(CM_CHL)
+        comp = None
+        if newest:
+            iys = range(math.ceil((lat0 - CMEMS_LAT0) / CMEMS_STEP), math.floor((lat1 - CMEMS_LAT0) / CMEMS_STEP) + 1)
+            ixs = range(math.ceil((lon0 - CMEMS_LON0) / CMEMS_STEP), math.floor((lon1 - CMEMS_LON0) / CMEMS_STEP) + 1)
+            for back in range(3):              # the newest day can be listed before its cells are written
+                val = [[_cm_cell(newest[0] - back, iy, ix, CM_CHL) for ix in ixs] for iy in iys]
+                n = sum(v is not None for row in val for v in row)
+                if n >= len(iys) * len(ixs) // 4:
+                    t = newest[1] - timedelta(days=back)
+                    comp = {"lats": [round(CMEMS_LAT0 + iy * CMEMS_STEP, 4) for iy in iys],
+                            "lons": [round(CMEMS_LON0 + ix * CMEMS_STEP, 4) for ix in ixs],
+                            "val": [[None if v is None else round(v, 3) for v in row] for row in val],
+                            "t": [[None if v is None else t for v in row] for row in val],
+                            "sats": ["Copernicus"], "newest": t, "src": "cm", "label": CMEMS_CHL_LABEL}
+                    log.info("satellite chlorophyll: %d cells from Copernicus, %s", n, t.date())
+                    break
+        _CHL_COMP["cm"] = comp
+        return comp
 
 def sat_kd490_cmems(lat, lon, cache, now, keep=False):
     """Copernicus gap-free Kd490 near a spot, scaled to VIIRS: (kd, time, label) or None. Median of the 5 x 5

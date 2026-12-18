@@ -138,7 +138,7 @@ def ocean_features(now):
         if _layer_fresh("sea temperature (map lines)", t, now):
             out["sst_breaks"] = {"time": t, "lines": breaks(gr, la, lo, 1.0, 0.08)}
     # color lines: where chlorophyll crosses 0.3 and 1 mg/m3 (blue to green-blue to green water)
-    comp = chl_best(now)                                # newest clear value per cell (OLCI, else VIIRS passes)
+    comp = chl_best(now)                                # OLCI, else VIIRS passes, else Copernicus (chl_best)
     if comp:
         t, la, lo, gr = comp["newest"].isoformat(), comp["lats"], comp["lons"], comp["val"]
         if _layer_fresh("chlorophyll (map color lines)", t, now):

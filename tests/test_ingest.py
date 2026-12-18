@@ -493,6 +493,52 @@ class ChlorophyllPasses(unittest.TestCase):
         finally:
             fakes.STATE.pop("olci", None); fakes.STATE.pop("olci_down", None)
 
+    def test_copernicus_is_the_last_backup_offshore_only(self):
+        fakes.STATE["olci_down"] = fakes.STATE["chl_down"] = True
+        fakes.STATE["cmems"] = True
+        try:
+            c = ingest.chl_best(self.now)
+            self.assertEqual(c["src"], "cm")
+            self.assertEqual(c["lats"], sorted(c["lats"]))
+            self.assertAlmostEqual(c["lats"][0], 26.4, delta=1 / 24)
+            self.assertAlmostEqual(c["lons"][-1], -87.4, delta=1 / 24)
+            self.assertIs(ingest.chl_cmems(self.now), c, "worked out once per run")
+            v, t, label = ingest.sat_chlorophyll(28.5, -89.5, {}, self.now, cm_ok=True)
+            self.assertEqual((v, label), (0.05, ingest.CMEMS_CHL_LABEL))
+            self.assertGreater(ingest.parse_iso(t), self.now - timedelta(days=2))
+            # inshore (or near-coast) spots never take the Copernicus value
+            got = ingest.sat_chlorophyll(29.3, -90.0, {}, self.now)
+            self.assertTrue(got is None or got[2] != ingest.CMEMS_CHL_LABEL)
+            # the map's colour lines use it too
+            self.assertIs(ingest.chl_best(self.now), c)
+            # store down as well: nothing
+            ingest._CHL_COMP.clear(); ingest._CM.clear(); fakes.STATE["cmems"] = False
+            self.assertIsNone(ingest.chl_best(self.now))
+        finally:
+            for k in ("olci_down", "chl_down", "cmems"):
+                fakes.STATE.pop(k, None)
+            ingest._CM.clear()
+
+    def test_copernicus_fills_a_cloudy_week_offshore(self):
+        fakes.STATE["olci"] = fakes.STATE["cmems"] = True
+        try:
+            comp = ingest.chl_best(self.now)
+            self.assertEqual(comp["src"], "olci")
+            for row in comp["val"]:                         # every cell near the spot clouded over all week
+                row[:] = [None] * len(row)
+            fakes.STATE["chl_down"] = True                  # and no VIIRS passes
+            v = ingest.sat_chlorophyll(28.5, -89.5, {}, self.now, cm_ok=True)
+            self.assertEqual(v[2], ingest.CMEMS_CHL_LABEL)
+            # with OLCI clear at the spot, OLCI is used and Copernicus isn't fetched
+            ingest._CHL_COMP.clear(); ingest._CM.clear(); fakes.CALLS.clear()
+            v = ingest.sat_chlorophyll(28.5, -89.5, {}, self.now, cm_ok=True)
+            self.assertEqual(v[2], ingest.OLCI_LABEL)
+            self.assertIsNone(fakes.CALLS.get("cmems-meta"))
+        finally:
+            for k in ("olci", "cmems", "chl_down"):
+                fakes.STATE.pop(k, None)
+            ingest._CM.clear()
+
     def test_near_takes_the_median_and_widens_once(self):
         t0, t1 = self.now - timedelta(days=2), self.now - timedelta(days=1)
         c = {"lats": [28.44, 28.5, 28.56], "lons": [-89.56, -89.5, -89.44],

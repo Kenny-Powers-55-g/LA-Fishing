@@ -289,6 +289,12 @@ Tests: `node tests/check_count.js`.
   estimate, and about 4 times too clear at three marine spots near the coast (`CMEMS_SKIP`), which keep the
   chlorophyll estimate. Elsewhere offshore it reads about 0.64 of VIIRS, so values are divided by `CMEMS_TO_VIIRS`.
   Two or three chunk downloads (about 250 kB each) cover every offshore spot.
+- Water colour (chlorophyll) comes from NOAA's Sentinel-3 OLCI daily sets, then NOAA's VIIRS passes (stopped on
+  5 Dec 2026, still tried), then Copernicus Marine's gap-free daily 4 km chlorophyll from the same Zarr store layout
+  (`chl_cmems`). Copernicus matches OLCI over blue and blue-green water (0.92-1.00 of OLCI, 95% of cells on the same
+  side of the map's 0.3 and 1 lines) but reads several times lower in muddy water, so it draws the map's colour lines
+  and serves offshore spots outside `CMEMS_SKIP` only; it also fills an offshore spot that a cloudy week leaves without
+  an OLCI value. Each spot's `chl` source names the set used.
 - Each spot's list of nearby USGS gauges (salinity and water temperature) is found again every week
   (`SITES_RECHECK_D`), so a gauge that stops reporting drops out. Until Dec 2026 the lists were kept forever, and two
   dead gauges (Mississippi Sound at St. Joseph Island Light, stopped 2024; CRMS0061, stopped July 2026) were still

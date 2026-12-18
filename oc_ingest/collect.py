@@ -131,9 +131,10 @@ def collect(spot, now, cache):
             got["front"], src["front"] = (wx["air_d24"], wx["time"], None), wsrc
 
     # Satellite chlorophyll (water color / clarity proxy) — skip when inland freshwater-only spots prefer gauges
-    chl_pack = sat_chlorophyll(spot["lat"], spot["lon"], cache, now)
+    chl_pack = sat_chlorophyll(spot["lat"], spot["lon"], cache, now,
+                               cm_ok=bool(spot.get("marine")) and spot["id"] not in CMEMS_SKIP)
     if chl_pack:
-        chl_val, chl_t = chl_pack
+        chl_val, chl_t, chl_src = chl_pack
         try:
             chl_dt = datetime.fromisoformat(str(chl_t).replace("Z", "+00:00"))
             if chl_dt.tzinfo is None:
@@ -143,7 +144,7 @@ def collect(spot, now, cache):
         age = max(0, (now - chl_dt).total_seconds() / 60)
         if sat_fresh("chlorophyll", chl_dt, now):
             got["chl"], src["chl"] = (chl_val, chl_dt, None), {
-                "source": "VIIRS NOAA-20/21 passes (NOAA CoastWatch)", "age_min": round(age)
+                "source": chl_src, "age_min": round(age)
             }
 
     if spot.get("marine"):                    # satellite sea temperature and temperature breaks

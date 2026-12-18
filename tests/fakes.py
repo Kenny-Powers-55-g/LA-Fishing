@@ -34,8 +34,8 @@ def _om_weather():
        # a morning of dense fog 6-9 hours from now (200 m), thinning to 1 km, clear (24 km) otherwise
        "visibility":[200.0 if 54<=i<=57 else 1000.0 if i==58 else 24000.0 for i in range(n)]}}
 
-# Copernicus Marine clarity store (cloudferro). Down unless STATE["cmems"] is set; then 10 days, the newest
-# (index 9) dated yesterday, and every cell 0.05/m except a land strip (-999) and a muddier patch.
+# Copernicus Marine clarity and chlorophyll stores (cloudferro). Down unless STATE["cmems"] is set; then 10 days, the
+# newest (index 9) dated yesterday, and every cell 0.05 (/m, or mg/m3) except a land strip (-999).
 CM_NEWEST = now.replace(hour=0, minute=0) - timedelta(days=1)
 def blosc_frame(raw):
     """A Blosc frame that stores its bytes as is (the 'memcpyed' flag)."""
@@ -55,7 +55,7 @@ def fake_cmems_json(url):
     bump("cmems-meta")
     if not STATE.get("cmems"):
         return None
-    return {"shape": [10, 4320, 8640], "chunks": [5, 256, 256]} if "KD490/" in url else {"shape": [10], "chunks": [8]}
+    return {"shape": [10, 4320, 8640], "chunks": [5, 256, 256]} if ("KD490/" in url or "CHL/" in url) else {"shape": [10], "chunks": [8]}
 def fake_cmems_bytes(url):
     import array
     bump("cmems-chunk")

@@ -14,7 +14,7 @@ Sources
                 (-> lake water temperature where there's no gauge), marine model
   NOAA CoastWatch ERDDAP
                 Geo-polar Blended satellite sea temperature and temperature breaks, blended altimetry
-                (-> Loop Current and eddy edges), VIIRS chlorophyll and water clarity
+                (-> Loop Current and eddy edges), satellite chlorophyll and water clarity
   NDBC buoys, NWS alerts, NWS forecast grid (wind, gusts, waves; surf height at beach spots)
   NWS NWPS      Mississippi and Atchafalaya river stage, forecast crest, flood levels
 

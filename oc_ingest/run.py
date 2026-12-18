@@ -14,7 +14,7 @@ from .net import get_json, miles
 from .gauges import coops_latest, MDAPI, near_sites, parse_iso, usgs_source_legacy, usgs_source_new, wd_items
 from .weather import prefetch_open_meteo, weather
 from .photo import photo_passes
-from .satellite import sat_chlorophyll, sat_kd490, sat_kd490_cmems, sat_ssh_edge, sat_sst
+from .satellite import chl_cmems, chl_near, sat_chlorophyll, sat_kd490, sat_kd490_cmems, sat_ssh_edge, sat_sst
 from .depth import depth_m
 from .marine import buoy_obs, river_gauge, rivers
 from .places import (arcgis_geojson, boem_platforms, nearest_launches, REEF_SOURCES, RIG_SOURCES,
@@ -435,13 +435,18 @@ def health(out_md="health.md"):
         return ss, f"{ss['sst_f']:.1f} F, break {ss['break']:.2f} F/mi, {ss['time'][:10]} ({ss.get('src')})" if ss else "no server answered"
     def chl():
         c = sat_chlorophyll(29.27, -89.95, {})
-        return c, f"{c[0]} mg/m3, {str(c[1])[:10]}" if c else "no server answered"
+        return c, f"{c[0]} mg/m3, {str(c[1])[:10]} ({c[2]})" if c else "no server answered"
     check("Satellite sea temperature and breaks", mur)
     def ssh():
         h = sat_ssh_edge(28.0, -89.0, {})
         return h, f"edge {h['edge']} cm/mi, {h['time'][:10]}" if h else "no server answered"
     check("Satellite sea height (Loop Current and eddy edges)", ssh)
     check("Satellite water color (chlorophyll)", chl)
+    def chl_cm():
+        c = chl_cmems(now)
+        v = c and chl_near(c, 28.5, -90.6)
+        return c, f"{v[0]} mg/m3, {c['newest']:%Y-%m-%d}" if v else "store did not answer"
+    check("Copernicus water color (backup, offshore)", chl_cm)
     check("NDBC buoy 42001", buoy)
     def rigs():
         pts = boem_platforms((-94.5, 26.4, -87.5, 30.6))
