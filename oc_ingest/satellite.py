@@ -494,6 +494,31 @@ KD_SETS = [("https://coastwatch.noaa.gov/erddap", "noaacwNPPVIIRSkd490Daily"),  
            ("https://coastwatch.pfeg.noaa.gov/erddap", "noaacwNPPN20S3AkdSCIDINEOF2kmDaily")]
 _KD_FAILS = {}            # dataset -> failed requests this run; a dataset that keeps failing is skipped
 _KD_LOCK = threading.Lock()
+# A set whose newest image is older than SAT_MAX_AGE_D can't give a reading collect would use, and asking it at every
+# spot cost minutes of 12 s timeouts a run once NOAA's VIIRS sets stopped. Its newest image date is the same at every
+# spot, so after one answer like that it's skipped, and checked again once KD_OLD_RECHECK_H have passed
+# (kept across runs in cache["kdold"]: "server|dataset" -> {"t": newest image, "at": when checked}).
+KD_OLD_RECHECK_H = 24
+
+def _kd_old(cache, base, ds, now):
+    e = (cache.get("kdold") or {}).get(f"{base}|{ds}")
+    try:
+        return bool(e) and timedelta(0) <= now - parse_iso(e["at"]) < timedelta(hours=KD_OLD_RECHECK_H)
+    except (TypeError, KeyError, ValueError):
+        return False
+
+def _kd_mark(cache, base, ds, t, now):
+    """Note a set's newest image time: too old, it's skipped for a day; fresh again, it's tried every time."""
+    k = f"{base}|{ds}"
+    with _KD_LOCK:
+        old = cache.setdefault("kdold", {})
+        if t is not None and now - t > timedelta(days=SAT_MAX_AGE_D):
+            if k not in old or not _kd_old(cache, base, ds, now):
+                log.info("satellite clarity %s on %s: newest image %s, skipped for %d h", ds, urlparse(base).netloc,
+                         t.date().isoformat(), KD_OLD_RECHECK_H)
+            old[k] = {"t": t.isoformat(), "at": now.isoformat()}
+        elif t is not None:
+            old.pop(k, None)
 
 def sat_kd490(lat, lon, cache, now, keep=False):
     """Newest satellite Kd490 near a spot: (kd, time, dataset) or None.
@@ -511,6 +536,9 @@ def sat_kd490(lat, lon, cache, now, keep=False):
     for base, ds in KD_SETS:
         if _KD_FAILS.get((base, ds), 0) >= 3:
             continue
+        if _kd_old(cache, base, ds, now):       # no image in the last SAT_MAX_AGE_D days: nothing usable here
+            answered = True
+            continue
         url = (f"{base}/griddap/{ds}.json"
                f"?kd_490[(last)][(0.0)][({lat+d:.3f}):({lat-d:.3f})][({lon-d:.3f}):({lon+d:.3f})]")
         j = get_json(url, tries=1)
@@ -525,7 +553,8 @@ def sat_kd490(lat, lon, cache, now, keep=False):
                     log.warning("satellite clarity %s on %s skipped for this run after repeated failures", ds, urlparse(base).netloc)
             continue
         answered = True
-        if not vals or t is None:
+        _kd_mark(cache, base, ds, t, now)
+        if not vals or t is None or now - t > timedelta(days=SAT_MAX_AGE_D):   # too old to use anywhere
             continue
         cand = (vals[len(vals) // 2], t, ds)
         if best is None or cand[1] > best[1]:

@@ -42,7 +42,10 @@ const WU_KEY="oc-windunit";
 function windUnit(){try{return localStorage.getItem(WU_KEY)==="kt"?"kt":"mph"}catch(e){return"mph"}}
 function setWindUnit(u){try{localStorage.setItem(WU_KEY,u==="kt"?"kt":"mph")}catch(e){}seaState();if(typeof windMapRefresh==="function")windMapRefresh()}
 const wspd=v=>v==null?null:Math.round(windUnit()==="kt"?v*0.868976:v);
-function seaSeries(f){
+// Remembered per forecast object (a new forecast.json makes new objects)
+const SEAS_C=new WeakMap();
+function seaSeries(f){if(f&&typeof f==="object"){let v=SEAS_C.get(f);if(!v){v=seaCalc(f);SEAS_C.set(f,v)}return v}return seaCalc(f)}
+function seaCalc(f){
  const S=f&&f.sea,n=f&&f.wind?f.wind.length:0;
  const pick=(a,b)=>{const o=new Array(n);for(let i=0;i<n;i++)o[i]=a&&a[i]!=null?a[i]:b&&b[i]!=null?b[i]:null;return o};
  return{nws:!!S,office:S&&S.office,n,wind:pick(S&&S.wind,f&&f.wind),gust:pick(S&&S.gust,f&&f.gust),

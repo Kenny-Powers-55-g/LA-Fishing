@@ -196,6 +196,7 @@ section.card:has(.panel-tabs){background:transparent;border:0}
 #mapcard .mapbar{position:absolute;top:12px;right:128px;z-index:1002;width:min(340px,calc(100% - 152px));max-height:calc(100% - 24px);overflow:auto;
  display:none;flex-direction:column;align-items:stretch;gap:12px;background:var(--glass);border-radius:16px;padding:14px;color:var(--tx);font-size:var(--fs-label)}
 #mapcard.layers-open .mapbar{display:flex}
+.lp-show{display:none}
 /* one column only: a wrapping column made a second column (and sideways scrolling) when the panel was full */
 #mapcard .mapbar{flex-wrap:nowrap;overflow-x:hidden;overflow-y:auto}
 #mapcard .mapbar>*{flex:none;max-width:100%}
@@ -271,6 +272,7 @@ section.card:has(.panel-tabs){background:transparent;border:0}
  #mapcard.layers-open::after{content:"";position:fixed;inset:0;background:rgba(5,10,14,.45);z-index:1299}
  #mapcard.layers-open .mapbar{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;max-height:min(88vh,calc(100vh - var(--appbar) - 12px));
   border-radius:18px 18px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));z-index:1301;animation:sheetin .22s ease-out}
+ .lp-show{display:block;position:sticky;bottom:0;width:100%;min-height:48px;margin:12px 0 0;z-index:2;box-shadow:0 -8px 16px var(--surface,#fff)}
  .legend{bottom:30px}
  #depthinfo{bottom:30px;max-width:calc(100% - 24px)}
  #mapcard:has(.legend:not(:empty)) #depthinfo{display:none}

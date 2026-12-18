@@ -114,6 +114,8 @@ html[data-theme="dark"] .basetiles.sattiles{filter:brightness(.8)!important}
 .fabs{gap:0!important;border-radius:10px;overflow:hidden;background:var(--con-bg);box-shadow:0 8px 24px rgba(0,0,0,.35);border:1px solid var(--con-line)}
 .fabs .fab{border-radius:0!important;background:transparent!important;color:var(--con-ink)!important;box-shadow:none!important;border:0!important;border-bottom:1px solid var(--con-line)!important}
 .fabs .fab:last-child{border-bottom:0!important}
+/* Every button as wide as the panel (the wide Layers button left an empty dark block beside the round ones) */
+.fabs{justify-items:stretch!important}.fabs .fab{width:auto!important;justify-content:center}
 .leaflet-bar a{background:var(--con-bg)!important;color:var(--con-ink)!important;border-color:var(--con-line)!important}
 .hud{position:absolute;right:12px;bottom:28px;z-index:1001;display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--con-bg) 90%,transparent);backdrop-filter:blur(8px);border:1px solid var(--con-line);color:var(--con-mu);font:600 10px/1 "JetBrains Mono",var(--font-ui);letter-spacing:.12em;text-transform:uppercase}
 .hud .ramp{display:flex;gap:2px}.hud .ramp i{width:22px;height:16px;border-radius:3px;background:var(--f);color:var(--i);display:grid;place-items:center;font:700 9.5px/1 "JetBrains Mono",var(--font-ui);font-style:normal;letter-spacing:0}
@@ -383,3 +385,16 @@ body.nv-calm.nv-keyon .hud{display:flex!important}
 .dayfc-t>b{font-size:16px;line-height:1.3}
 .dayfc-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .dayfc-b .t{min-height:36px}
+/* Phones: tap targets at least 44 px tall (Best now / Saved / Near me, All, the expand button), and the row wraps
+   on narrow screens instead of pushing the page sideways (it was 349 px wide on a 320 px phone) */
+@media(max-width:899px){
+ .nv-seg{padding:2px}
+ .nv-seg button{min-height:44px;padding:0 12px}
+ .nv-all{min-height:44px;padding:0 6px}
+ .nv-exp{width:44px;height:44px;bottom:12px;right:10px}
+ .nvb #bbanswer .bb-ans{padding-right:50px!important}
+ .bb-h{flex-wrap:wrap;row-gap:4px;min-width:0}
+ .nv-jump{padding:4px 14px}
+ .nv-jump button{min-height:44px;padding:0 12px;font-size:13px}
+}
+@media(max-width:380px){.nv-seg button{padding:0 8px}.bb-h{flex-wrap:wrap!important;justify-content:flex-end!important}.bb-h .nv-seg{flex:1 1 auto}}

@@ -329,6 +329,26 @@ class CopernicusClarity(unittest.TestCase):
         ingest.STATION_CACHE = self.saved_cache
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def test_old_noaa_sets_are_skipped_for_a_day(self):
+        # Only the gap-filled sets answer, and their newest image is 15 days old: asked once, then skipped
+        fakes.STATE["kd"] = "old"
+        now, cache, dine = datetime.now(timezone.utc), {}, "kd:noaacwNPPN20S3AkdSCIDINEOF2kmDaily"
+        fakes.CALLS.pop(dine, None)
+        for lat in (29.1, 29.3, 29.5):
+            self.assertIsNone(ingest.sat_kd490(lat, -90.0, cache, now, keep=True))
+        self.assertEqual(fakes.CALLS[dine], 2)                 # the two addresses, once each
+        self.assertEqual(len(cache["kdold"]), 2)
+        cache2 = {"kdold": cache["kdold"]}                      # the next run, an hour later: still skipped
+        ingest.sat_kd490(29.7, -90.0, cache2, now + timedelta(hours=1), keep=True)
+        self.assertEqual(fakes.CALLS[dine], 2)
+        cache3 = {"kdold": cache["kdold"]}                      # a day later: checked again
+        ingest.sat_kd490(29.7, -90.0, cache3, now + timedelta(hours=25), keep=True)
+        self.assertEqual(fakes.CALLS[dine], 4)
+        fakes.STATE["kd"] = "stale"                             # a 9-day-old image is still usable: not skipped
+        cache4 = {}
+        ingest.sat_kd490(29.1, -90.0, cache4, now, keep=True)
+        self.assertEqual(cache4.get("kdold"), {})
+
     def test_reading_and_downloads(self):
         now = datetime.now(timezone.utc)
         kd = ingest.sat_kd490_cmems(28.5, -90.6, {}, now)

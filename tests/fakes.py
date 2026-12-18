@@ -215,7 +215,7 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
             t=(now-timedelta(days=1)).strftime("%Y-%m-%dT12:00:00Z")
             return {"table":{"rows":[[t,0.0,29.3,-90.0,None],[t,0.0,29.3,-90.0,1.6],[t,0.0,29.3,-90.0,0.9],[t,0.0,29.3,-90.0,2.2]]}}
         if mode!="fresh" and "SCIDINEOF2km" in url:
-            t=(now-timedelta(days=9)).strftime("%Y-%m-%dT12:00:00Z")
+            t=(now-timedelta(days=15 if mode=="old" else 9)).strftime("%Y-%m-%dT12:00:00Z")
             return {"table":{"rows":[[t,0.0,29.3,-90.0,0.12],[t,0.0,29.3,-90.0,0.1]]}}
         return None
     if "erddap" in url: bump("erddap"); return None

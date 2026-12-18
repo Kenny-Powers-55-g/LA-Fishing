@@ -736,6 +736,9 @@ function mapInit(){
   $("layersbtn").onclick=()=>lp(!$("mapcard").classList.contains("layers-open"));
   $("mapcard").addEventListener("click",e=>{if(e.target===$("mapcard")&&$("mapcard").classList.contains("layers-open"))lp(false)});   // the dimmed area around the sheet on phones
   $("layersclose").onclick=()=>lp(false);
+  // Phones: the sheet covers the map, so a button that stays in view goes back to it, saying how many layers are on
+  const showN=()=>{const n=document.querySelectorAll("#overlays input:checked").length;$("layersshow").textContent=n?`Show map · ${n} layer${n>1?"s":""} on`:"Show map"};
+  $("layersshow").onclick=()=>{lp(false);const b=$("layersbtn");if(b)b.focus()};$("mapbar").addEventListener("change",showN);showN();
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("mapcard").classList.contains("layers-open")&&!document.querySelector("dialog[open]")){lp(false);const b=$("layersbtn");if(b)b.focus()}});
   let ME=null;
   $("locate").onclick=()=>{if(!navigator.geolocation){$("depthinfo").textContent="Location isn't available in this browser.";return}
@@ -1127,7 +1130,10 @@ let SETUP_TIMER=false;const SETUP_AFTER_MS=120e3;
 function setupReady(){if(isSetupDone())return false;let views=0,days=0,later=0;
  try{views=+(sessionStorage.getItem("oc-views")||0);days=(JSON.parse(localStorage.getItem("oc-days")||"[]")||[]).length;later=+localStorage.getItem("oc-setup-later")||0}catch(e){}
  return Date.now()>later&&(SETUP_TIMER||views>=3||days>=2)}
-function offerHTML(fish,area){let st=null,a2=null;try{st=localStorage.getItem("oc-alertoffer");a2=+localStorage.getItem("oc-a2hs-until")||0}catch(e){}
+function offerHTML(fish,area){let st=null,a2=null,welcomed=true;try{st=localStorage.getItem("oc-alertoffer");a2=+localStorage.getItem("oc-a2hs-until")||0;welcomed=localStorage.getItem("oc-welcomed")==="1"}catch(e){}
+ // First visit straight to the map (a shared link, the installed app): one line on what the numbers mean
+ if(!welcomed&&!isSetupDone()&&!setupReady())return`<p><b>New here?</b> Each number is a 0–100 bite score for ${esc(SP[fish].name.toLowerCase())} at that spot right now, from live tide, wind and water readings. Tap a spot to see why and when to go.</p>
+  <div class="bb-offer-b"><button type="button" class="t on" data-welcome="ok">Got it</button><button type="button" class="t" data-welcome="how">How scores work</button></div>`;
  if(setupReady())return`<p><b>Make OceanCast yours.</b> Pick the fish you're after and where you launch, and Today will put the best spots near you first. It takes about 30 seconds.</p>
   <div class="bb-offer-b"><button type="button" class="t on" data-setup="go">Pick my fish and area</button><button type="button" class="t" data-setup="later">Not now</button></div>`;
  const A=AREAS.find(x=>x.k===area);
@@ -1140,6 +1146,8 @@ function offerHTML(fish,area){let st=null,a2=null;try{st=localStorage.getItem("o
   <details class="a2hs"><summary>Show me how</summary><ol><li>Tap the Share button <span aria-hidden="true">(the square with an arrow)</span>. Don't see it? Tap ••• first, then Share.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol></details>
   <div class="bb-offer-b"><button type="button" class="t" data-a2hs="later">Not now</button></div>`;
  return""}
+document.addEventListener("click",e=>{const w=e.target.closest("[data-welcome]");if(!w)return;ocEvent("welcome:"+w.dataset.welcome);
+ try{localStorage.setItem("oc-welcomed","1")}catch(x){}if(w.dataset.welcome==="how"&&typeof openHow==="function")openHow();renderBestBets()});
 document.addEventListener("click",e=>{const su=e.target.closest("[data-setup]");if(!su)return;ocEvent("setup:card-"+su.dataset.setup);
  if(su.dataset.setup==="go")openSetup();else{try{localStorage.setItem("oc-setup-later",String(Date.now()+3*864e5))}catch(x){}SETUP_TIMER=false;renderBestBets()}});
 document.addEventListener("click",e=>{const o=e.target.closest("[data-offer]"),l=e.target.closest("[data-a2hs]");if(!o&&!l)return;
@@ -1688,7 +1696,10 @@ function setOffline(on){const el=$("offline");if(!el)return;
 // straight away (labelled as saved), then swaps in fresh data. Also how the iPhone app works offline.
 const LATEST_KEY="oc-latest-saved";
 function readSaved(){try{const d=JSON.parse(localStorage.getItem(LATEST_KEY)||"null");return d&&Array.isArray(d.spots)&&d.spots.length?d:null}catch(e){return null}}
-function writeSaved(d){try{localStorage.setItem(LATEST_KEY,JSON.stringify(d))}catch(e){}}
+// Written only when the data is newer than the saved copy: about 0.5 MB of text, and writing it holds up the page
+function writeSaved(d){try{const g=String(d.generated||""),gk=LATEST_KEY+"-gen";
+ if(g&&localStorage.getItem(gk)===g&&localStorage.getItem(LATEST_KEY)!==null)return;
+ localStorage.setItem(LATEST_KEY,JSON.stringify(d));localStorage.setItem(gk,g)}catch(e){}}
 let FRESH=null,FROM_SAVED=false;const SW_SAVED=new WeakSet();
 const LOAD_TIMEOUT=20000;let REFRESH_FAILED=false;
 // "Updated 12 min ago" in the header pill and on the map; refreshed every minute so it never goes stale.
@@ -1716,7 +1727,11 @@ async function load(isRefresh){
   if(isRefresh&&FRESH){d=FRESH;FRESH=null}
   else{
    const ctl=typeof AbortController==="function"?new AbortController():null,tmo=setTimeout(()=>{if(ctl)ctl.abort()},LOAD_TIMEOUT);
-   const net=fetch(dataPath("latest.json")+"?t="+Date.now(),ctl?{signal:ctl.signal}:{}).finally(()=>clearTimeout(tmo)).then(r=>{if(!r.ok)throw new Error(r.status);const sv=!!r.headers.get("X-OC-Saved");return r.json().then(x=>{if(sv&&x&&typeof x==="object")SW_SAVED.add(x);return x})})
+   // The first load uses the request map.html already started in its <head>, if there is one
+   const early=!isRefresh&&!DATA&&!IS_APP&&window.OC_EARLY;window.OC_EARLY=null;
+   const req=early?Promise.race([early,new Promise((_,no)=>setTimeout(()=>{const e=new Error("slow");e.name="AbortError";no(e)},LOAD_TIMEOUT))])
+    :fetch(dataPath("latest.json")+"?t="+Date.now(),ctl?{signal:ctl.signal}:{});
+   const net=req.finally(()=>clearTimeout(tmo)).then(r=>{if(!r.ok)throw new Error(r.status);const sv=!!r.headers.get("X-OC-Saved");return r.json().then(x=>{if(sv&&x&&typeof x==="object")SW_SAVED.add(x);return x})})
     .then(x=>{if(!x||!Array.isArray(x.spots)||!x.spots.length)throw new Error("empty");return x});
    const saved=!isRefresh&&!DATA?readSaved():null;
    if(saved){
@@ -1849,11 +1864,11 @@ async function load(isRefresh){
  // The 7-day forecast is ten times bigger than the current readings, so scores are drawn first and the
  // outlook, best times and wind and waves fill in when it arrives (on a weak signal that's many seconds).
  FC_WAIT=!FC;
- const fcP=fetch(dataPath("forecast.json")+"?t="+Date.now()).then(r=>r.ok?r.json():null).then(j=>{if(j)FC=deepClean(j)}).catch(()=>{}).finally(()=>{FC_WAIT=false});
+ const fcP=fetch(dataPath("forecast.json"),{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(j=>{if(j)FC=deepClean(j)}).catch(()=>{}).finally(()=>{FC_WAIT=false});
  const commLate=await Promise.race([commP.then(()=>false),new Promise(r=>setTimeout(()=>r(true),800))]);
  if(commLate)commP.then(ok=>{if(ok&&DATA&&sel){render();renderLog()}});
- fetch(dataPath("scores-daily.json")+"?t="+Date.now()).then(r=>r.ok?r.json():null).then(j=>{if(j&&typeof j==="object"){DAILY=j;if(DATA&&sel)renderBestBets()}}).catch(()=>{});
- fetch(dataPath("history.json")+"?t="+Date.now()).then(r=>r.ok?r.json():null).then(h=>{if(h&&h.t){HIST=h;if(DATA&&sel)render()}}).catch(()=>{});
+ fetch(dataPath("scores-daily.json"),{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(j=>{if(j&&typeof j==="object"){DAILY=j;if(DATA&&sel)renderBestBets()}}).catch(()=>{});
+ fetch(dataPath("history.json"),{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(h=>{if(h&&h.t){HIST=h;if(DATA&&sel)render()}}).catch(()=>{});
  computeTune();
  addMySpots();
  if(!isRefresh)pushDirty();

@@ -315,6 +315,17 @@ Tests: `node tests/check_count.js`.
   so a phone that opened the map once has scores, wind and waves, and the map without signal. When the network is slow
   (4 s) or down, sw.js answers data files with its saved copy marked `X-OC-Saved`; the page shows it as "Saved ·
   updating…" rather than fresh, and swaps in the download when sw.js reports that it has arrived.
+- Speed: scoring.js reuses one date formatter per set of options (a small shim on toLocaleTimeString /
+  toLocaleDateString; identical text) and remembers sunrise and sunset, day or night, the Louisiana date and month,
+  the nearest LA Creel basin and each forecast's wind series, which halved the time to draw the map and Today on a slow
+  phone. `node scripts/golden.js` shows every score, window and alert unchanged. map.html asks for latest.json in its
+  `<head>` (window.OC_EARLY, website only), so the scores download while the map library and scripts load; the
+  forecast, history and daily scores use fixed addresses the browser re-checks (`cache:"no-cache"`) instead of a new
+  address each time, so an unchanged file is a tiny "not modified" answer. The saved copy of the scores is only
+  rewritten when the data is newer.
+- Satellite clarity sets whose newest image is older than `SAT_MAX_AGE_D` (10 days) are skipped for a day
+  (`KD_OLD_RECHECK_H`, kept in the station cache as "kdold"), and such old readings are never used: asking NOAA's
+  stopped VIIRS sets at every spot was costing minutes of timeouts a run.
 - Before publishing, the check also refuses a forecast.json whose hourly series don't line up.
 - The hourly scripts that score spots (`snapshot.js` for the home page card and trends, `pages.js`, `alerts.js`)
   run the page's own scoring code through `scripts/scoring.js`, so they always agree with the app. It runs the scripts

@@ -21,8 +21,9 @@ else {
   const r = require("child_process").spawnSync(process.execPath, [path.join(__dirname, "..", "scripts", "csp.js"), "--check", path.join(__dirname, "..", "map.html")], { encoding: "utf8" });
   if (r.status !== 0) console.warn("Warning: " + (r.stderr || r.stdout).trim());
 }
-// Data files must be loaded through dataPath() so the iPhone app can load them from the live site
-const rawData = code.match(/fetch\(\s*["'`][a-z_]+\.json/g);
+// Data files must be loaded through dataPath() so the iPhone app can load them from the live site. The one
+// exception is map.html's early website-only request (window.OC_EARLY), which app.js ignores in the app.
+const rawData = code.match(/(?<!OC_EARLY=)fetch\(\s*["'`][a-z_]+\.json/g);
 if (rawData) { bad++; console.error(`Data file loaded without dataPath(): ${rawData.join(", ")}`); }
 if (!/fetch\(dataPath\(f\)/.test(code)) { bad++; console.error("Map-layer data isn't loaded through dataPath()"); }
 // config.js dataUrl (used only by the app) must be an https address ending in "/", and allowed by the policy

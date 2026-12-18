@@ -3,6 +3,17 @@
 // the score itself (score, scoreC), best fishing windows, size and bag limits, the launch areas, and personal
 // and community tuning. Moved here unchanged from app.js; the page's screen code stays in app.js.
 const OC_BUILD_SCORING="__OC_BUILD__";   // the deploy stamps this with the build id app.js checks
+// toLocaleTimeString / toLocaleDateString build a new formatter on every call (about 0.2 ms on a phone), and a
+// render makes thousands of them. Calls in the device's own language with explicit fields reuse one formatter per
+// set of options instead; the text is identical (with any time or date field given, neither adds defaults).
+(()=>{const P=Date.prototype,T=P.toLocaleTimeString,D=P.toLocaleDateString,C=new Map();
+ const TF=["hour","minute","second","dayPeriod","fractionalSecondDigits","timeStyle"],DF=["weekday","year","month","day","dateStyle"];
+ const fast=(orig,fields)=>function(loc,o){
+  if((loc!==undefined&&!(Array.isArray(loc)&&!loc.length))||!o||typeof o!=="object"||!fields.some(k=>k in o))return orig.call(this,loc,o);
+  const key=(fields===TF?"t":"d")+JSON.stringify(o);let f=C.get(key);
+  if(!f){try{f=new Intl.DateTimeFormat([],o)}catch(e){return orig.call(this,loc,o)}C.set(key,f)}
+  return f.format(this)};
+ try{P.toLocaleTimeString=fast(T,TF);P.toLocaleDateString=fast(D,DF)}catch(e){}})();
 const trap=(v,[a,b,c,d])=>v<=a||v>=d?0:v<b?(v-a)/(b-a):v<=c?1:(d-v)/(d-c);
 const E=m=>v=>m[v]??0;
 // k = which reading the factor uses, w = weight, f = 0..1 sub-score, t = display text
@@ -26,7 +37,8 @@ const shrimp=w=>({k:"shrimp",l:"Shrimp migration",w,f:v=>v.s,t:v=>v.txt});
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const seas=(w,m)=>({k:"mon",l:"Time of year",w,f:v=>m[v-1]??0,t:v=>MON[v-1]});
 // One formatter, made once: building it on every call (once per scored hour per spot) cost about half a second at start-up
-const MONTH_FMT=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"numeric"}),monthOf=ts=>+MONTH_FMT.format(ts);
+const MONTH_FMT=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"numeric"}),MONTH_C=new Map(),
+ monthOf=ts=>{const h=Math.floor(ts/36e5);let v=MONTH_C.get(h);if(v===undefined){if(MONTH_C.size>2000)MONTH_C.clear();v=+MONTH_FMT.format(ts);MONTH_C.set(h,v)}return v};
 // Preferred depth band [too_shallow, good_low, good_high, too_deep] in feet
 const depth=(w,band)=>({k:"depth",l:"Your depth",w,f:v=>trap(v,band),t:v=>v+" ft (pref "+band[1]+"–"+band[2]+")"});
 // How deep the water is at an offshore spot (from the chart or depth model), for fish that need a depth of water
@@ -535,7 +547,11 @@ const LAC_AREA={trout:{B:.83,C:.45,P:.83,T:1,V:.28},whitetrout:{B:.73,C:.08,P:.6
  sheepshead:{B:1,C:.32,P:.64,T:.57,V:.01},drum:{B:.62,C:.66,P:.65,T:1,V:.51},flounder:{B:.15,C:1,P:.11,T:.08,V:.12},
  mangrove:{B:1,C:0,P:.03,T:.23,V:0},spanish:{B:1,C:.38,P:.11,T:.48,V:.03},pompano:{B:1,C:.11,P:.01,T:.29,V:0},
  cobia:{B:1,C:.32,P:.04,T:.21,V:0},tripletail:{B:1,C:.23,P:.13,T:.03,V:.08},bass:{B:.26,C:.07,P:1,T:.15,V:.01},catfish:{B:.14,C:.08,P:.29,T:.04,V:1}};
+const LACB_C=new Map();
 function lacBasin(spot){if(spot.zone==="offshore"||spot.lat==null)return null;const b=LAC_BASIN[spot.base||spot.id];if(b)return b;
+ const key=spot.lat+","+spot.lon+","+(DATA&&DATA.generated);if(LACB_C.has(key))return LACB_C.get(key);
+ const v=lacBasinFind(spot);if(LACB_C.size>5000)LACB_C.clear();LACB_C.set(key,v);return v}
+function lacBasinFind(spot){
  let best=null,bd=15;for(const s of(DATA&&DATA.spots)||[]){const k=LAC_BASIN[s.id];if(!k)continue;const d=milesJS(spot.lat,spot.lon,s.lat,s.lon);if(d<bd){bd=d;best=k}}return best}
 for(const[k,t]of Object.entries(LAC_AREA))if(SP[k])SP[k].factors.push({k:"lacb",l:"Area catch rate (LA Creel)",w:1,f:v=>.7+.3*(t[v]??.5),
  t:v=>`${LAC_BNAME[v]}: ${Math.round(100*(t[v]??0))}% of the best basin`,when:k==="bass"||k==="catfish"?c=>c.lacb!=null&&c.trange!=null:c=>c.lacb!=null});
@@ -639,7 +655,9 @@ function frontInfo(spot,ts=Date.now()){
 // fronts and falling water temperature. Shrimp ride falling tides out, and trout, reds and
 // flounder stack where the marsh drains into bays and passes. Dates move with temperature and
 // river water each year; this is a seasonal guide, not a survey.
-const ctYMD=ts=>CT_DAY.format(ts).split("-").map(Number);   // the Louisiana date, whatever the device's time zone
+// The Louisiana date, whatever the device's time zone. Remembered per hour: it's asked thousands of times a render.
+const CTYMD_C=new Map();
+const ctYMD=ts=>{const h=Math.floor(ts/36e5);let v=CTYMD_C.get(h);if(!v){if(CTYMD_C.size>2000)CTYMD_C.clear();v=CT_DAY.format(ts).split("-").map(Number);CTYMD_C.set(h,v)}return v.slice()};
 const DOY=ts=>{const[y,m,d]=ctYMD(ts);return Math.round((Date.UTC(y,m-1,d)-Date.UTC(y,0,0))/864e5)};
 const ramp=(d,pts)=>{if(d<=pts[0][0]||d>=pts[pts.length-1][0])return 0;for(let i=1;i<pts.length;i++)if(d<=pts[i][0]){const[a,va]=pts[i-1],[b,vb]=pts[i];return va+(vb-va)*(d-a)/(b-a)}return 0};
 const SHRIMP={brownIn:[[41,0],[74,1],[105,1],[130,0]],brownOut:[[121,0],[145,1],[176,1],[206,0]],
@@ -665,7 +683,12 @@ function frunInfo(c){const ph=c.fphase&&c.fphase.ph,post=["passing","post1","pos
 function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.monb=c.lacb&&c.mon?{m:c.mon,b:c.lacb}:null;c.lon=spot.lon;c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
 
 // Sunrise/sunset from lat/lon (NOAA approximation), good to a few minutes
+// Remembered per place and day: lightNow asks for three days for every forecast hour of every spot.
+const SUN_C=new Map();
 function sunMins(lat,lon,dayUTC){
+ const key=lat+","+lon+","+dayUTC;let v=SUN_C.get(key);
+ if(!v){if(SUN_C.size>20000)SUN_C.clear();v=sunCalc(lat,lon,dayUTC);SUN_C.set(key,v)}return v}
+function sunCalc(lat,lon,dayUTC){
  const r=Math.PI/180,n=Math.floor((dayUTC-Date.UTC(new Date(dayUTC).getUTCFullYear(),0,0))/864e5);
  const g=2*Math.PI/365*(n-1);
  const eq=229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
@@ -673,8 +696,12 @@ function sunMins(lat,lon,dayUTC){
  const ha=Math.acos(Math.cos(90.833*r)/(Math.cos(lat*r)*Math.cos(dec))-Math.tan(lat*r)*Math.tan(dec))/r;
  return{rise:720-4*(lon+ha)-eq,set:720-4*(lon-ha)-eq};
 }
+const LIGHT_C=new Map();
 function lightNow(spot,ts=Date.now()){
  if(spot.lat==null||spot.lon==null)return null;
+ const key=spot.lat+","+spot.lon+","+Math.floor(ts/6e4);let v=LIGHT_C.get(key);
+ if(v===undefined){if(LIGHT_C.size>60000)LIGHT_C.clear();v=lightCalc(spot,ts);LIGHT_C.set(key,v)}return v}
+function lightCalc(spot,ts){
  const now=ts,MIN=60000,d=new Date(ts),day0=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());
  const rises=[],sets=[];
  for(const off of[-1,0,1]){const b=day0+off*864e5,m=sunMins(spot.lat,spot.lon,b);rises.push(b+m.rise*MIN);sets.push(b+m.set*MIN)}
