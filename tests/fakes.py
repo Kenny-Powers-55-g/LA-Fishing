@@ -353,7 +353,7 @@ def boem_zip(kind):
 def png(w, h, pixel, filters=(0,)):
     """An 8-bit RGBA PNG; pixel(x, y) -> (r, g, b, a). Rows cycle through the given filter types (0-4)."""
     import struct, zlib
-    rows, prev, raw = [], bytearray(w * 4), bytearray()
+    prev, raw = bytearray(w * 4), bytearray()
     for y in range(h):
         line = bytearray(b for x in range(w) for b in pixel(x, y))
         f = filters[y % len(filters)]

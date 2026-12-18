@@ -898,7 +898,6 @@ function scoreC(spId,c,q,ts=Date.now()){
  // oxygen are limits, not preferences: below half their subscore they cut the total, down to 15% of it at zero.
  // A fish can name more (p.limits): an open spillway for speckled trout.
  const lim=rows.filter(isLim),lv=lim.length?Math.min(...lim.map(R=>R.v)):1,mult=lv>=.5?1:.15+.85*lv/.5;
- const limR=mult<.75?lim.reduce((a,b)=>b.v<a.v?b:a):null;
  return{total:Math.round(100*Math.exp(lg/sw)*mult),wind,rows,coverage:sw/tw,limit:mult<1?Math.round(mult*100)/100:null,used:have.length,all:usable.length,
   missing:usable.filter(F=>c[F.k]==null).map(F=>F.l),reason,comm:ct&&have.some(F=>CT[F.k]&&!(PT&&PT[F.k]))?ct:null,tuned:!!(PT&&have.some(F=>PT[F.k]))};
 }

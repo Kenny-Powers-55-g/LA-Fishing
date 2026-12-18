@@ -14,7 +14,7 @@ reads, from:
 Left out (no daily history, or it changes within the day): tide stage, current, light, moon, pressure trend,
 fronts, water level vs tide, depth, Davis Pond and Caernarvon flows.
 """
-import csv, json, math, sys, statistics as st
+import csv, json, sys, statistics as st
 from collections import defaultdict
 from datetime import date, timedelta
 sys.path.insert(0, "."); import ingest

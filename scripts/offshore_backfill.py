@@ -26,7 +26,7 @@ Readings, per spot and day (ingest.py's function in brackets):
   miss_kcfs                 Mississippi daily flow at Baton Rouge, USGS 07374000 (thousand cfs) [miss_flow]
 Sargassum weedlines are not rebuilt (no daily history in a simple form).
 """
-import argparse, csv, gzip, io, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, csv, gzip, io, json, math, os, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 

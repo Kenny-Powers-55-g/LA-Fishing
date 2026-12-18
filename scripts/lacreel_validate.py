@@ -15,7 +15,7 @@ Tests
      (Spearman over 5 basins, and whether the predicted best basin was the best).
   4. Flounder fall months before and after the Oct 15-Nov 30 closure (from 2022).
 """
-import csv, collections, statistics as st, json, sys
+import csv, collections, statistics as st, json
 
 num = lambda s: float(s.replace(",", "")) if s.strip() else 0.0
 MAP = {"trout": ["Spotted Seatrout"], "whitetrout": ["Sand Seatrout", "Silver Seatrout"], "redfish": ["Red Drum"],

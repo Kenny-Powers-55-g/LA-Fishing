@@ -88,8 +88,9 @@ def clarity_label(turb, wind, sal, rain=None, chl=None):
         return "Clear", "estimated"
     return "Stained", "estimated"
 
-# Satellite water color (chlorophyll). Since these daily composites stopped updating on 19 Nov 2026, spots on
-# the shelf use chl_composite() (single NOAA-20/21 passes) and these are only the fallback, tried in order. In late 2026 NOAA moved these datasets from
+# Satellite water color (chlorophyll). These VIIRS daily composites stopped updating on 19 Nov 2026; spots on the
+# shelf now use chl_best() (OLCI, then VIIRS passes, then Copernicus) and these are only tried after it, in order,
+# in case NOAA restarts them. In late 2026 NOAA moved these datasets from
 # coastwatch.pfeg.noaa.gov to coastwatch.noaa.gov under new names; the old addresses redirect there.
 # PolarWatch serves the same datasets. coastwatch.pfeg.noaa.gov also answers GitHub's servers with
 # "403 Forbidden", so it is the last resort.

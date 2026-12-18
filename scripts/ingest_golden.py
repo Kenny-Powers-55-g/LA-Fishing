@@ -87,25 +87,24 @@ def one(name, out, at):
     found = [(d, f, work) for d, _, fs in os.walk(work) for f in fs]
     found += [(d, f, fakes.TMP) for d, _, fs in os.walk(fakes.TMP) for f in fs]   # the satellite caches
     for dirpath, f, top in sorted(found):
-        if True:
-            src = os.path.join(dirpath, f)
-            rel = os.path.relpath(src, top) if top == work else os.path.join("_fakes_tmp", os.path.relpath(src, top))
-            dst = os.path.join(out, rel)
-            if f.endswith(".db"):          # a database file's bytes vary; its rows are what matter
-                con = sqlite3.connect(src)
-                with open(dst + ".sql", "w") as fh:
-                    fh.write("\n".join(sorted(con.iterdump())) + "\n")
-                con.close()
-                continue
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            try:
-                with open(src) as fh:
-                    data = json.load(fh)
-                with open(dst, "w") as fh:
-                    json.dump(data, fh, indent=1, sort_keys=True)
-                    fh.write("\n")
-            except (ValueError, UnicodeDecodeError):
-                shutil.copyfile(src, dst)
+        src = os.path.join(dirpath, f)
+        rel = os.path.relpath(src, top) if top == work else os.path.join("_fakes_tmp", os.path.relpath(src, top))
+        dst = os.path.join(out, rel)
+        if f.endswith(".db"):          # a database file's bytes vary; its rows are what matter
+            con = sqlite3.connect(src)
+            with open(dst + ".sql", "w") as fh:
+                fh.write("\n".join(sorted(con.iterdump())) + "\n")
+            con.close()
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        try:
+            with open(src) as fh:
+                data = json.load(fh)
+            with open(dst, "w") as fh:
+                json.dump(data, fh, indent=1, sort_keys=True)
+                fh.write("\n")
+        except (ValueError, UnicodeDecodeError):
+            shutil.copyfile(src, dst)
     with open(os.path.join(out, "_calls.json"), "w") as fh:
         json.dump(calls, fh, indent=1)
     with open(os.path.join(out, "_warnings.txt"), "w") as fh:

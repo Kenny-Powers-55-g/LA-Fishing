@@ -14,7 +14,6 @@ history/*.csv.gz, which is what the full-score test in the review doc used.
 """
 import csv, json, os, sys, time, urllib.parse, urllib.request
 from collections import defaultdict
-from datetime import date, timedelta
 
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
 Y0, Y1 = 2014, 2025

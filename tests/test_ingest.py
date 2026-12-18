@@ -469,7 +469,7 @@ class ChlorophyllPasses(unittest.TestCase):
 
     def test_old_passes_are_dropped(self):
         fakes.STATE["chl_days"] = (13, 12, 11, 3)
-        c = ingest.chl_composite(self.now)
+        ingest.chl_composite(self.now)
         self.assertEqual(fakes.CALLS.get("chl-pass"), 2, "only the 3-day-old pass from each satellite")
         fakes.STATE["chl_down"] = True
         self.now += timedelta(days=8)

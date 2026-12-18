@@ -66,7 +66,7 @@ def blosc_decode(data):
     if len(data) < 16:
         raise ValueError("short Blosc frame")
     flags, typesize = data[2], data[3]            # bytes 0-1: format versions
-    nbytes, blocksize, cbytes = struct.unpack_from("<III", data, 4)
+    nbytes, blocksize, _cbytes = struct.unpack_from("<III", data, 4)
     if flags & _MEMCPYED:
         return bytes(data[16:16 + nbytes])
     if flags & _DOBITSHUFFLE:

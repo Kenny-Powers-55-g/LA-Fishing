@@ -228,30 +228,29 @@ def _rigs(now, rigs_path, bbox, stale):
                       separators=(",", ":"))
         log.info("rigs.json: %d platforms from BOEM download files", len(pts))
         return
-    if True:                                                       # fallback: ArcGIS map services
-        feats = None
-        for url in RIG_SOURCES:
-            feats = arcgis_geojson(url, bbox=bbox)
-            if feats:
-                break
+    feats = None                                                   # fallback: ArcGIS map services
+    for url in RIG_SOURCES:
+        feats = arcgis_geojson(url, bbox=bbox)
         if feats:
-            pts = []
-            for f in feats:
-                p = f.get("properties") or {}
-                if any(p.get(k) for k in ("REMOVAL_DATE", "removal_da", "REMOVAL_DT")):
-                    continue                                       # removed structures
-                ll = point_of(f.get("geometry"))
-                if not ll:
-                    continue
-                name = next((str(p[k]) for k in ("STRUCTURE_NAME", "STR_NAME", "str_name", "AREA_BLOCK",
-                                                  "PLATFORM_", "COMPLEX_ID_NUM", "complex_id") if p.get(k)), "")
-                pts.append([round(ll[0], 4), round(ll[1], 4), name])
-            with open(rigs_path, "w") as fh:
-                json.dump({"generated": now.isoformat(), "source": "BOEM/BSEE OCS platforms", "rigs": pts}, fh,
-                          separators=(",", ":"))
-            log.info("rigs.json: %d platforms", len(pts))
-        else:
-            log.warning("rigs.json: no platform source answered; will retry next run")
+            break
+    if feats:
+        pts = []
+        for f in feats:
+            p = f.get("properties") or {}
+            if any(p.get(k) for k in ("REMOVAL_DATE", "removal_da", "REMOVAL_DT")):
+                continue                                       # removed structures
+            ll = point_of(f.get("geometry"))
+            if not ll:
+                continue
+            name = next((str(p[k]) for k in ("STRUCTURE_NAME", "STR_NAME", "str_name", "AREA_BLOCK",
+                                              "PLATFORM_", "COMPLEX_ID_NUM", "complex_id") if p.get(k)), "")
+            pts.append([round(ll[0], 4), round(ll[1], 4), name])
+        with open(rigs_path, "w") as fh:
+            json.dump({"generated": now.isoformat(), "source": "BOEM/BSEE OCS platforms", "rigs": pts}, fh,
+                      separators=(",", ":"))
+        log.info("rigs.json: %d platforms", len(pts))
+    else:
+        log.warning("rigs.json: no platform source answered; will retry next run")
 
 def _reefs(now, reefs_path, stale, bbox=(-94.5, 26.4, -87.5, 30.6)):
     if not stale(reefs_path):
