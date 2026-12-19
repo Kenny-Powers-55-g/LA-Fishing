@@ -252,9 +252,8 @@ function itemGone(k,id){const key=ikey(k,id);if(!ACCT.user||!ACCT.items||!ACCT.i
  ACCT.sb.from("oc_item_shares").delete().eq("owner",meId()).eq("kind",k).eq("item",String(id)).then(()=>{},()=>{})}
 function afterShare(){renderFriends();const pl=$("panel-log");if(pl&&!pl.hidden&&typeof renderLog==="function")renderLog();
  if(typeof render==="function"&&DATA&&sel&&DATA.spots.some(s=>s.id===sel&&s.user))render()}
-// A round badge with the first letter of a username, in a colour picked from the name
-function avatar(name,cls=""){const n=String(name||"?");let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;
- return`<span class="fava ${cls}" style="--h:${h}" aria-hidden="true">${esc(n.slice(0,1).toUpperCase())}</span>`}
+// A round badge with the first letter of a username
+function avatar(name,cls=""){const n=String(name||"?");return`<span class="fava ${cls}" aria-hidden="true">${esc(n.slice(0,1).toUpperCase())}</span>`}
 const agoTxt=t=>{const s=(Date.now()-t)/1e3;if(!isFinite(s))return"";if(s<3600)return`${Math.max(1,Math.round(s/60))} min ago`;if(s<86400)return`${Math.round(s/3600)} h ago`;
  const d=Math.round(s/86400);return d<=1?"yesterday":d<7?`${d} days ago`:new Date(t).toLocaleDateString([],{month:"short",day:"numeric"})};
 const resTag=r=>r==="caught"?`<span class="res caught">Caught</span>`:r==="slow"?`<span class="res slow">Slow</span>`:`<span class="res">Nothing</span>`;
@@ -477,7 +476,7 @@ function friendView(id){
  return`<div class="fview">
   <button type="button" class="linkbtn fback" data-fback>‹ All friends</button>
   <div class="fvtop">${avatar(ACCT.names[id],"big")}<span class="fmeta"><b class="fvname">${n}</b><span class="note">${since?`Friends since ${esc(since)}`:"Friend"}</span></span><button class="t danger" type="button" data-del="${id}">Remove</button></div>
-  <div class="fstats"><div><b>${spots.length}</b><span>spot${spots.length===1?"":"s"} shared</span></div><div><b>${catches.length}</b><span>trip${catches.length===1?"":"s"} shared</span></div><div><b>${catches.length?caught:"–"}</b><span>with fish</span></div></div>
+  <div class="lg-stats fstats"><div><b>${spots.length}</b><span>spot${spots.length===1?"":"s"} shared</span></div><div><b>${catches.length}</b><span>trip${catches.length===1?"":"s"} shared</span></div><div><b>${catches.length?caught:"–"}</b><span>with fish</span></div></div>
   <h4>${n} shares with you</h4>
   ${spots.length||catches.length?"":`<p class="note">${n} hasn't shared any spots or catches with you yet.</p>`}
   ${spots.length?`<div class="fsec"><div class="fsech"><span>Spots</span>${spots.length>1?`<button type="button" class="linkbtn" data-map="${id}">Show all on map</button>`:""}</div>${spotRows}</div>`:""}

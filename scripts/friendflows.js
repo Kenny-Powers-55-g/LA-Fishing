@@ -77,10 +77,10 @@ function state() {
       r.fulfill({ status: 200, contentType: T[f.split(".").pop()] || "application/octet-stream", body: fs.readFileSync(file) });
     });
     p.on("pageerror", e => errs.push(name + ": " + e.message));
-    await p.addInitScript(([tok, spots, log]) => { if (localStorage.getItem("oc-seeded")) return;
+    await p.addInitScript(([tok, spots, log, theme]) => { if (localStorage.getItem("oc-seeded")) return; localStorage.setItem("oc-theme", theme);
       localStorage.setItem("sb-qpbqepzdxkadmulkmfbj-auth-token", tok); localStorage.setItem("la-fish-myspots", spots); localStorage.setItem("la-fish-catches-v1", log);
       localStorage.setItem("oc-seeded", "1"); localStorage.setItem("oc-fseen", String(Date.parse("2026-12-14T06:00:00Z"))); },
-      [JSON.stringify({ access_token: JWT, refresh_token: "r", expires_in: 3600, expires_at: 4102444800, token_type: "bearer", user: USER }), JSON.stringify(MYSPOTS), JSON.stringify(MYLOG)]);
+      [JSON.stringify({ access_token: JWT, refresh_token: "r", expires_in: 3600, expires_at: 4102444800, token_type: "bearer", user: USER }), JSON.stringify(MYSPOTS), JSON.stringify(MYLOG), dark ? "dark" : "light"]);
     await p.goto("https://oc.test/map.html", { waitUntil: "load" }); await p.waitForTimeout(3000);
     for (const [label, fn] of steps) { await fn(p); await p.waitForTimeout(700); const f = path.join(OUT, `${name}-${label}.png`); await p.screenshot({ path: f }); shots.push(f);
       const ov = await p.evaluate(() => { const el = document.getElementById("friendsbody"), d = document.getElementById("sharedlg"); const w = x => x && x.scrollWidth > x.clientWidth + 1;
