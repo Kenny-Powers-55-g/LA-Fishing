@@ -20,7 +20,7 @@ async function acctPush(){
  // Another device may have saved since this one last read the account: merge its copy in first, so a device left
  // open for days doesn't overwrite what was saved elsewhere (lists are merged by id; this device's settings win).
  const cur=await ACCT.sb.from("oc_user_data").select("data,updated_at").eq("user_id",uid).maybeSingle();
- if(!cur.error&&cur.data&&cur.data.data&&cur.data.updated_at!==ACCT.seen){applyBlob(mergeBlobs(cur.data.data,localBlob(),true))}
+ if(!cur.error&&cur.data&&cur.data.data&&!sameTime(cur.data.updated_at,ACCT.seen)){applyBlob(mergeBlobs(cur.data.data,localBlob(),true))}
  const at=new Date().toISOString();
  const {error}=cur.error?cur:await ACCT.sb.from("oc_user_data").upsert({user_id:uid,data:localBlob(),updated_at:at});
  if(error){ACCT.state="err";ACCT.msg=/oc_user_data_size/.test(error.message||"")?"Your account is full (about 1 MB, roughly 650 logged trips). Download a backup under My catches, then delete old trips so your changes can be saved again."
@@ -28,15 +28,18 @@ async function acctPush(){
  else{ACCT.state="ok";ACCT.msg="";ACCT.last=Date.now();ACCT.seen=at;try{localStorage.removeItem("oc-dirty-"+uid)}catch(e){}}
  acctUI();
 }
+const sameTime=(a,b)=>a!=null&&b!=null&&Date.parse(a)===Date.parse(b);   // the database writes "+00:00", toISOString "Z"
 const pj=(v,d)=>{try{const x=v==null?d:JSON.parse(v);return Array.isArray(d)&&!Array.isArray(x)?d:x}catch(e){return d}};   // a list stays a list
 function mergeBlobs(remote,local,localWins){ // keep everything from both (first sign-in on a device, or unsaved changes)
+ // Ordered lists (my fish: the first is the fish shown; recent fish) keep the winning side's order, the other's extras after
+ const ord=(k,n)=>{const r=pj(remote[k],[]),l=pj(local[k],[]);return JSON.stringify([...new Set(localWins?[...l,...r]:[...r,...l])].slice(0,n))};
  const out=localWins?{...remote,...local}:{...local,...remote},byId=(a,b)=>{const m=new Map();for(const x of[...a,...b])if(x&&x.id!=null&&!m.has(String(x.id)))m.set(String(x.id),x);return[...m.values()]};
  out["la-fish-favs"]=JSON.stringify([...new Set([...pj(remote["la-fish-favs"],[]),...pj(local["la-fish-favs"],[])])]);
  out["la-fish-myspots"]=JSON.stringify(byId(pj(remote["la-fish-myspots"],[]),pj(local["la-fish-myspots"],[])));
  if(remote["oc-alerts"]||local["oc-alerts"])out["oc-alerts"]=JSON.stringify(byId(pj(remote["oc-alerts"],[]),pj(local["oc-alerts"],[])).slice(0,20));
  out["la-fish-catches-v1"]=JSON.stringify(byId(pj(remote["la-fish-catches-v1"],[]),pj(local["la-fish-catches-v1"],[])));
- if(remote["oc-myfish"]||local["oc-myfish"])out["oc-myfish"]=JSON.stringify([...new Set([...pj(remote["oc-myfish"],[]),...pj(local["oc-myfish"],[])])]);
- out["oc-recent-sp"]=JSON.stringify([...new Set([...pj(remote["oc-recent-sp"],[]),...pj(local["oc-recent-sp"],[])])].slice(0,6));
+ if(remote["oc-myfish"]||local["oc-myfish"])out["oc-myfish"]=ord("oc-myfish",12);
+ out["oc-recent-sp"]=ord("oc-recent-sp",6);
  return out;
 }
 function applyBlob(blob,keys=SYNC_KEYS){

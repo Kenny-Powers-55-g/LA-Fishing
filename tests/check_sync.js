@@ -48,6 +48,21 @@ const favs = st => JSON.parse(st.get("la-fish-favs") || "[]");
   const db2 = fakeServer(); C.a.ACCT.sb = db2.sb; await C.a.acctPull();
   if (db2.row && /old/.test(db2.row.data["la-fish-favs"] || "")) fail("another account's favourites were uploaded to this one");
 
+  // Switching fish on a signed-in device: the fish picked stays first in "my fish" (the fish the panel shows) after the
+  // save, also when the database writes its time as "+00:00" (so the save always merges the account copy in first)
+  const db3 = fakeServer(), up = db3.sb.from().upsert;
+  db3.sb = { from: () => ({ ...fakeServer().sb.from(), select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: db3.row ? { ...db3.row } : null, error: null }) }) }),
+    upsert: async r => { const e = await up(r); db3.row = { data: r.data, updated_at: r.updated_at.replace("Z", "+00:00") }; return e; } }) };
+  const D = device(db3, "u3");
+  D.store.set("oc-myfish", JSON.stringify(["grouper", "trout", "redfish"])); await D.a.acctPull();
+  D.store.set("oc-myfish", JSON.stringify(["trout", "grouper", "redfish"])); D.a.acctDirty(); await D.a.acctPush();
+  const mf = st => JSON.parse(st.get("oc-myfish") || "[]")[0];
+  if (mf(D.store) !== "trout") fail("the fish just picked was pushed back by the account copy: " + D.store.get("oc-myfish"));
+  if (JSON.parse(db3.row.data["oc-myfish"])[0] !== "trout") fail("the account kept the old first fish: " + db3.row.data["oc-myfish"]);
+  // a second device signing in for the first time keeps the account's first fish
+  const E = device(db3, "u3"); E.store.set("oc-myfish", JSON.stringify(["bass"])); await E.a.acctPull();
+  if (mf(E.store) !== "trout") fail("a first sign-in should keep the account's first fish: " + E.store.get("oc-myfish"));
+
   await wait();
   console.log(bad ? `${bad} problem(s)` : "account sync OK");
   process.exit(bad ? 1 : 0);

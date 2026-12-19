@@ -270,7 +270,11 @@ body.nv-calm .nv-key{font:800 17px/1 var(--font-ui,inherit)}
  /* home: the answer, the days, the tabs and the spot list; nothing else */
  .nvb main>:is(#welcome,#savedcard,#myfishcard),.nvb main>section:has(.panel-tabs){display:none!important}
  .nvb:not(.nv-open) main>#panel-fish{display:none!important}
- #bboffer,#bbnone,#bbmore,#bbnogo{display:none!important}
+ #bboffer,#bbmore{display:none!important}
+ /* nothing to list (wrong water for the fish, closed season, every spot too rough): say why and offer other fish */
+ .nvb #bbnone:not([hidden]){margin:10px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);line-height:1.5}
+ .nvb #bbnogo:not([hidden]){margin:10px 0 0}
+ .nvb #bbnone .bb-alt{display:inline-flex!important;align-items:center;gap:8px;width:auto!important;min-height:36px;margin:8px 6px 0 0!important;padding:4px 12px!important;border-radius:999px}
  .nvb #bblist{display:flex!important;flex-direction:column;gap:8px;margin:6px 0 0!important;padding:0!important;list-style:none}
  .nvb #bblist .bb-row{border:1px solid var(--line)!important;background:var(--surface)!important;border-radius:8px!important;box-shadow:none!important}
  .nvb #bblist .bb-row:hover{border-color:var(--line-strong)!important}
@@ -375,6 +379,7 @@ body.nv-calm.nv-keyon .hud{display:flex!important}
 /* the higher score passed over for your boat, under the answer */
 .bb-alt{display:block;width:100%;margin-top:10px;padding:9px 0 0;border:0;border-top:1px solid var(--con-line);background:none;color:var(--con-mu);font:500 13px/1.35 var(--font-ui);text-align:left;cursor:pointer}
 .bb-alt b{color:var(--con-ink);font-weight:700}
+.bb-alt b.score{color:var(--i)}                 /* a score badge keeps its own ink on its colour */
 .bb-alt:hover,.bb-alt:focus-visible{color:var(--con-ink)}
 .nvb #bbanswer .bb-alt{padding-right:40px}
 /* spot page: the forecast for the day picked in the day strip, above the "now" card */

@@ -908,7 +908,7 @@ function sheetInert(on){INERT.forEach(el=>el.inert=false);INERT=[];if(!on)return
  for(let el=$("spotsheet");el&&el!==document.body;el=el.parentElement)
   for(const sib of el.parentElement.children)if(sib!==el&&!sib.inert&&!["SCRIPT","STYLE","DIALOG","HEADER","NAV"].includes(sib.tagName)&&sib.id!=="bnav"&&sib.id!=="appear"){sib.inert=true;INERT.push(sib)}}
 // The answer card opens its spot like a list row
-document.addEventListener("click",e=>{const b=e.target.closest(".bb-ans,.bb-alt");if(!b)return;sp=b.dataset.k;sel=b.dataset.id;pick()});
+document.addEventListener("click",e=>{const b=e.target.closest(".bb-ans,.bb-alt");if(!b||!SP[b.dataset.k])return;sp=b.dataset.k;sel=b.dataset.id;pick()});
 // Skip link: move focus to the best spots without touching the address (the hash is a spot link)
 document.addEventListener("click",e=>{if(e.target.closest("#skiplink")){e.preventDefault();const b=$("bestbets");if(b){b.focus();b.scrollIntoView({block:"start"})}}});
 document.addEventListener("click",e=>{if(e.target.closest("#sheetback"))closeSheet();else if(e.target.closest("#sheetfish"))openPicker()});
