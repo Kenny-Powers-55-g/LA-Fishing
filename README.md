@@ -82,7 +82,9 @@ can only add or remove themselves, and each person can have at most 10 upcoming 
 Until `setup.sql` has been run again the button and the section simply don't show. **Invite links** are
 `map.html#add/<username>`: they open Friends ready to send that person a request (they still have to accept).
 
-**Sharing single spots and catches.** Besides "all my spots" and "my whole catch log", a person can share one saved
+**Sharing single spots and catches.** Friends → Activity → *Share* (or *Share catches with friends* in My catches)
+shares either *Everything* (all spots and the whole catch log, with only the friends ticked; this also turns off
+the default so new friends don't get it automatically) or several picked spots and catches at once. A person can also share one saved
 spot (from its page: *Share with friends*) or one catch (in My catches, the ••• menu) with just the friends they pick,
 or open a friend's page under Friends and tick which spots and catches that friend sees. Friends find them under
 Friends → Activity, can show a spot on the map and save it to their own spots. The table is `oc_item_shares` in

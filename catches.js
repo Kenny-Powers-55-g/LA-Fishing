@@ -152,7 +152,7 @@ function renderLog(){
  const sum=$("logSum");
  if(sum){const n=allLogs.length,c=allLogs.filter(L=>L.result==="caught").length,mon=localDate().slice(0,7),m=allLogs.filter(L=>String(L.date).startsWith(mon)).length;
   const big=allLogs.filter(L=>L.lenIn!=null).sort((x,y)=>y.lenIn-x.lenIn)[0];
-  sum.hidden=!n;sum.innerHTML=n?`<div class="lg-stats"><div><b>${n}</b><span>trip${n===1?"":"s"}</span></div><div><b>${c}</b><span>with fish</span></div><div><b>${m}</b><span>this month</span></div></div>
+  sum.hidden=!n;sum.innerHTML=n?`<div class="lg-stats"><div><b>${n}</b><span>trip${n===1?"":"s"}</span></div><div><b>${c}</b><span>with fish</span></div><div><b>${m}</b><span>this month</span></div></div>${acctCfg()?`<button type="button" class="t lg-share" data-sharemany="pick">Share catches with friends</button>`:""}
    ${big?`<p class="note lg-best">Biggest: <b>${esc(spNm(big.sp))} ${esc(big.lenIn)} in</b> at ${esc(spotNm(big.spot))} · ${esc(niceDate(big.date))}</p>`:""}`:""}
  // Past baits to pick from (the most recent first)
  {const bl=$("baitlist");if(bl){const seen=[];for(const L of logs){const v=(L.bait||"").trim();if(v&&!seen.some(x=>x.toLowerCase()===v.toLowerCase()))seen.push(v)}

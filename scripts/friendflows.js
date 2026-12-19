@@ -53,9 +53,11 @@ function state() {
         if (u.pathname === "/rest/v1/rpc/oc_friend_data") return j(r, S.fdata);
         if (u.pathname.startsWith("/rest/v1/rpc/")) return j(r, /pending|upcoming|friends|links/.test(u.pathname) ? [] : null);
         const t = u.pathname.replace("/rest/v1/", "");
-        if (t === "oc_profiles") { const all = [{ user_id: ME, username: "me_fishes", share_spots: false, share_catches: false }, { user_id: BOB, username: "bayou_bob" }, { user_id: CAL, username: "cal_casts" }, { user_id: DEE, username: "dee_drifts" }];
+        if (t === "oc_profiles" && M === "PATCH") { S.writes.push("defaults " + r.request().postData()); return j(r, undefined, 204); }
+        if (t === "oc_profiles") { const all = [{ user_id: ME, username: "me_fishes", share_spots: true, share_catches: false }, { user_id: BOB, username: "bayou_bob" }, { user_id: CAL, username: "cal_casts" }, { user_id: DEE, username: "dee_drifts" }];
           const rows = filt(u, all); return j(r, one ? rows[0] || null : rows); }
         if (t === "oc_friends") return j(r, S.links);
+        if (t === "oc_shares" && M === "POST") { for (const x of [].concat(JSON.parse(r.request().postData() || "[]"))) S.writes.push(`all ${x.spots && x.catches ? "on" : "off"} -> ${x.viewer.slice(0, 1)}`); return j(r, undefined, 201); }
         if (t === "oc_item_shares") {
           if (M === "GET") return j(r, S.items);
           if (M === "POST") { const add = JSON.parse(r.request().postData() || "[]"); for (const x of [].concat(add)) { S.writes.push("share " + x.kind + " " + x.item + " -> " + x.viewer.slice(0, 1));
@@ -100,6 +102,10 @@ function state() {
     ["picked", async p => { await p.check('#shbody [data-pk="catch"][data-pid="c1"]'); await p.click("#shbody [data-shsave]"); }],
     ["unpicked", p => p.click('#friendsbody [data-unpick^="spot|uaaa1"]')],
     ["sharenew", async p => { await p.click("#friendsbody [data-fback]"); await p.click("#friendsbody [data-ftab=feed]"); await p.click("#friendsbody [data-fsharenew]"); }],
+    ["everything", async p => { await p.uncheck('#shbody [data-shf="' + CAL + '"]'); await p.check('#shbody [data-shf="' + BOB + '"]'); await p.click("#shbody [data-shsave]"); }],
+    ["choose", async p => { await p.click("#friendsbody [data-fsharenew]"); await p.check('#shbody input[value="pick"]'); await p.click('#shbody [data-siall="catch"]'); await p.check('#shbody [data-sik="spot"][data-sid="uaaa2"]'); await p.check('#shbody [data-shf="' + CAL + '"]'); }],
+    ["chosen", p => p.click("#shbody [data-shsave]")],
+    ["logmany", async p => { await openLog(p); await p.click("#logSum [data-sharemany]"); }],
     ["logshare", async p => { await p.keyboard.press("Escape"); await openLog(p); await p.click('#logList .log-item:has([data-logshare="c2"]) summary'); await p.click('#logList .lg-pop [data-logshare="c2"]'); }],
     ["logshared", async p => { await p.check('#shbody [data-shf="' + CAL + '"]'); await p.click("#shbody [data-shsave]"); }],
   ];
