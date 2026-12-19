@@ -121,7 +121,7 @@ function acctUI(){
   const t=ACCT.state==="busy"?"Saving to your account…":ACCT.state==="err"?"Account sync problem":"Signed in: saved to your account";b.title=t;b.setAttribute("aria-label",t)}
  else{b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="lbl">Sign in</span>`;
   b.title="Sign in to save your spots and catches to an account";b.setAttribute("aria-label","Sign in")}
- {const n=u?ACCT.links.filter(r=>r.status==="pending"&&r.addressee===u.id).length:0;for(const id of ["frbadge","frbadge2"]){const fb=$(id);if(fb){fb.hidden=!n;fb.textContent=n}}}
+ {const n=u?ACCT.links.filter(r=>r.status==="pending"&&r.addressee===u.id).length+newShared():0;for(const id of ["frbadge","frbadge2"]){const fb=$(id);if(fb){fb.hidden=!n;fb.textContent=n}}}
  const pt=$("privtop"),pb=$("privbackup");
  if(pt)pt.textContent=u&&ACCT.profile&&ACCT.profile.share_catches?"Saved to your account and this device. You share this log with your friends (species, spot, date and result only; never notes, sizes, counts, bait or photos). Turn that off under your account. Use this to see how the score matched days you actually caught fish."
   :u?"Saved to your account and this device. Only you can see your catches, counts and locations. Use this to see how the score matched days you actually caught fish."
@@ -163,7 +163,7 @@ async function loadSocial(){
   for(const x of r.data||[])ACCT.names[x.user_id]=x.username}
  for(const x of ACCT.fdata)ACCT.names[x.user_id]=x.username;
  await loadTrips();
- ACCT.social="ok";ACCT.smsg="";
+ ACCT.social="ok";ACCT.smsg="";ACCT.socialAt=Date.now();if(!($("panel-friends")&&!$("panel-friends").hidden))ACCT.fseen=null;
  refreshFriendLayer();acctUI();renderFriends();
 }
 function clearSocial(){ACCT.profile=null;ACCT.links=[];ACCT.fdata=[];ACCT.trips=[];ACCT.going=[];ACCT.shares={};ACCT.items={};ACCT.fview=null;ACCT.names={};ACCT.social="idle";refreshFriendLayer();renderFriends()}
@@ -227,6 +227,9 @@ async function friendRequest(name){
  ACCT.names[p.user_id]=p.username;await loadSocial();
  frMsg(`Request sent. You'll be friends once ${n} accepts.`);
 }
+// How many spots and catches friends picked for me since Activity was last opened on this device (for the Friends badge)
+function newShared(){let seen=0;try{seen=+localStorage.getItem("oc-fseen")||0}catch(e){}
+ let n=0;for(const f of ACCT.fdata||[])for(const x of Array.isArray(f.items)?f.items:[])if(x&&Date.parse(x.at)>seen)n++;return Math.min(n,99)}
 // What I share with one friend: their own setting if I made one, otherwise my defaults
 const myShare=id=>{const o=ACCT.shares[id],P=ACCT.profile||{};return o?{spots:o.spots,catches:o.catches,custom:true}:{spots:!!P.share_spots,catches:!!P.share_catches,custom:false}};
 function friendIds(){const me=meId();return ACCT.links.filter(r=>r.status==="accepted").map(r=>r.requester===me?r.addressee:r.requester)
@@ -411,10 +414,12 @@ function friendsHTML(){
  if(ACCT.fview)return top+strip+friendView(ACCT.fview);
  const tab=["feed","trips","friends"].includes(ACCT.ftab)?ACCT.ftab:"feed",nTrips=(ACCT.trips||[]).filter(t=>t.day>=localDate()).length;
  const seg=`<div class="fseg" role="tablist" aria-label="Friends sections">${[["feed","Activity"],["trips",`Trips${nTrips?` <span class="fn">${nTrips}</span>`:""}`],["friends",`Friends${fr.length?` <span class="fn">${fr.length}</span>`:""}${out.length?` <span class="fn wait" title="Requests waiting">+${out.length}</span>`:""}`]]
-  .map(([k,l])=>`<button type="button" role="tab" data-ftab="${k}" aria-selected="${k===tab}"${k===tab?' class="on"':""}>${l}</button>`).join("")}</div>`;
+  .map(([k,l])=>`<button type="button" role="tab" data-ftab="${k}" aria-selected="${k===tab}"${k===tab?' class="on"':""}>${l}</button>`).join("")}<button type="button" class="frefresh" data-frefresh title="${ACCT.socialAt?"Updated "+esc(agoTxt(ACCT.socialAt)):"Refresh"}" aria-label="Refresh friends"><span aria-hidden="true">↻</span></button></div>`;
  let body="";
  if(tab==="feed")body=activityHTML(fr);
- else if(tab==="trips")body=tripsHTML(fr)||`<p class="note">Trips with friends aren't switched on yet.</p>`;
+ else if(tab==="trips"){const cur=!ACCT.noTrips&&fr.length&&DATA&&DATA.spots.find(x=>x.id===sel);
+  body=(cur?`<div class="fcta"><span><b>Plan a trip</b><span class="note">${esc(SP[sp]?.name||"")} at ${esc(cur.name)}. Friends see it and can say they're in. To plan somewhere else, open that spot first.</span></span><button type="button" class="t on" data-plantrip="${esc(cur.id)}">Plan</button></div>`:"")
+   +(tripsHTML(fr)||`<p class="note">Trips with friends aren't switched on yet.</p>`)}
  else{
   const fsp=friendSpots().length;
   body=`${out.map(r=>`<div class="frow"><span class="fwho">${avatar(ACCT.names[r.addressee])}<span>Waiting for <b>${nm(r.addressee)}</b> to accept</span></span><button class="t" type="button" data-del="${r.addressee}">Cancel</button></div>`).join("")}
@@ -422,7 +427,8 @@ function friendsHTML(){
      const mine=Object.values(ACCT.items).filter(s=>s.has(id)).length;
      const theirs=ns||nc?[ns?`${ns} spot${ns===1?"":"s"}`:"",nc?`${nc} catch${nc===1?"":"es"}`:""].filter(Boolean).join(" and "):"nothing yet";
      const yours=[S.spots?"all spots":"",S.catches?"all catches":"",mine?`${mine} picked`:""].filter(Boolean).join(", ")||"nothing";
-     return`<button type="button" class="fline" data-fview="${id}">${avatar(ACCT.names[id])}<span class="fmeta"><b>${nm(id)}</b><span class="note">Shares ${theirs} with you · You share ${yours}</span></span><span class="chev" aria-hidden="true">›</span></button>`}).join("")}</div>`
+     const last=fCatches(f).map(L=>L.date).sort().pop();
+     return`<button type="button" class="fline" data-fview="${id}">${avatar(ACCT.names[id])}<span class="fmeta"><b>${nm(id)}</b><span class="note">Shares ${theirs} with you · You share ${yours}</span>${last?`<span class="flast">Last trip ${esc(niceDate(last))}</span>`:""}</span><span class="chev" aria-hidden="true">›</span></button>`}).join("")}</div>`
     :`<div class="empty-cta"><span class="note">No friends yet. Send them an invite link, or ask for their username.</span><button type="button" class="t on" data-invite>Invite a friend</button></div>`}
    ${fsp?`<button class="t fmapall" type="button" data-mapall>Show friends' spots on the map (${fsp})</button>`:""}
    <h4 id="fraddh">Add a friend</h4>
@@ -445,7 +451,7 @@ function activityHTML(fr){
    rows.push({t:Date.parse(L.date+"T12:00:00"),f,k:"catch",it:L})}
  rows.sort((a,b)=>b.t-a.t);
  // Since the last time the activity was looked at (on this device), for the "New" tags
- if(ACCT.fseen==null){let v=0;try{v=+localStorage.getItem("oc-fseen")||0}catch(e){}ACCT.fseen=v;try{localStorage.setItem("oc-fseen",String(Date.now()))}catch(e){}}
+ if(ACCT.fseen==null){let v=0;try{v=+localStorage.getItem("oc-fseen")||0}catch(e){}ACCT.fseen=v;try{localStorage.setItem("oc-fseen",String(Date.now()))}catch(e){}setTimeout(acctUI,0)}
  const filt=["all","spot","catch"].includes(ACCT.ffilt)?ACCT.ffilt:"all",shown=rows.filter(r=>filt==="all"||r.k===filt);
  const cta=`<div class="fcta"><span><b>Share with friends</b><span class="note">Everything, or the spots and catches you pick, with only the friends you choose.</span></span><button type="button" class="t on" data-fsharenew>Share</button></div>`;
  const chips=rows.length?`<div class="fchips" role="group" aria-label="Show">${[["all","Everything"],["spot","Spots"],["catch","Catches"]].map(([k,l])=>`<button type="button" data-ffilt="${k}" aria-pressed="${k===filt}"${k===filt?' class="on"':""}>${l}</button>`).join("")}</div>`:"";
@@ -520,6 +526,7 @@ function wireFriends(el){
  const ik=el.querySelector("[data-invskip]");if(ik)ik.onclick=()=>{clearInvite();renderFriends()};
  wireTrips(el);
  const top=()=>{const h=el.closest("section");if(h&&h.getBoundingClientRect().top<0)h.scrollIntoView({block:"start"})};
+ const rf=el.querySelector("[data-frefresh]");if(rf)rf.onclick=async()=>{rf.disabled=true;rf.classList.add("spin");await loadSocial()};
  el.querySelectorAll("[data-ftab]").forEach(b=>b.onclick=()=>{ACCT.ftab=b.dataset.ftab;renderFriends();const t=el.querySelector(`[data-ftab="${ACCT.ftab}"]`);if(t)t.focus()});
  el.querySelectorAll("[data-ffilt]").forEach(b=>b.onclick=()=>{ACCT.ffilt=b.dataset.ffilt;renderFriends()});
  el.querySelectorAll("[data-fview]").forEach(b=>b.onclick=()=>{ACCT.fview=ACCT.fview===b.dataset.fview?null:b.dataset.fview;renderFriends();top();ocEvent("friends:view")});

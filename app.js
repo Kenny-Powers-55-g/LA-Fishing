@@ -1803,9 +1803,12 @@ async function load(isRefresh){
   };
   if(dIn.value&&+dIn.value>0)$("depthHint").textContent=`Scoring with ${dIn.value} ft`;
   // Private catch log
-  $("lognew").onclick=()=>{logFormOpen(true);const a=$("logSp"),b=$("logSpot");if(a&&!a.dataset.touched&&SP[sp])a.value=sp;if(b&&!b.dataset.touched&&sel)b.value=sel;
+  $("lognew").onclick=()=>{logFormOpen(true);if(LOG_EDIT!=null)setLogEdit(null);const a=$("logSp"),b=$("logSpot");if(a&&!a.dataset.touched&&SP[sp])a.value=sp;if(b&&!b.dataset.touched&&sel)b.value=sel;
    $("logDate").value=localDate();sharePreview();baitHint();$("logwrap").scrollIntoView({behavior:"smooth",block:"start"});const c=$("logForm").querySelector(".resbtns .on");if(c)setTimeout(()=>c.focus({preventScroll:true}),300)};
-  $("logCancel").onclick=()=>{logFormOpen(false);$("lognew").focus()};
+  $("logCancel").onclick=()=>{const was=LOG_EDIT;logFormOpen(false);
+   if(was!=null){for(const id of ["logLen","logLbs","logKept","logRel","logBait","logNotes","logPhoto","logDepth"])$(id).value="";$("logPhotoPrev").innerHTML="";
+    const it=document.querySelector(`#logList [data-logid="${CSS.escape(String(was))}"]`);if(it){it.scrollIntoView({block:"center"});return}}
+   $("lognew").focus()};
   $("logSp").addEventListener("change",baitHint);
   $("logForm").querySelector(".resbtns").onclick=e=>{const b=e.target.closest("[data-res]");if(!b)return;
    $("logResult").value=b.dataset.res;b.parentNode.querySelectorAll("[data-res]").forEach(x=>{const on=x===b;x.classList.toggle("on",on);x.setAttribute("aria-checked",on)});sharePreview()};
@@ -1822,7 +1825,7 @@ async function load(isRefresh){
   addEventListener("online",()=>flushReports());
   setTimeout(()=>flushReports(),4000);       // anything saved while there was no signal
   $("logForm").onsubmit=e=>{
-   e.preventDefault();ocEvent("catch:logged");
+   e.preventDefault();ocEvent(LOG_EDIT!=null?"catch:edited":"catch:logged");
    const spv=$("logSp").value, spotId=$("logSpot").value;
    const spot=DATA.spots.find(s=>s.id===spotId);
    const depthV=$("logDepth").value===""?null:+$("logDepth").value;
@@ -1843,17 +1846,25 @@ async function load(isRefresh){
     lenIn:nv("logLen"),lbs:nv("logLbs"),kept:nv("logKept"),released:nv("logRel"),bait:($("logBait").value||"").trim().slice(0,60),
     notes:($("logNotes").value||"").slice(0,240),scoreAtLog,snap,factors,cond,na,est,photo:!!photoFile,savedAt:new Date().toISOString()};
    // Anonymous community report: only the fish, the big area, the result and how the readings graded
-   const shareTo=$("logShare").checked&&!$("anonShare").hidden?shareArea(spot,isToday,factors):null;
+   const shareTo=LOG_EDIT==null&&$("logShare").checked&&!$("anonShare").hidden?shareArea(spot,isToday,factors):null;
    if(shareTo){entry.shared=shareTo;queueReport({sp:spv,region:shareTo,result:entry.result,score:scoreAtLog,factors})}
-   const arr=getLogs();arr.push(entry);saveLogs(arr);
+   // Editing: keep the entry's id, when it was saved, and its stored readings if the fish, spot and day are the same
+   // (readings are only known for the day itself); a new photo replaces the old one
+   const editing=LOG_EDIT!=null?getLogs().find(x=>String(x.id)===String(LOG_EDIT)):null;
+   if(editing){entry.id=editing.id;entry.savedAt=editing.savedAt||entry.savedAt;entry.editedAt=new Date().toISOString();entry.shared=editing.shared||null;
+    if(editing.sp===entry.sp&&editing.spot===entry.spot&&editing.date===entry.date&&editing.scoreAtLog!=null)
+     Object.assign(entry,{scoreAtLog:editing.scoreAtLog,snap:editing.snap,factors:editing.factors,cond:editing.cond,na:editing.na,est:editing.est});
+    if(!photoFile)entry.photo=editing.photo;else if(PHOTO_URLS[entry.id]){URL.revokeObjectURL(PHOTO_URLS[entry.id]);delete PHOTO_URLS[entry.id]}}
+   const arr=getLogs();if(editing){const i=arr.findIndex(x=>String(x.id)===String(editing.id));arr[i]=entry}else arr.push(entry);saveLogs(arr);
    if(!ACCT.user)keepStorage();
    const done=ok=>{const w=ACCT.user?"Saved to your account.":"Saved on this device only."+(storageAtRisk()?" On iPhone, add OceanCast to your Home Screen or download a backup now and then, or Safari may clear it after a week away.":"");
-    $("logMsg").textContent=(isToday?w:w+" No model score is stored for past dates.")+(photoFile?(ok?" Photo saved on this device.":" The photo couldn't be saved."):"")
+    $("logMsg").textContent=(editing?"Changes saved. ":"")+(isToday||editing&&entry.scoreAtLog!=null?w:w+" No model score is stored for past dates.")+(photoFile?(ok?" Photo saved on this device.":" The photo couldn't be saved."):"")
      +(shareTo?` Sharing it anonymously with the ${areaName(shareTo)} area…`:"");
     if(shareTo)flushReports().then(n=>{const m=$("logMsg");if(!m.textContent.includes("anonymously"))return;
      m.textContent=m.textContent.replace(/ Sharing it anonymously.*$/,n.sent?` Shared anonymously with the ${areaName(shareTo)} area. Thank you!`:n.left?" It will be shared anonymously when you're back online.":" It couldn't be shared this time.")});
     for(const id of ["logLen","logLbs","logKept","logRel","logBait","logNotes","logPhoto"])$(id).value="";$("logPhotoPrev").innerHTML="";$("logLen").dispatchEvent(new Event("input"));
-    logFormOpen(false);renderLog();const m=$("logMsg");if(m)m.scrollIntoView({behavior:"smooth",block:"center"})};
+    logFormOpen(false);renderLog();const it=editing&&document.querySelector(`#logList [data-logid="${CSS.escape(String(entry.id))}"]`);
+    if(it){it.classList.add("lg-flash");it.scrollIntoView({behavior:"smooth",block:"center"})}else{const m=$("logMsg");if(m)m.scrollIntoView({behavior:"smooth",block:"center"})}};
    if(photoFile)savePhoto(entry.id,photoFile).then(()=>done(true),()=>{const a2=getLogs();const L2=a2.find(x=>x.id===entry.id);if(L2){L2.photo=false;saveLogs(a2)}done(false)});
    else done(true);
   };

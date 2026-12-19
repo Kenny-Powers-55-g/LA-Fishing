@@ -17,7 +17,9 @@ const JWT = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub: ME, exp: 410244
 const NOW = Date.parse("2026-12-14T16:00:00Z"), hAgo = h => new Date(NOW - h * 36e5).toISOString();
 const MYSPOTS = [{ id: "uaaa1", name: "Back of Lake Boudreaux", lat: 29.36, lon: -90.68, depth_ft: 4 }, { id: "uaaa2", name: "Pipeline crossing", lat: 29.25, lon: -90.66, depth_ft: 9 }];
 const MYLOG = [{ id: "c1", sp: "redfish", spot: "cocodrie", date: "2026-12-13", result: "caught", scoreAtLog: 78, lenIn: 26, notes: "under the birds" },
-  { id: "c2", sp: "trout", spot: "uaaa2", date: "2026-12-10", result: "slow", scoreAtLog: 52 }];
+  { id: "c2", sp: "trout", spot: "uaaa2", date: "2026-12-10", result: "slow", scoreAtLog: 52 },
+  { id: "c3", sp: "redfish", spot: "cocodrie", date: "2026-11-22", result: "caught", lenIn: 29, bait: "gold spoon" },
+  { id: "c4", sp: "trout", spot: "cocodrie", date: "2026-11-08", result: "none" }];
 function state() {
   return {
     items: [{ owner: ME, viewer: BOB, kind: "spot", item: "uaaa1" }],
@@ -108,6 +110,13 @@ function state() {
     ["logmany", async p => { await openLog(p); await p.click("#logSum [data-sharemany]"); }],
     ["logshare", async p => { await p.keyboard.press("Escape"); await openLog(p); await p.click('#logList .log-item:has([data-logshare="c2"]) summary'); await p.click('#logList .lg-pop [data-logshare="c2"]'); }],
     ["logshared", async p => { await p.check('#shbody [data-shf="' + CAL + '"]'); await p.click("#shbody [data-shsave]"); }],
+    ["logtop", async p => { await p.evaluate(() => { const m = document.getElementById("main"); if (m) m.scrollTop = 0; scrollTo(0, 0); document.getElementById("logSum").scrollIntoView(); }); }],
+    ["logedit", async p => { await p.click('#logList .log-item:has([data-logedit="c2"]) summary'); await p.click('#logList .lg-pop [data-logedit="c2"]'); }],
+    ["logedited", async p => { await p.click('#logForm [data-res="caught"]'); await p.evaluate(() => document.querySelector("#logForm details.logmore").open = true); await p.fill("#logLen", "18"); await p.click("#logSave");
+      const c2 = await p.evaluate(() => JSON.parse(localStorage.getItem("la-fish-catches-v1")).find(x => x.id === "c2"));
+      const n = await p.evaluate(() => JSON.parse(localStorage.getItem("la-fish-catches-v1")).length);
+      if (c2.result !== "caught" || c2.lenIn !== 18 || c2.spot !== "uaaa2" || c2.scoreAtLog !== 52 || n !== 4) errs.push("edit didn't save right: " + JSON.stringify(c2) + " count " + n); }],
+    ["tripsplan", async p => { await openFriends(p); await p.click('#friendsbody [data-ftab="trips"]'); }],
   ];
   for (const [n, o] of [["desk", desk], ["phone", phone]]) for (const dark of [false, true]) await run(`${n}-${dark ? "dark" : "light"}`, o, dark, steps);
   console.log("screenshots:", shots.length, "errors:", errs.length ? "\n " + errs.join("\n ") : "none");

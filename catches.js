@@ -26,10 +26,11 @@ async function showLogPhotos(root){for(const el of root.querySelectorAll("[data-
 function rescore(L){if(!L.cond||!isFish(L.sp))return null;const was=TUNE_ON;TUNE_ON=false;COMM_PLAIN=true;
  try{const r=scoreC(L.sp,L.cond,{not_applicable:L.na||[],estimated:L.est||[]},Date.parse(L.savedAt)||Date.now());return r.gate?null:r.total}catch(e){return null}finally{TUNE_ON=was;COMM_PLAIN=false}}
 // Open the catch form already filled in for this fish and spot
-function quickLog(spId,spotId){setMapFull(false);showPanel("log");logFormOpen(true);
+function quickLog(spId,spotId){setMapFull(false);showPanel("log");logFormOpen(true);if(LOG_EDIT!=null)setLogEdit(null);
  setTimeout(()=>{const a=$("logSp"),b=$("logSpot");if(SP[spId])a.value=spId;if(DATA.spots.some(x=>x.id===spotId))b.value=spotId;$("logDate").value=localDate();sharePreview();renderCommunity();
   $("logForm").scrollIntoView({behavior:"smooth",block:"start"});const c=$("logForm").querySelector(".resbtns .on");if(c)c.focus({preventScroll:true})},60)}
 const LOG_KEY="la-fish-catches-v1";
+let LOG_EDIT=null;      // the id of the catch being edited in the form, or null for a new one
 // The log can arrive from another device or a backup file, so each entry is cleaned when read
 function cleanLog(L,i){if(!L||typeof L!=="object")return null;
  const num=v=>v==null||v===""||!isFinite(+v)?null:+v,pos=v=>{const n=num(v);return n==null||n<0?null:n},txt=(v,n)=>v==null?v:String(v).slice(0,n),S=L.snap&&typeof L.snap==="object"?L.snap:null;
@@ -83,7 +84,7 @@ function shareState(){
  const area=areaOfC(spot),A=AREAS.find(a=>a.k===area);if(!A)return{why:"This spot isn't in one of the seven areas, so it can't be shared."};
  return{ok:true,A,sp:SP[spv]}}
 function sharePreview(){
- const box=$("anonShare");if(!box)return;box.hidden=!shareOn()||!DATA;if(box.hidden)return;
+ const box=$("anonShare");if(!box)return;box.hidden=!shareOn()||!DATA||LOG_EDIT!=null;if(box.hidden)return;
  const cb=$("logShare"),st=shareState(),el=$("logShareWhat");
  let pref=false;try{pref=localStorage.getItem(SHARE_KEY)==="1"}catch(e){}
  if(!cb.dataset.init){cb.checked=pref;cb.dataset.init="1"}
@@ -129,7 +130,22 @@ const niceDate=d=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(d||"");if(!m)return d|
 function baitHint(){const b=$("logBait"),k=$("logSp")&&$("logSp").value;if(!b)return;
  const last=getLogs().slice().reverse().find(L=>L.sp===k&&L.bait);b.placeholder=last?`Last time: ${last.bait}`:"e.g. live shrimp under a popping cork"}
 // The catch form opens on demand ("+ Log a catch"), so your history comes first
-function logFormOpen(open){const w=$("logwrap"),b=$("lognew");if(!w)return;w.hidden=!open;if(b){b.hidden=open;b.setAttribute("aria-expanded",open)}
+// Editing a saved catch: the same form, filled in. LOG_EDIT is the id being edited, or null for a new catch.
+function setLogEdit(L){LOG_EDIT=L?L.id:null;const h=$("logwrap");if(h)h.classList.toggle("editing",!!L);
+ const sv=$("logSave");if(sv)sv.textContent=L?"Save changes":"Save catch";
+ const t=$("logEditT");if(t){t.hidden=!L;t.textContent=L?`Editing ${SP[L.sp]?.name||"catch"} · ${niceDate(L.date)}`:""}
+ const an=$("anonShare");if(an&&L)an.hidden=true;else if(an&&!L)sharePreview()}
+function editLog(id){const L=getLogs().find(x=>String(x.id)===String(id));if(!L)return;
+ logFormOpen(true);setLogEdit(L);
+ const set=(i,v)=>{const el=$(i);if(el)el.value=v==null?"":v};
+ if(SP[L.sp])set("logSp",L.sp);if(DATA.spots.some(x=>x.id===L.spot))set("logSpot",L.spot);
+ set("logDate",L.date);set("logDepth",L.depth);set("logLen",L.lenIn);set("logLbs",L.lbs);set("logKept",L.kept);set("logRel",L.released);set("logBait",L.bait);set("logNotes",L.notes);
+ const pv=$("logPhotoPrev");if(pv)pv.innerHTML=L.photo&&PHOTO_URLS[L.id]?`<img alt="Current photo" src="${PHOTO_URLS[L.id]}">`:"";
+ const rb=$("logForm").querySelector(`[data-res="${L.result}"]`);if(rb)rb.click();
+ const more=$("logForm").querySelector("details.logmore");if(more&&(L.lenIn!=null||L.lbs!=null||L.kept!=null||L.released!=null||L.bait||L.notes))more.open=true;
+ $("logLen").dispatchEvent(new Event("input"));baitHint();
+ setTimeout(()=>{$("logwrap").scrollIntoView({behavior:"smooth",block:"start"})},40)}
+function logFormOpen(open){const w=$("logwrap"),b=$("lognew");if(!w)return;w.hidden=!open;if(!open&&LOG_EDIT!=null)setLogEdit(null);if(b){b.hidden=open;b.setAttribute("aria-expanded",open)}
  if(open){const m=$("logMsg");if(m)m.textContent=""}}
 function renderLog(){
  if(!DATA)return;
@@ -153,7 +169,17 @@ function renderLog(){
  if(sum){const n=allLogs.length,c=allLogs.filter(L=>L.result==="caught").length,mon=localDate().slice(0,7),m=allLogs.filter(L=>String(L.date).startsWith(mon)).length;
   const big=allLogs.filter(L=>L.lenIn!=null).sort((x,y)=>y.lenIn-x.lenIn)[0];
   sum.hidden=!n;sum.innerHTML=n?`<div class="lg-stats"><div><b>${n}</b><span>trip${n===1?"":"s"}</span></div><div><b>${c}</b><span>with fish</span></div><div><b>${m}</b><span>this month</span></div></div>${acctCfg()?`<button type="button" class="t lg-share" data-sharemany="pick">Share catches with friends</button>`:""}
-   ${big?`<p class="note lg-best">Biggest: <b>${esc(spNm(big.sp))} ${esc(big.lenIn)} in</b> at ${esc(spotNm(big.spot))} · ${esc(niceDate(big.date))}</p>`:""}`:""}
+   ${big&&n<3?`<p class="note lg-best">Biggest: <b>${esc(spNm(big.sp))} ${esc(big.lenIn)} in</b> at ${esc(spotNm(big.spot))} · ${esc(niceDate(big.date))}</p>`:""}
+   ${(()=>{if(n<3)return"";
+    // Your records: catch rate, the spot that's worked best (2+ trips), and the biggest of each fish
+    const by={};for(const L of allLogs){const o=by[L.spot]=by[L.spot]||{n:0,c:0};o.n++;if(L.result==="caught")o.c++}
+    const best=Object.entries(by).filter(([,o])=>o.n>=2&&o.c).sort((a,b)=>b[1].c/b[1].n-a[1].c/a[1].n||b[1].n-a[1].n)[0];
+    const pb={};for(const L of allLogs)if(L.lenIn!=null&&(!pb[L.sp]||L.lenIn>pb[L.sp].lenIn))pb[L.sp]=L;
+    const pbs=Object.values(pb).sort((a,b)=>b.lenIn-a.lenIn).slice(0,6);
+    return`<div class="lg-rec"><div class="lg-rech">Your records</div><ul>
+     <li><span>Catch rate</span><b>${Math.round(100*c/n)}%</b><em>${c} of ${n} trips had fish</em></li>
+     ${best?`<li><span>Best spot</span><b>${esc(spotNm(best[0]))}</b><em>fish on ${best[1].c} of ${best[1].n} trips</em></li>`:""}
+     ${pbs.map(L=>`<li><span>Biggest ${esc(spNm(L.sp))}</span><b>${esc(L.lenIn)} in</b><em>${esc(niceDate(L.date))}</em></li>`).join("")}</ul></div>`})()}`:""}
  // Past baits to pick from (the most recent first)
  {const bl=$("baitlist");if(bl){const seen=[];for(const L of logs){const v=(L.bait||"").trim();if(v&&!seen.some(x=>x.toLowerCase()===v.toLowerCase()))seen.push(v)}
   bl.innerHTML=seen.slice(0,12).map(v=>`<option value="${esc(v)}">`).join("");baitHint()}}
@@ -168,16 +194,21 @@ function renderLog(){
  if(!logs.length){list.innerHTML=`<div class="empty-cta"><span class="note">No catches yet. Log each trip, even the slow ones, and this page learns which conditions work for you.</span><button type="button" class="t on" data-firstcatch>Log your first catch</button></div>`}
  else if(!shown.length){list.innerHTML=`<p class="note">No catches match. <button type="button" class="linkbtn" data-lgclear>Show all</button></p>`}
  else{
+  // Grouped by month, newest first, each with its trips and how many had fish
+  const monKey=L=>String(L.date).slice(0,7),monN={};for(const L of shown){const k=monKey(L);monN[k]=monN[k]||{n:0,c:0};monN[k].n++;if(L.result==="caught")monN[k].c++}
+  let lastMon=null;
   list.innerHTML=shown.map(L=>{
+   const mk=monKey(L),mh=mk!==lastMon?(lastMon=mk,(()=>{const m=/^(\d{4})-(\d\d)$/.exec(mk),M=monN[mk];
+    return`<div class="lg-mon"><b>${m?new Date(+m[1],+m[2]-1,1).toLocaleDateString([],{month:"long",year:"numeric"}):"No date"}</b><span>${M.n} trip${M.n===1?"":"s"} · ${M.c} with fish</span></div>`})()):"";
    const res=L.result==="caught"?"Caught":L.result==="slow"?"Slow":"Nothing";
    const S=L.snap||{},cond=[S.temp!=null?`${S.temp}°F water`:"",S.tide?`${S.tide.toLowerCase()} tide`:"",S.wind!=null?`wind ${S.wind} mph`:"",S.pres?"pressure "+S.pres.toLowerCase():"",S.clar?S.clar.toLowerCase()+" water":""].filter(Boolean).join(" · ");
    const fish=[L.lenIn!=null?`biggest ${L.lenIn} in`:"",L.lbs!=null?`${L.lbs} lb`:"",L.kept!=null?`${L.kept} kept`:"",L.released!=null?`${L.released} released`:"",L.amount||""].filter(Boolean).join(" · ");
    const now=rescore(L),rs=now!=null&&L.scoreAtLog!=null&&now!==L.scoreAtLog?` <span class="note" title="What today's scoring says about this trip">(today's model: ${now})</span>`:"";
-   return`<div class="log-item">${L.photo?`<span class="log-photo" data-photo="${esc(L.id)}"></span>`:""}<div class="log-txt">
+   return mh+`<div class="log-item" data-logid="${esc(L.id)}">${L.photo?`<span class="log-photo" data-photo="${esc(L.id)}"></span>`:""}<div class="log-txt">
     <div class="lg-top"><b>${esc(spNm(L.sp))}</b><span class="note">${esc(niceDate(L.date))}</span>
-     <details class="lg-menu"><summary aria-label="More for this catch">•••</summary><div class="lg-pop"><button type="button" class="t" data-logagain="${esc(L.id)}">Log again here</button>${acctCfg()?`<button type="button" class="t" data-logshare="${esc(L.id)}">Share with friends</button>`:""}<button type="button" class="t" data-del="${esc(L.id)}">Delete</button></div></details></div>
-    <div class="note">${esc(spotNm(L.spot))}${L.depth!=null?` · ${esc(L.depth)} ft`:""}</div>
-    <div class="lg-res"><span class="res ${L.result}">${res}</span>${L.scoreAtLog!=null?`<span class="score" data-s="${SCN(L.scoreAtLog)}" title="The model's score that day">${L.scoreAtLog}</span>`:""}${rs}${L.shared?`<span class="shared" title="Sent without your name, spot or location">Shared anonymously</span>`:""}${(w=>w.length?`<button type="button" class="shared fr" data-logshare="${esc(L.id)}" title="Friends who can see this catch">Friends: ${seesTxt(w)}</button>`:"")(whoSees("catch",L.id))}</div>
+     <details class="lg-menu"><summary aria-label="More for this catch">•••</summary><div class="lg-pop"><button type="button" class="t" data-logedit="${esc(L.id)}">Edit</button><button type="button" class="t" data-logagain="${esc(L.id)}">Log again here</button>${acctCfg()?`<button type="button" class="t" data-logshare="${esc(L.id)}">Share with friends</button>`:""}<button type="button" class="t" data-del="${esc(L.id)}">Delete</button></div></details></div>
+    <div class="note">${DATA.spots.some(x=>x.id===L.spot)?`<button type="button" class="linkbtn lg-spot" data-logspot="${esc(L.spot)}" data-logsp="${esc(L.sp)}">${esc(spotNm(L.spot))}</button>`:esc(spotNm(L.spot))}${L.depth!=null?` · ${esc(L.depth)} ft`:""}</div>
+    <div class="lg-res"><span class="res ${L.result}">${res}</span>${L.scoreAtLog!=null?`<span class="score" data-s="${SCN(L.scoreAtLog)}" title="The model's score that day">${L.scoreAtLog}</span>`:""}${rs}${L.shared?`<span class="shared" title="Sent without your name, spot or location">Shared anonymously</span>`:""}${(w=>w.length?`<button type="button" class="shared fr" data-logshare="${esc(L.id)}" title="Friends who can see this catch">Shared with ${seesTxt(w)}</button>`:"")(whoSees("catch",L.id))}</div>
     ${cond?`<div class="note lg-cond">${esc(cond)}</div>`:""}
     ${fish?`<div class="note">${esc(fish)}</div>`:""}${L.bait?`<div class="note">Bait: ${esc(L.bait)}</div>`:""}${L.notes?`<div class="note lg-notes">${esc(L.notes.slice(0,240))}</div>`:""}</div></div>`;
   }).join("");
@@ -185,6 +216,8 @@ function renderLog(){
  }
  list.onclick=e=>{
   if(e.target.closest("[data-lgclear]")){LOGF.sp="";LOGF.spot="";renderLog();return}
+  const ed=e.target.closest("[data-logedit]");if(ed){const m=ed.closest("details");if(m)m.open=false;editLog(ed.dataset.logedit);return}
+  const ls=e.target.closest("[data-logspot]");if(ls){if(SP[ls.dataset.logsp])sp=ls.dataset.logsp;sel=ls.dataset.logspot;showPanel("fish");pick();return}
   const sh=e.target.closest("[data-logshare]");if(sh){const m=sh.closest("details");if(m)m.open=false;openShare("catch",sh.dataset.logshare);return}
   const ag=e.target.closest("[data-logagain]");if(ag){const L=getLogs().find(x=>String(x.id)===ag.dataset.logagain);if(L)quickLog(L.sp,L.spot);return}
   const b=e.target.closest("[data-del]");if(!b)return;
