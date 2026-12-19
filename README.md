@@ -82,6 +82,18 @@ can only add or remove themselves, and each person can have at most 10 upcoming 
 Until `setup.sql` has been run again the button and the section simply don't show. **Invite links** are
 `map.html#add/<username>`: they open Friends ready to send that person a request (they still have to accept).
 
+**Sharing single spots and catches.** Besides "all my spots" and "my whole catch log", a person can share one saved
+spot (from its page: *Share with friends*) or one catch (in My catches, the ••• menu) with just the friends they pick,
+or open a friend's page under Friends and tick which spots and catches that friend sees. Friends find them under
+Friends → Activity, can show a spot on the map and save it to their own spots. The table is `oc_item_shares` in
+`setup.sql`: a row only names the item, which stays in the owner's saved data, so deleting the spot or catch stops
+the share; only accepted friends can be picked, only the owner can see or change the rows, friends receive the item
+through `oc_friend_data()` with the same few catch fields as before (never notes, sizes, counts, bait or photos), and
+each person can make at most 3000 single shares. Until `setup.sql` has been run again, the share sheet says so and
+everything else in Friends keeps working. `bash tests/check_sql.sh` runs `setup.sql` and these rules on a throwaway
+local Postgres; `node scripts/friendflows.js <repo> <data dir> <out dir>` clicks through Friends with a stand-in
+for Supabase and screenshots each step.
+
 ### Anonymous community reports (tune the scores from everyone's trips)
 
 Anyone can tick **Also share anonymously to improve the scores** when they log a trip on the day they fish. No account

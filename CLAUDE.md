@@ -9,7 +9,9 @@ described in that doc changes, update the doc too.
 
 ## Workflow
 - Run `node scripts/csp.js map.html` (and about.html) after editing those pages.
-- Tests: `for t in tests/check_*.js; do node $t; done` and `python3 -m pytest -q tests/test_ingest.py`.
+- Tests: `for t in tests/check_*.js; do node $t; done` and `python3 -m pytest -q tests/test_ingest.py`. After
+  editing `supabase/setup.sql`, `bash tests/check_sql.sh` (local Postgres only). After Friends changes,
+  `node scripts/friendflows.js . <data dir> <out dir>` and look at the shots.
 - After layout or style changes, `node scripts/screens.js map <dir>` and `node scripts/screens.js pages <dir>` screenshot
   every map panel state and site page (light/dark, desktop/phone) and report page errors and overflow. Look at the shots.
 - Bump the version in `sw.js` on each deploy. Merge to main and deploy only when the user says so.

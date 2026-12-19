@@ -283,36 +283,7 @@ create policy "manage own sharing" on public.oc_shares for all to authenticated
 revoke all on public.oc_shares from anon;
 grant select, insert, update, delete on public.oc_shares to authenticated;
 
--- What your accepted friends chose to share with you: their pinned spots and/or their catch log.
--- Runs with extra rights so it can read their saved data, but only ever returns the two
--- shared lists, only for accepted friends, and only a fixed set of catch fields (never notes).
-create or replace function public.oc_friend_data()
-returns table (user_id uuid, username text, spots jsonb, catches jsonb)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select p.user_id, p.username,
-         case when coalesce(s.spots, p.share_spots) then public.oc_json_list(d.data ->> 'la-fish-myspots') end,
-         case when coalesce(s.catches, p.share_catches) then (
-           -- Only these fields are ever shared. Notes, amounts, size, weight, kept/released counts, bait,
-           -- photos and saved readings stay private, including any field added to the log later.
-           select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-             'id', c -> 'id', 'sp', c -> 'sp', 'spot', c -> 'spot', 'date', c -> 'date',
-             'depth', c -> 'depth', 'result', c -> 'result', 'scoreAtLog', c -> 'scoreAtLog'))), '[]'::jsonb)
-           from jsonb_array_elements(public.oc_json_list(d.data ->> 'la-fish-catches-v1')) as c
-           where jsonb_typeof(c) = 'object'
-         ) end
-  from public.oc_friends f
-  join public.oc_profiles p
-    on p.user_id = case when f.requester = (select auth.uid()) then f.addressee else f.requester end
-  left join public.oc_user_data d on d.user_id = p.user_id
-  left join public.oc_shares s on s.owner = p.user_id and s.viewer = (select auth.uid())
-  where f.status = 'accepted' and (select auth.uid()) in (f.requester, f.addressee);
-$$;
-revoke all on function public.oc_friend_data() from public, anon;
-grant execute on function public.oc_friend_data() to authenticated;
+-- oc_friend_data(), what friends see, is near the end of this file, after the tables it reads.
 
 -- =====================================================================================
 -- Abuse limits. Safe to run again.
@@ -933,4 +904,100 @@ create policy "leave a trip" on public.oc_trip_going for delete to authenticated
   using ((select auth.uid()) = user_id);
 revoke all on public.oc_trip_going from anon;
 grant select, insert, delete on public.oc_trip_going to authenticated;
+
+-- =====================================================================================
+-- Sharing single spots and catches. Safe to run again.
+-- Besides "all my spots" / "all my catches" for a friend (oc_shares), a person can pick one spot or one
+-- catch and share just that with the friends they choose. A row names the item by its id in the owner's
+-- saved data; the item itself stays in oc_user_data, so deleting it there stops the share too.
+-- =====================================================================================
+create table if not exists public.oc_item_shares (
+  owner      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  viewer     uuid not null references auth.users(id) on delete cascade,
+  kind       text not null check (kind in ('spot', 'catch')),
+  item       text not null check (item ~ '^[A-Za-z0-9_.-]{1,40}$'),
+  created_at timestamptz not null default now(),
+  primary key (owner, viewer, kind, item),
+  check (owner <> viewer)
+);
+create index if not exists oc_item_shares_viewer on public.oc_item_shares (viewer, owner);
+-- How many single shares someone has made (a policy can't count rows of its own table directly)
+create or replace function public.oc_item_share_count(who uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::integer from public.oc_item_shares where owner = who and who = (select auth.uid());
+$$;
+revoke all on function public.oc_item_share_count(uuid) from public, anon;
+grant execute on function public.oc_item_share_count(uuid) to authenticated;
+alter table public.oc_item_shares enable row level security;
+drop policy if exists "see own single shares"   on public.oc_item_shares;
+drop policy if exists "share with a friend"     on public.oc_item_shares;
+drop policy if exists "stop sharing"            on public.oc_item_shares;
+-- Only the owner sees these rows; friends only get the shared items through oc_friend_data()
+create policy "see own single shares" on public.oc_item_shares for select to authenticated
+  using ((select auth.uid()) = owner);
+-- Only with an accepted friend, and at most 3000 single shares per person
+create policy "share with a friend" on public.oc_item_shares for insert to authenticated
+  with check ((select auth.uid()) = owner
+              and public.oc_are_friends((select auth.uid()), viewer)
+              and public.oc_item_share_count((select auth.uid())) < 3000);
+create policy "stop sharing" on public.oc_item_shares for delete to authenticated
+  using ((select auth.uid()) = owner);
+revoke all on public.oc_item_shares from anon;
+grant select, insert, delete on public.oc_item_shares to authenticated;
+
+-- What your accepted friends chose to share with you: their pinned spots and/or their catch log, and
+-- `items`: the single spots and catches they picked for you, newest first ({kind, at, item}).
+-- Runs with extra rights so it can read their saved data, but only ever returns what they shared,
+-- only for accepted friends, and only a fixed set of spot and catch fields (never notes).
+-- Adding `items` changed what it returns, and Postgres can't change that in place
+drop function if exists public.oc_friend_data();
+create function public.oc_friend_data()
+returns table (user_id uuid, username text, spots jsonb, catches jsonb, items jsonb)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.user_id, p.username,
+         case when coalesce(s.spots, p.share_spots) then public.oc_json_list(d.data ->> 'la-fish-myspots') end,
+         case when coalesce(s.catches, p.share_catches) then (
+           -- Only these fields are ever shared. Notes, amounts, size, weight, kept/released counts, bait,
+           -- photos and saved readings stay private, including any field added to the log later.
+           select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+             'id', c -> 'id', 'sp', c -> 'sp', 'spot', c -> 'spot', 'date', c -> 'date',
+             'depth', c -> 'depth', 'result', c -> 'result', 'scoreAtLog', c -> 'scoreAtLog'))), '[]'::jsonb)
+           from jsonb_array_elements(public.oc_json_list(d.data ->> 'la-fish-catches-v1')) as c
+           where jsonb_typeof(c) = 'object'
+         ) end,
+         (select coalesce(jsonb_agg(x.v order by x.at desc), '[]'::jsonb) from (
+            select i.created_at as at, jsonb_build_object('kind', 'spot', 'at', i.created_at, 'item', jsonb_strip_nulls(jsonb_build_object(
+                     'id', m -> 'id', 'name', m -> 'name', 'lat', m -> 'lat', 'lon', m -> 'lon', 'depth_ft', m -> 'depth_ft'))) as v
+              from public.oc_item_shares i
+              cross join jsonb_array_elements(public.oc_json_list(d.data ->> 'la-fish-myspots')) as m
+             where i.owner = p.user_id and i.viewer = (select auth.uid()) and i.kind = 'spot'
+               and jsonb_typeof(m) = 'object' and m ->> 'id' = i.item
+            union all
+            -- The same few catch fields as above, never notes, sizes, counts, bait or photos
+            select i.created_at, jsonb_build_object('kind', 'catch', 'at', i.created_at, 'item', jsonb_strip_nulls(jsonb_build_object(
+                     'id', c -> 'id', 'sp', c -> 'sp', 'spot', c -> 'spot', 'date', c -> 'date',
+                     'depth', c -> 'depth', 'result', c -> 'result', 'scoreAtLog', c -> 'scoreAtLog')))
+              from public.oc_item_shares i
+              cross join jsonb_array_elements(public.oc_json_list(d.data ->> 'la-fish-catches-v1')) as c
+             where i.owner = p.user_id and i.viewer = (select auth.uid()) and i.kind = 'catch'
+               and jsonb_typeof(c) = 'object' and c ->> 'id' = i.item
+            order by 1 desc limit 300) as x)
+  from public.oc_friends f
+  join public.oc_profiles p
+    on p.user_id = case when f.requester = (select auth.uid()) then f.addressee else f.requester end
+  left join public.oc_user_data d on d.user_id = p.user_id
+  left join public.oc_shares s on s.owner = p.user_id and s.viewer = (select auth.uid())
+  where f.status = 'accepted' and (select auth.uid()) in (f.requester, f.addressee);
+$$;
+revoke all on function public.oc_friend_data() from public, anon;
+grant execute on function public.oc_friend_data() to authenticated;
 

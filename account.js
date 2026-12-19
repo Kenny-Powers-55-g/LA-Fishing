@@ -7,7 +7,7 @@ const OC_BUILD_ACCOUNT="__OC_BUILD__";   // the deploy stamps this with the buil
 // and settings then follow you to any device. Off unless config.js has a Supabase project. ----
 const SYNC_KEYS=["oc-windunit","oc-setup","oc-area","oc-alerts","oc-boatmode","oc-myfish","oc-myfish-asked","oc-mapfilter","la-fish-favs","la-fish-myspots","la-fish-catches-v1","oc-recent-sp","oc-theme","boat","la-fish-depth","la-fish-overlays","la-fish-mapbase","oc-nomap","la-fish-tune"];
 const PERSONAL_KEYS=["oc-alerts","la-fish-favs","la-fish-myspots","la-fish-catches-v1","oc-recent-sp","la-fish-tune"];
-const ACCT={sb:null,user:null,state:"idle",msg:"",applying:false,timer:null,last:null};
+const ACCT={sb:null,user:null,state:"idle",msg:"",applying:false,timer:null,last:null,items:{},links:[],fdata:[],shares:{},names:{}};
 const acctCfg=()=>{const c=window.OC_CONFIG||{};return c.supabaseUrl&&c.supabaseKey?c:null};
 function localBlob(){const o={};for(const k of SYNC_KEYS){try{const v=localStorage.getItem(k);if(v!=null)o[k]=v}catch(e){}}return o}
 // A change not yet saved to the account is remembered across reloads ("oc-dirty-<user>"), so the next load merges it
@@ -143,18 +143,21 @@ const meId=()=>ACCT.user&&ACCT.user.id;
 async function loadSocial(){
  if(!ACCT.user)return;ACCT.social="busy";renderFriends();
  const me=meId();
- const [p,f,d,sh]=await Promise.all([
+ const [p,f,d,sh,it]=await Promise.all([
   ACCT.sb.from("oc_profiles").select("username,share_spots,share_catches").eq("user_id",me).maybeSingle(),
   ACCT.sb.from("oc_friends").select("requester,addressee,status,created_at"),
   ACCT.sb.rpc("oc_friend_data"),
-  ACCT.sb.from("oc_shares").select("viewer,spots,catches").eq("owner",me)]);
+  ACCT.sb.from("oc_shares").select("viewer,spots,catches").eq("owner",me),
+  ACCT.sb.from("oc_item_shares").select("viewer,kind,item").eq("owner",me)]);
  if(!ACCT.user||ACCT.user.id!==me)return;                       // signed out meanwhile
  if(p.error||f.error||d.error){ACCT.social="err";
   ACCT.smsg="Friends aren't available yet. The site owner needs to run the newest supabase/setup.sql (see README).";
   renderFriends();if($("acctdlg").open)renderAcct();return}
  ACCT.profile=p.data||null;ACCT.links=f.data||[];ACCT.fdata=d.data||[];
  ACCT.shares={};for(const r of sh.data||[])ACCT.shares[r.viewer]=r;
- ACCT.noShares=!!sh.error;          // per-friend sharing needs the newest setup.sql; defaults still work without it
+ ACCT.noShares=!!sh.error;
+ ACCT.items={};for(const r of it.data||[]){const k=ikey(r.kind,r.item);(ACCT.items[k]=ACCT.items[k]||new Set()).add(r.viewer)}
+ ACCT.noItems=!!it.error;           // single shares need the newest setup.sql too          // per-friend sharing needs the newest setup.sql; defaults still work without it
  const ids=[...new Set(ACCT.links.map(r=>r.requester===me?r.addressee:r.requester))].filter(id=>!ACCT.names[id]);
  if(ids.length){const r=await ACCT.sb.from("oc_profiles").select("user_id,username").in("user_id",ids);
   for(const x of r.data||[])ACCT.names[x.user_id]=x.username}
@@ -163,18 +166,25 @@ async function loadSocial(){
  ACCT.social="ok";ACCT.smsg="";
  refreshFriendLayer();acctUI();renderFriends();
 }
-function clearSocial(){ACCT.profile=null;ACCT.links=[];ACCT.fdata=[];ACCT.trips=[];ACCT.going=[];ACCT.shares={};ACCT.names={};ACCT.social="idle";refreshFriendLayer();renderFriends()}
+function clearSocial(){ACCT.profile=null;ACCT.links=[];ACCT.fdata=[];ACCT.trips=[];ACCT.going=[];ACCT.shares={};ACCT.items={};ACCT.fview=null;ACCT.names={};ACCT.social="idle";refreshFriendLayer();renderFriends()}
+// What one friend shares with me: their whole lists (if they share them) plus the single spots and catches they
+// picked for me (`items`, newest first), without repeats. A picked one is marked `one`.
+const fItems=(f,k)=>(Array.isArray(f&&f.items)?f.items:[]).filter(x=>x&&x.kind===k&&x.item&&typeof x.item==="object"&&x.item.id!=null);
+function fList(f,k){const a=(Array.isArray(f&&f[k==="spot"?"spots":"catches"])?f[k==="spot"?"spots":"catches"]:[]).filter(x=>x&&typeof x==="object"),ids=new Set(a.map(x=>String(x.id)));
+ for(const x of fItems(f,k))if(!ids.has(String(x.item.id))){ids.add(String(x.item.id));a.push({...x.item,one:true,at:x.at})}return a}
+const fSpots=f=>fList(f,"spot").filter(m=>isFinite(m.lat)&&isFinite(m.lon)),fCatches=f=>fList(f,"catch").filter(L=>L.date);
 // Friends' shared spots on the map (read-only; tap one to copy it to your own spots)
-function friendSpots(){const out=[];for(const f of ACCT.fdata)for(const m of Array.isArray(f.spots)?f.spots:[])
- if(m&&isFinite(m.lat)&&isFinite(m.lon))out.push({...m,who:f.username});return out}
+function friendSpots(){const out=[];for(const f of ACCT.fdata)for(const m of fSpots(f))out.push({...m,who:f.username});return out}
+// Copy a friend's spot into my own spots: "saved", or "dup" if I already have a pin there
+function saveFriendSpot(m){const a=getMy();if(a.some(x=>Math.abs(x.lat-m.lat)<1e-5&&Math.abs(x.lon-m.lon)<1e-5))return"dup";
+ const id="u"+Date.now().toString(36);a.push({id,name:String(m.name||"Friend's spot").slice(0,40),lat:+m.lat,lon:+m.lon,depth_ft:+m.depth_ft>0?+m.depth_ft:null});saveMy(a);
+ addMySpots();const s=DATA&&DATA.spots.find(x=>x.id===id);if(s)addMarker(s);return"saved"}
 function friendOverlay(){
  const list=friendSpots();if(!list.length)return{layer:null,note:"no friends are sharing spots yet"};
  return{layer:L.layerGroup(list.map(m=>L.marker([m.lat,m.lon],{icon:L.divIcon({className:"fpin",iconSize:[14,14]}),keyboard:false,title:`${m.name} (${m.who})`})
    .bindPopup(()=>{const d=document.createElement("div");d.className="fpop";
-    d.innerHTML=`<b>${esc(m.name||"Spot")}</b><div class="note">Shared by ${esc(m.who)}${+m.depth_ft>0?` · about ${esc(m.depth_ft)} ft`:""}</div><button type="button" class="t">Save to my spots</button>`;
-    d.querySelector("button").onclick=e=>{const a=getMy();if(a.some(x=>Math.abs(x.lat-m.lat)<1e-5&&Math.abs(x.lon-m.lon)<1e-5)){e.target.textContent="Already in your spots";return}
-     const id="u"+Date.now().toString(36);a.push({id,name:String(m.name||"Friend's spot").slice(0,40),lat:+m.lat,lon:+m.lon,depth_ft:+m.depth_ft>0?+m.depth_ft:null});saveMy(a);
-     addMySpots();const s=DATA&&DATA.spots.find(x=>x.id===id);if(s)addMarker(s);e.target.textContent="Saved to your spots";e.target.disabled=true};
+    d.innerHTML=`<b>${esc(m.name||"Spot")}</b><div class="note">Shared by ${esc(m.who)}${m.one?" with you":""}${+m.depth_ft>0?` · about ${esc(m.depth_ft)} ft`:""}</div><button type="button" class="t">Save to my spots</button>`;
+    d.querySelector("button").onclick=e=>{const r=saveFriendSpot(m);e.target.textContent=r==="dup"?"Already in your spots":"Saved to your spots";if(r==="saved")e.target.disabled=true};
     return d}))),
   note:`<span class="legendline" style="border-color:#b36bff"></span>${list.length} spot${list.length>1?"s":""} shared by friends`};
 }
@@ -186,17 +196,16 @@ function refreshFriendLayer(){
  if(has&&!off){cb.checked=true;setOverlay("friends",true)}
  else{cb.checked=false;if(OVLAYER.friends)setOverlay("friends",false)}
 }
-// Zoom the map to one friend's shared spots
-function showFriendOnMap(id){
- const pts=(id?[ACCT.fdata.find(x=>x.user_id===id)]:ACCT.fdata).flatMap(f=>Array.isArray(f&&f.spots)?f.spots:[]).filter(m=>m&&isFinite(m.lat)&&isFinite(m.lon));
- if(!MAP||!pts.length)return;
+// Zoom the map to some of friends' shared spots (one friend's, one spot, or everyone's)
+function mapToFriendSpots(pts){
+ pts=pts.filter(m=>m&&isFinite(m.lat)&&isFinite(m.lon));if(!MAP||!pts.length)return;
  if(document.body.classList.contains("nomap"))setMapHidden(false);
- if(isPhoneLayout()){const cb=document.querySelector('#overlays [data-ov="friends"]');if(cb&&!cb.checked){cb.checked=true;setOverlay("friends",true)}setMapFull(true);
-  setTimeout(()=>{MAP.invalidateSize();if(pts.length===1)MAP.setView([pts[0].lat,pts[0].lon],11);else MAP.fitBounds(pts.map(m=>[m.lat,m.lon]),{padding:[40,40],maxZoom:12})},350);return}
  const cb=document.querySelector('#overlays [data-ov="friends"]');if(cb&&!cb.checked){cb.checked=true;try{localStorage.setItem("oc-friendlayer","1")}catch(e){}setOverlay("friends",true)}
- $("mapcard").scrollIntoView({behavior:"smooth",block:"start"});
- setTimeout(()=>{MAP.invalidateSize();if(pts.length===1)MAP.setView([pts[0].lat,pts[0].lon],11);else MAP.fitBounds(pts.map(m=>[m.lat,m.lon]),{padding:[40,40],maxZoom:12})},350);
+ const go=()=>{MAP.invalidateSize();if(pts.length===1)MAP.setView([pts[0].lat,pts[0].lon],12);else MAP.fitBounds(pts.map(m=>[m.lat,m.lon]),{padding:[40,40],maxZoom:12})};
+ if(isPhoneLayout()){setMapFull(true);setTimeout(go,350);return}
+ $("mapcard").scrollIntoView({behavior:"smooth",block:"start"});setTimeout(go,350);
 }
+function showFriendOnMap(id){mapToFriendSpots((id?[ACCT.fdata.find(x=>x.user_id===id)]:ACCT.fdata).flatMap(f=>f?fSpots(f):[]))}
 const frMsg=(t,err)=>{const m=$("frmsg");if(m){m.className="msg"+(err?" err":"");m.textContent=t}};
 async function friendRequest(name){
  const n=name.trim().replace(/^@/,"").toLowerCase();
@@ -220,14 +229,119 @@ async function friendRequest(name){
 }
 // What I share with one friend: their own setting if I made one, otherwise my defaults
 const myShare=id=>{const o=ACCT.shares[id],P=ACCT.profile||{};return o?{spots:o.spots,catches:o.catches,custom:true}:{spots:!!P.share_spots,catches:!!P.share_catches,custom:false}};
+function friendIds(){const me=meId();return ACCT.links.filter(r=>r.status==="accepted").map(r=>r.requester===me?r.addressee:r.requester)
+ .sort((a,b)=>String(ACCT.names[a]||"").localeCompare(String(ACCT.names[b]||"")))}
+// ---- Single shares: one spot or one catch for the friends I pick (supabase/setup.sql, "Sharing single spots and catches").
+// ACCT.items holds my own: "spot:<id>" or "catch:<id>" -> the friends I picked it for.
+const ikey=(k,id)=>k+":"+id,pickedFor=(k,id)=>ACCT.items[ikey(k,id)]||new Set();
+// Who can see one of my spots or catches: the friends I picked it for, and the friends who see all of that kind
+function whoSees(k,id){if(!ACCT.user||ACCT.social!=="ok")return[];const all=k==="spot"?"spots":"catches",fr=friendIds();
+ return fr.filter(f=>myShare(f)[all]||pickedFor(k,id).has(f))}
+const seesTxt=ids=>ids.length===1?esc(ACCT.names[ids[0]]||"1 friend"):`${ids.length} friends`;
+// Turn single shares on or off: rows of {viewer, kind, item, on}
+async function setPicked(rows){
+ const me=meId(),add=rows.filter(r=>r.on).map(r=>({owner:me,viewer:r.viewer,kind:r.kind,item:String(r.item)}));
+ if(add.length){const {error}=await ACCT.sb.from("oc_item_shares").upsert(add,{onConflict:"owner,viewer,kind,item",ignoreDuplicates:true});if(error)return error}
+ const groups={};for(const r of rows.filter(r=>!r.on))(groups[r.viewer+"|"+r.kind]=groups[r.viewer+"|"+r.kind]||[]).push(String(r.item));
+ for(const [g,items] of Object.entries(groups)){const [v,k]=g.split("|");
+  const {error}=await ACCT.sb.from("oc_item_shares").delete().eq("owner",me).eq("viewer",v).eq("kind",k).in("item",items);if(error)return error}
+ for(const r of rows){const key=ikey(r.kind,r.item),s=ACCT.items[key]||(ACCT.items[key]=new Set());if(r.on)s.add(r.viewer);else s.delete(r.viewer);if(!s.size)delete ACCT.items[key]}
+ return null}
+// A spot or catch I deleted: stop sharing it (the database would hide it anyway, this keeps the list tidy)
+function itemGone(k,id){const key=ikey(k,id);if(!ACCT.user||!ACCT.items||!ACCT.items[key])return;delete ACCT.items[key];
+ ACCT.sb.from("oc_item_shares").delete().eq("owner",meId()).eq("kind",k).eq("item",String(id)).then(()=>{},()=>{})}
+function afterShare(){renderFriends();const pl=$("panel-log");if(pl&&!pl.hidden&&typeof renderLog==="function")renderLog();
+ if(typeof render==="function"&&DATA&&sel&&DATA.spots.some(s=>s.id===sel&&s.user))render()}
+// A round badge with the first letter of a username, in a colour picked from the name
+function avatar(name,cls=""){const n=String(name||"?");let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;
+ return`<span class="fava ${cls}" style="--h:${h}" aria-hidden="true">${esc(n.slice(0,1).toUpperCase())}</span>`}
+const agoTxt=t=>{const s=(Date.now()-t)/1e3;if(!isFinite(s))return"";if(s<3600)return`${Math.max(1,Math.round(s/60))} min ago`;if(s<86400)return`${Math.round(s/3600)} h ago`;
+ const d=Math.round(s/86400);return d<=1?"yesterday":d<7?`${d} days ago`:new Date(t).toLocaleDateString([],{month:"short",day:"numeric"})};
+const resTag=r=>r==="caught"?`<span class="res caught">Caught</span>`:r==="slow"?`<span class="res slow">Slow</span>`:`<span class="res">Nothing</span>`;
+const catchTxt=L=>`${esc(SP[L.sp]?.name||L.sp||"Catch")} · ${esc(niceDate(L.date))}`;
+// The name of the spot a friend's catch was at: a site spot, or one of their own spots they shared
+function fSpotName(L,f){const s=DATA&&DATA.spots.find(x=>x.id===L.spot&&!x.user);if(s)return s.name;
+ const m=fSpots(f).find(x=>x.id===L.spot);return m?m.name:"one of their own spots"}
+// ---- The share sheet: pick friends for one spot or catch, or pick spots and catches for one friend ----
+function shareDlg(title){const d=$("sharedlg");if(!d)return null;$("shtitle").textContent=title;d.onclick=e=>{if(e.target===d)d.close()};
+ if(!d.open){if(d.showModal)d.showModal();else d.setAttribute("open","")}return d}
+const shMsg=(t,err)=>{const m=$("shdmsg");if(m){m.className="msg"+(err?" err":"");m.textContent=t}};
+// Not signed in, still loading, no friends, or the database isn't ready: say so in the sheet. True if it can go on.
+async function shareReady(d,what){
+ const b=$("shbody"),wire=()=>{b.querySelectorAll("[data-shclose]").forEach(x=>x.onclick=()=>d.close());
+  const si=b.querySelector("[data-shsignin]");if(si)si.onclick=()=>{d.close();openAcct()};
+  const gf=b.querySelector("[data-shfriends]");if(gf)gf.onclick=()=>{d.close();ACCT.ftab="friends";ACCT.fview=null;openFriends()}};
+ const stop=h=>{b.innerHTML=what+h;wire();return false};
+ if(!acctCfg())return stop(`<p class="note">Sharing needs accounts, which aren't set up on this site.</p><div class="row3"><button type="button" class="t" data-shclose>Close</button></div>`);
+ if(!ACCT.user)return stop(`<p>Sign in to share it with the friends you choose.</p><div class="row3"><button type="button" class="t on" data-shsignin>Sign in</button><button type="button" class="t" data-shclose>Not now</button></div>`);
+ if(ACCT.social!=="ok"){b.innerHTML=what+`<p class="msg">Loading your friends…</p>`;await loadSocial();if(!d.open)return false}
+ if(ACCT.social==="err")return stop(`<p class="msg err">${esc(ACCT.smsg)}</p><div class="row3"><button type="button" class="t" data-shclose>Close</button></div>`);
+ if(ACCT.noItems)return stop(`<p class="msg err">Sharing single spots and catches isn't switched on yet: the site owner needs to run the newest supabase/setup.sql. You can still share all your spots or catches with a friend under Friends.</p><div class="row3"><button type="button" class="t" data-shfriends>Open Friends</button><button type="button" class="t" data-shclose>Close</button></div>`);
+ if(!ACCT.profile||!friendIds().length)return stop(`<p>${ACCT.profile?"You don't have any friends on OceanCast yet.":"Choose a username first, so friends can find you."} Add someone under Friends, then share with them.</p><div class="row3"><button type="button" class="t on" data-shfriends>Open Friends</button><button type="button" class="t" data-shclose>Close</button></div>`);
+ return true}
+function openFriends(){const t=document.querySelector('.nv-tab[data-nv="friends"]');if(t&&t.offsetParent)t.click();else showPanel("friends")}
+async function openShare(k,id){
+ const it=k==="spot"?getMy().find(m=>m.id===id):getLogs().find(L=>String(L.id)===String(id));if(!it)return;
+ const d=shareDlg(k==="spot"?"Share this spot":"Share this catch");if(!d)return;
+ const site=k==="catch"&&DATA&&DATA.spots.find(s=>s.id===it.spot);
+ const what=k==="spot"?`<div class="shwhat"><b>${esc(it.name)}</b><span class="note">Its name${it.depth_ft?", depth":""} and place on the map. Friends can save it to their own spots.</span></div>`
+  :`<div class="shwhat"><b>${catchTxt(it)}</b> ${resTag(it.result)}<span class="note">${site?`At ${esc(site.name)}. `:""}They see the fish, spot, date, depth, result and score; never your notes, sizes, counts, bait or photos.</span></div>`;
+ if(!await shareReady(d,what))return;
+ const all=k==="spot"?"spots":"catches",picked=pickedFor(k,id),fr=friendIds(),b=$("shbody");
+ b.innerHTML=what+`<div class="shhead"><span>Who can see it</span><button type="button" class="linkbtn" data-shall>Select everyone</button></div>
+  <div class="shlist">${fr.map(f=>{const whole=myShare(f)[all],n=ACCT.names[f]||"friend";
+   return`<label class="shrow${whole?" whole":""}">${avatar(n)}<span class="shwho"><b>${esc(n)}</b>${whole?`<span class="note">Already sees all your ${all}</span>`:""}</span>
+    <input type="checkbox" data-shf="${esc(f)}" ${whole||picked.has(f)?"checked":""} ${whole?"disabled":""} aria-label="Share with ${esc(n)}"></label>`}).join("")}</div>
+  <div class="row3"><button type="button" class="t on" data-shsave>Done</button><button type="button" class="t" data-shclose>Cancel</button></div><div class="msg" id="shdmsg"></div>`;
+ const boxes=[...b.querySelectorAll("[data-shf]:not(:disabled)")];
+ b.querySelector("[data-shclose]").onclick=()=>d.close();
+ b.querySelector("[data-shall]").onclick=()=>boxes.forEach(x=>x.checked=true);
+ b.querySelector("[data-shsave]").onclick=async e=>{
+  const rows=boxes.filter(x=>x.checked!==picked.has(x.dataset.shf)).map(x=>({viewer:x.dataset.shf,kind:k,item:id,on:x.checked}));
+  if(!rows.length){d.close();return}
+  e.target.disabled=true;shMsg("Saving…");const err=await setPicked(rows);
+  if(err){e.target.disabled=false;shMsg("Couldn't save that: "+err.message,true);return}
+  ocEvent("friends:share-"+k);d.close();afterShare()}}
+// Pick which of my spots and catches one friend sees
+async function openPick(fid){
+ const n=ACCT.names[fid]||"your friend",d=shareDlg(`Share with ${n}`);if(!d)return;
+ if(!await shareReady(d,""))return;
+ const S=myShare(fid),spots=getMy(),logs=getLogs().slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,150),b=$("shbody");
+ const sec=(k,list,label,row)=>{const whole=S[k==="spot"?"spots":"catches"];
+  return`<div class="shhead"><span>${label}</span></div>${whole?`<p class="note">${esc(n)} already sees all of them. Turn that off on their page to pick just some.</p>`
+   :list.length?`<div class="shlist">${list.map(x=>`<label class="shrow">${row(x)}<input type="checkbox" data-pk="${k}" data-pid="${esc(x.id)}" ${pickedFor(k,x.id).has(fid)?"checked":""}></label>`).join("")}</div>`
+   :`<p class="note">${k==="spot"?"No spots of your own yet: tap the map to save one.":"No catches logged yet."}</p>`}`};
+ b.innerHTML=`<p class="note">Only ${esc(n)} sees what you tick here. Catches show the fish, spot, date, depth, result and score; never notes, sizes, counts, bait or photos.</p>`
+  +sec("spot",spots,"Your spots",m=>`<span class="shwho"><b>${esc(m.name)}</b>${m.depth_ft?`<span class="note">about ${esc(m.depth_ft)} ft</span>`:""}</span>`)
+  +sec("catch",logs,"Your catches",L=>`<span class="shwho"><b>${catchTxt(L)}</b><span class="note">${resTag(L.result)} ${esc((DATA&&DATA.spots.find(s=>s.id===L.spot)||{}).name||"")}</span></span>`)
+  +`<div class="row3"><button type="button" class="t on" data-shsave>Done</button><button type="button" class="t" data-shclose>Cancel</button></div><div class="msg" id="shdmsg"></div>`;
+ b.querySelector("[data-shclose]").onclick=()=>d.close();
+ b.querySelector("[data-shsave]").onclick=async e=>{
+  const rows=[...b.querySelectorAll("[data-pk]")].filter(x=>x.checked!==pickedFor(x.dataset.pk,x.dataset.pid).has(fid)).map(x=>({viewer:fid,kind:x.dataset.pk,item:x.dataset.pid,on:x.checked}));
+  if(!rows.length){d.close();return}
+  e.target.disabled=true;shMsg("Saving…");const err=await setPicked(rows);
+  if(err){e.target.disabled=false;shMsg("Couldn't save that: "+err.message,true);return}
+  ocEvent("friends:share-pick");d.close();afterShare()}}
+// "Share a spot or catch": choose one of mine, then the friends
+function openShareNew(){
+ const d=shareDlg("Share a spot or catch");if(!d)return;
+ const spots=getMy(),logs=getLogs().slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,30),b=$("shbody");
+ const row=(k,id,main,sub)=>{const w=whoSees(k,id);return`<button type="button" class="shpick" data-shk="${k}" data-shid="${esc(id)}"><span class="shwho"><b>${main}</b><span class="note">${sub}${w.length?` · shared with ${seesTxt(w)}`:""}</span></span><span class="chev" aria-hidden="true">›</span></button>`};
+ b.innerHTML=(spots.length||logs.length?"":`<p class="note">Save a spot on the map or log a catch first, then share it here.</p>`)
+  +(spots.length?`<div class="shhead"><span>Your spots</span></div><div class="shlist">${spots.map(m=>row("spot",m.id,esc(m.name),m.depth_ft?`about ${esc(m.depth_ft)} ft`:"your pin")).join("")}</div>`:"")
+  +(logs.length?`<div class="shhead"><span>Your recent catches</span></div><div class="shlist">${logs.map(L=>row("catch",L.id,catchTxt(L),L.result==="caught"?"Caught":L.result==="slow"?"Slow":"Nothing")).join("")}</div>`:"")
+  +`<div class="row3"><button type="button" class="t" data-shclose>Close</button></div>`;
+ b.querySelector("[data-shclose]").onclick=()=>d.close();
+ b.querySelectorAll("[data-shk]").forEach(x=>x.onclick=()=>openShare(x.dataset.shk,x.dataset.shid))}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-sharespot]");if(b)openShare("spot",b.dataset.sharespot)});
 function friendsHTML(){
  if(!acctCfg())return`<p class="note">Friends need accounts, which aren't set up on this site.</p>`;
  if(!ACCT.user){const inv=pendingInvite();return`${inv?`<div class="finv"><b>${esc(inv)}</b> invited you to be friends on OceanCast. Sign in or create a free account, then tap <b>Send friend request</b>.</div>`:""}
-  <p>See where your friends are fishing and what they're catching, and plan trips together. You choose exactly what each friend sees.</p>
-  <div class="fprev" aria-label="Example of a friend's card"><div class="fhead"><b>jake_fishes</b><span class="fex">Example</span></div>
+  <p>See where your friends are fishing and what they're catching, and plan trips together. Share a single spot or catch with just the friends you pick.</p>
+  <div class="fprev" aria-label="Example of a friend's activity"><div class="fhead"><span class="fwho">${avatar("jake_fishes")}<b>jake_fishes</b></span><span class="fex">Example</span></div>
+   <div class="fact">Shared a spot with you: <b>Point au Fer reef</b></div>
    <div class="fact"><span class="res caught">Caught</span> Redfish at Cocodrie · yesterday · score 81</div>
-   <div class="fact"><span class="ftrip">Trip</span> Sat 6–9 AM at Grand Isle · 2 going</div>
-   <div class="note">Shares 3 spots with you · <u>Show on map</u></div></div>
+   <div class="fact"><span class="ftrip">Trip</span> Sat 6–9 AM at Grand Isle · 2 going</div></div>
   <button class="t primary" type="button" id="frsignin">Sign in or create an account</button>`}
  if(ACCT.social==="err")return`<p class="msg err">${esc(ACCT.smsg)}</p>`;
  if(ACCT.social!=="ok")return`<p class="msg">Loading your friends…</p>`;
@@ -236,44 +350,166 @@ function friendsHTML(){
   <div class="msg" id="unamemsg">3 to 20 letters, numbers or _.</div>`;
  const me=meId(),P=ACCT.profile,nm=id=>esc(ACCT.names[id]||"someone");
  const inc=ACCT.links.filter(r=>r.status==="pending"&&r.addressee===me),out=ACCT.links.filter(r=>r.status==="pending"&&r.requester===me);
- const fr=ACCT.links.filter(r=>r.status==="accepted").map(r=>r.requester===me?r.addressee:r.requester)
-  .sort((a,b)=>String(ACCT.names[a]||"").localeCompare(String(ACCT.names[b]||"")));
- const fd=id=>ACCT.fdata.find(x=>x.user_id===id)||{};
- const spotName=(L,f)=>{const s=DATA&&DATA.spots.find(x=>x.id===L.spot&&!x.user);if(s)return s.name;
-  const m=(Array.isArray(f.spots)?f.spots:[]).find(x=>x.id===L.spot);return m?m.name:"one of their own spots"};
- const catches=f=>{const c=(Array.isArray(f.catches)?f.catches:[]).filter(x=>x&&x.date).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,15);
-  if(!c.length)return`<div class="note">No catches logged yet.</div>`;
-  return c.map(L=>`<div class="fcatch"><b>${esc(SP[L.sp]?.name||L.sp||"")}</b> @ ${esc(spotName(L,f))} · ${esc(L.date)}${L.depth!=null?` · ${esc(L.depth)} ft`:""}
-   <span class="note">${L.result==="caught"?"Caught":L.result==="slow"?"Slow":"Nothing"}${L.scoreAtLog!=null?` · score ${esc(L.scoreAtLog)}`:""}</span></div>`).join("")};
- const card=id=>{const f=fd(id),ns=Array.isArray(f.spots)?f.spots.length:null,nc=Array.isArray(f.catches)?f.catches.length:null,S=myShare(id),n=nm(id);
-  return`<div class="fcard"><div class="fhead"><b>${n}</b><button class="t danger" type="button" data-del="${id}">Remove</button></div>
-   <div class="fcols"><div><h5>${n} shares with you</h5>
-     <div>${ns==null?`<span class="note">Spots: not shared</span>`:`${ns} spot${ns===1?"":"s"}${ns?` <button class="t" type="button" data-map="${id}">Show on map</button>`:""}`}</div>
-     ${nc==null?`<div class="note">Catches: not shared</div>`:`<details class="fcl" data-k="c-${id}"><summary>${nc} catch${nc===1?"":"es"}</summary>${catches(f)}</details>`}</div>
-    <div><h5>You share with ${n}</h5>
-     <label class="sw"><input type="checkbox" data-share="${id}" data-what="spots" ${S.spots?"checked":""}> My spots</label>
-     <label class="sw"><input type="checkbox" data-share="${id}" data-what="catches" ${S.catches?"checked":""}> My catch log</label>
-     <div class="note">${S.custom?`Set just for ${n}. <button class="linkbtn" type="button" data-reset="${id}">Use my defaults</button>`:"Following your defaults."}</div></div></div></div>`};
+ const fr=friendIds();
+ if(ACCT.fview&&!fr.includes(ACCT.fview))ACCT.fview=null;
  const inv=pendingInvite(),invLinked=inv&&(inv===P.username||ACCT.links.some(r=>ACCT.names[r.requester===me?r.addressee:r.requester]===inv));
  if(invLinked)clearInvite();
- const fsp=friendSpots().length;
- return`${inv&&!invLinked?`<div class="finv"><p><b>${esc(inv)}</b> invited you to be friends.</p><div class="row3"><button class="t on" type="button" data-invsend="${esc(inv)}">Send friend request</button><button class="t" type="button" data-invskip>Not now</button></div></div>`:""}
-  ${inc.length||out.length?`<h4>Requests</h4>`:""}
-  ${inc.map(r=>`<div class="frow"><span><b>${nm(r.requester)}</b> wants to be friends</span><span><button class="t" type="button" data-acc="${r.requester}">Accept</button> <button class="t" type="button" data-del="${r.requester}">Decline</button></span></div>`).join("")}
-  ${out.map(r=>`<div class="frow"><span>Waiting for <b>${nm(r.addressee)}</b> to accept</span><button class="t" type="button" data-del="${r.addressee}">Cancel</button></div>`).join("")}
-  ${tripsHTML(fr)}
-  ${feedHTML()}
-  <h4>Your friends${fr.length?` (${fr.length})`:""}</h4>
-  ${fsp?`<button class="t fmapall" type="button" data-mapall>Show friends' spots on the map (${fsp})</button>`:""}
-  ${fr.length?fr.map(card).join(""):`<div class="empty-cta"><span class="note">No friends yet. Send them an invite link, or ask for their username.</span><button type="button" class="t on" data-invite>Invite a friend</button></div>`}
-  <h4>Add a friend</h4>
-  <div class="row3 finvite"><button class="t on" type="button" data-invite>Send an invite link</button></div>
-  <form id="frform" class="inline"><input id="frin" autocomplete="off" autocapitalize="none" maxlength="21" placeholder="or type their username" aria-label="Friend's username" required><button class="t" type="submit">Add</button></form>
-  <div class="msg" id="frmsg">You're <b>${esc(P.username)}</b>. Friends can add you by that name.</div>
-  <details class="fdefaults" data-k="defaults"><summary><b>Default sharing</b> <span class="note">for new friends and anyone you haven't set individually</span></summary>
-   <label class="sw"><input type="checkbox" id="shspots" ${P.share_spots?"checked":""}> My pinned spots (names and positions)</label>
-   <label class="sw"><input type="checkbox" id="shcatch" ${P.share_catches?"checked":""}> My catch log (species, spot, date and result only; never notes, sizes, counts, bait or photos)</label>
-   <div class="msg" id="shmsg">Only friends you've accepted can ever see what you share.</div></details>`;
+ const top=`${inv&&!invLinked?`<div class="finv"><p><b>${esc(inv)}</b> invited you to be friends.</p><div class="row3"><button class="t on" type="button" data-invsend="${esc(inv)}">Send friend request</button><button class="t" type="button" data-invskip>Not now</button></div></div>`:""}
+  ${inc.map(r=>`<div class="frow freq"><span class="fwho">${avatar(ACCT.names[r.requester])}<span><b>${nm(r.requester)}</b> wants to be friends</span></span><span class="row3"><button class="t on" type="button" data-acc="${r.requester}">Accept</button><button class="t" type="button" data-del="${r.requester}">Decline</button></span></div>`).join("")}`;
+ // Everyone in a row along the top: tap one to open their page
+ const strip=fr.length?`<div class="fstrip" aria-label="Your friends">${fr.map(id=>`<button type="button" class="fchip${ACCT.fview===id?" on":""}" data-fview="${id}" aria-pressed="${ACCT.fview===id}">${avatar(ACCT.names[id])}<span>${nm(id)}</span></button>`).join("")}
+  <button type="button" class="fchip add" data-fadd><span class="fava plus" aria-hidden="true">+</span><span>Add</span></button></div>`:"";
+ if(ACCT.fview)return top+strip+friendView(ACCT.fview);
+ const tab=["feed","trips","friends"].includes(ACCT.ftab)?ACCT.ftab:"feed",nTrips=(ACCT.trips||[]).filter(t=>t.day>=localDate()).length;
+ const seg=`<div class="fseg" role="tablist" aria-label="Friends sections">${[["feed","Activity"],["trips",`Trips${nTrips?` <span class="fn">${nTrips}</span>`:""}`],["friends",`Friends${fr.length?` <span class="fn">${fr.length}</span>`:""}${out.length?` <span class="fn wait" title="Requests waiting">+${out.length}</span>`:""}`]]
+  .map(([k,l])=>`<button type="button" role="tab" data-ftab="${k}" aria-selected="${k===tab}"${k===tab?' class="on"':""}>${l}</button>`).join("")}</div>`;
+ let body="";
+ if(tab==="feed")body=activityHTML(fr);
+ else if(tab==="trips")body=tripsHTML(fr)||`<p class="note">Trips with friends aren't switched on yet.</p>`;
+ else{
+  const fsp=friendSpots().length;
+  body=`${out.map(r=>`<div class="frow"><span class="fwho">${avatar(ACCT.names[r.addressee])}<span>Waiting for <b>${nm(r.addressee)}</b> to accept</span></span><button class="t" type="button" data-del="${r.addressee}">Cancel</button></div>`).join("")}
+   ${fr.length?`<div class="flist">${fr.map(id=>{const f=ACCT.fdata.find(x=>x.user_id===id)||{},ns=fSpots(f).length,nc=fCatches(f).length,S=myShare(id);
+     const mine=Object.values(ACCT.items).filter(s=>s.has(id)).length;
+     const theirs=ns||nc?[ns?`${ns} spot${ns===1?"":"s"}`:"",nc?`${nc} catch${nc===1?"":"es"}`:""].filter(Boolean).join(" and "):"nothing yet";
+     const yours=[S.spots?"all spots":"",S.catches?"all catches":"",mine?`${mine} picked`:""].filter(Boolean).join(", ")||"nothing";
+     return`<button type="button" class="fline" data-fview="${id}">${avatar(ACCT.names[id])}<span class="fmeta"><b>${nm(id)}</b><span class="note">Shares ${theirs} with you · You share ${yours}</span></span><span class="chev" aria-hidden="true">›</span></button>`}).join("")}</div>`
+    :`<div class="empty-cta"><span class="note">No friends yet. Send them an invite link, or ask for their username.</span><button type="button" class="t on" data-invite>Invite a friend</button></div>`}
+   ${fsp?`<button class="t fmapall" type="button" data-mapall>Show friends' spots on the map (${fsp})</button>`:""}
+   <h4 id="fraddh">Add a friend</h4>
+   <div class="row3 finvite"><button class="t on" type="button" data-invite>Send an invite link</button></div>
+   <form id="frform" class="inline"><input id="frin" autocomplete="off" autocapitalize="none" maxlength="21" placeholder="or type their username" aria-label="Friend's username" required><button class="t" type="submit">Add</button></form>
+   <div class="msg" id="frmsg">You're <b>${esc(P.username)}</b>. Friends can add you by that name.</div>
+   <details class="fdefaults" data-k="defaults"><summary><b>Default sharing</b> <span class="note">for new friends and anyone you haven't set individually</span></summary>
+    <label class="sw"><input type="checkbox" id="shspots" ${P.share_spots?"checked":""}> All my pinned spots (names and positions)</label>
+    <label class="sw"><input type="checkbox" id="shcatch" ${P.share_catches?"checked":""}> My whole catch log (species, spot, date and result only; never notes, sizes, counts, bait or photos)</label>
+    <div class="msg" id="shmsg">Only friends you've accepted can ever see what you share.</div></details>`}
+ return top+strip+seg+`<div class="fpane" role="tabpanel">${body}</div>`;
+}
+// Activity: spots and catches friends picked for me, and recent trips from friends who share their whole log
+function activityHTML(fr){
+ const rows=[],seen=new Set(),cut=Date.now()-60*864e5,cutDay=ymd(Date.now()-30*864e5);
+ for(const f of ACCT.fdata){
+  for(const x of [...fItems(f,"spot").map(x=>({...x,k:"spot"})),...fItems(f,"catch").map(x=>({...x,k:"catch"}))]){const t=Date.parse(x.at);if(!(t>cut))continue;
+   seen.add(f.user_id+x.k+x.item.id);rows.push({t,f,k:x.k,it:x.item,one:true})}
+  for(const L of Array.isArray(f.catches)?f.catches:[])if(L&&/^\d{4}-\d\d-\d\d$/.test(L.date)&&L.date>=cutDay&&!seen.has(f.user_id+"catch"+L.id))
+   rows.push({t:Date.parse(L.date+"T12:00:00"),f,k:"catch",it:L})}
+ rows.sort((a,b)=>b.t-a.t);
+ // Since the last time the activity was looked at (on this device), for the "New" tags
+ if(ACCT.fseen==null){let v=0;try{v=+localStorage.getItem("oc-fseen")||0}catch(e){}ACCT.fseen=v;try{localStorage.setItem("oc-fseen",String(Date.now()))}catch(e){}}
+ const filt=["all","spot","catch"].includes(ACCT.ffilt)?ACCT.ffilt:"all",shown=rows.filter(r=>filt==="all"||r.k===filt);
+ const cta=`<div class="fcta"><span><b>Share a spot or catch</b><span class="note">Pick one, then pick who sees it. Nobody else can.</span></span><button type="button" class="t on" data-fsharenew>Share</button></div>`;
+ const chips=rows.length?`<div class="fchips" role="group" aria-label="Show">${[["all","Everything"],["spot","Spots"],["catch","Catches"]].map(([k,l])=>`<button type="button" data-ffilt="${k}" aria-pressed="${k===filt}"${k===filt?' class="on"':""}>${l}</button>`).join("")}</div>`:"";
+ const item=r=>{const n=r.f.username,uid=r.f.user_id,isNew=r.one&&r.t>ACCT.fseen;
+  const head=`<div class="fwholine"><b>${esc(n)}</b> ${r.k==="spot"?"shared a spot with you":r.one?"shared a catch with you":"logged a trip"}${isNew?` <span class="fnew">New</span>`:""}<span class="note">${esc(r.one?agoTxt(r.t):niceDate(r.it.date))}</span></div>`;
+  if(r.k==="spot"){const m=r.it;return`<div class="fitem">${avatar(n)}<div class="fbody">${head}
+    <div class="fwhat"><b>${esc(m.name||"Spot")}</b>${+m.depth_ft>0?` <span class="note">about ${esc(m.depth_ft)} ft</span>`:""}</div>
+    <div class="row3"><button type="button" class="t" data-fspot="${uid}|${esc(m.id)}">Show on map</button><button type="button" class="t" data-fsave="${uid}|${esc(m.id)}">Save to my spots</button></div></div></div>`}
+  const L=r.it,site=DATA&&DATA.spots.find(x=>x.id===L.spot&&!x.user),fs=!site&&fSpots(r.f).find(x=>x.id===L.spot);
+  return`<div class="fitem">${avatar(n)}<div class="fbody">${head}
+   <div class="fwhat">${resTag(L.result)} ${esc(SP[L.sp]?.name||L.sp||"")} at ${site?`<button type="button" class="linkbtn" data-fopen="${esc(site.id)}" data-fopensp="${esc(L.sp||"")}">${esc(site.name)}</button>`:fs?`<button type="button" class="linkbtn" data-fspot="${uid}|${esc(fs.id)}">${esc(fs.name)}</button>`:esc(fSpotName(L,r.f))}</div>
+   <div class="note">${r.one?esc(niceDate(L.date))+" · ":""}${L.depth!=null?`${esc(L.depth)} ft · `:""}${L.scoreAtLog!=null?`score that day ${esc(L.scoreAtLog)}`:"no score saved"}</div></div></div>`};
+ return cta+chips+(shown.length?`<div class="ffeed">${shown.slice(0,40).map(item).join("")}</div>`
+  :`<p class="note fempty">${!fr.length?"Add a friend to see what they share with you.":rows.length?"Nothing of that kind yet.":"Nothing yet. When friends share a spot or a catch with you, or log trips they share, it shows up here."}</p>`);
+}
+// One friend's page: what they share with me, and what I share with them
+function friendView(id){
+ const f=ACCT.fdata.find(x=>x.user_id===id)||{},n=esc(ACCT.names[id]||"friend"),S=myShare(id),me=meId();
+ const link=ACCT.links.find(r=>r.status==="accepted"&&(r.requester===id||r.addressee===id)),since=link&&link.created_at?new Date(link.created_at).toLocaleDateString([],{month:"long",year:"numeric"}):"";
+ const spots=fSpots(f),catches=fCatches(f).sort((a,b)=>String(b.date).localeCompare(String(a.date))),caught=catches.filter(L=>L.result==="caught").length;
+ const tag=x=>x.one?` <span class="ftag">Just for you</span>`:"";
+ const spotRows=spots.map(m=>`<div class="fsrow"><span class="fmeta"><b>${esc(m.name||"Spot")}</b>${tag(m)}${+m.depth_ft>0?`<span class="note">about ${esc(m.depth_ft)} ft</span>`:""}</span>
+   <span class="row3"><button type="button" class="t" data-fspot="${id}|${esc(m.id)}">Map</button><button type="button" class="t" data-fsave="${id}|${esc(m.id)}">Save</button></span></div>`).join("");
+ const catchRow=L=>`<div class="fcatch"><b>${esc(SP[L.sp]?.name||L.sp||"")}</b> @ ${esc(fSpotName(L,f))} · ${esc(niceDate(L.date))}${L.depth!=null?` · ${esc(L.depth)} ft`:""}${tag(L)}
+   <span class="note">${L.result==="caught"?"Caught":L.result==="slow"?"Slow":"Nothing"}${L.scoreAtLog!=null?` · score ${esc(L.scoreAtLog)}`:""}</span></div>`;
+ const picked=[];for(const [key,set] of Object.entries(ACCT.items))if(set.has(id)){const i=key.indexOf(":"),k=key.slice(0,i),iid=key.slice(i+1);
+  const it=k==="spot"?getMy().find(m=>m.id===iid):getLogs().find(L=>String(L.id)===iid);if(it)picked.push({k,iid,label:k==="spot"?esc(it.name):catchTxt(it)})}
+ return`<div class="fview">
+  <button type="button" class="linkbtn fback" data-fback>‹ All friends</button>
+  <div class="fvtop">${avatar(ACCT.names[id],"big")}<span class="fmeta"><b class="fvname">${n}</b><span class="note">${since?`Friends since ${esc(since)}`:"Friend"}</span></span><button class="t danger" type="button" data-del="${id}">Remove</button></div>
+  <div class="fstats"><div><b>${spots.length}</b><span>spot${spots.length===1?"":"s"} shared</span></div><div><b>${catches.length}</b><span>trip${catches.length===1?"":"s"} shared</span></div><div><b>${catches.length?caught:"–"}</b><span>with fish</span></div></div>
+  <h4>${n} shares with you</h4>
+  ${spots.length||catches.length?"":`<p class="note">${n} hasn't shared any spots or catches with you yet.</p>`}
+  ${spots.length?`<div class="fsec"><div class="fsech"><span>Spots</span>${spots.length>1?`<button type="button" class="linkbtn" data-map="${id}">Show all on map</button>`:""}</div>${spotRows}</div>`:""}
+  ${catches.length?`<div class="fsec"><div class="fsech"><span>Catches</span></div>${catches.slice(0,8).map(catchRow).join("")}
+   ${catches.length>8?`<details class="fcl" data-k="c-${id}"><summary>${catches.length-8} more</summary>${catches.slice(8,60).map(catchRow).join("")}</details>`:""}</div>`:""}
+  <h4>You share with ${n}</h4>
+  <div class="fshare">
+   <label class="sw"><input type="checkbox" data-share="${id}" data-what="spots" ${S.spots?"checked":""}> All my spots</label>
+   <label class="sw"><input type="checkbox" data-share="${id}" data-what="catches" ${S.catches?"checked":""}> My whole catch log</label>
+   <div class="note">${S.custom?`Set just for ${n}. <button class="linkbtn" type="button" data-reset="${id}">Use my defaults</button>`:"Following your default sharing."}</div></div>
+  <div class="fsec"><div class="fsech"><span>Picked just for ${n}</span></div>
+   ${ACCT.noItems?`<p class="note">Picking single spots and catches needs the newest supabase/setup.sql (the site owner runs it).</p>`
+    :`${picked.length?`<div class="fpicked">${picked.map(p=>`<span class="fpchip">${p.label}<button type="button" data-unpick="${p.k}|${esc(p.iid)}|${id}" aria-label="Stop sharing ${p.label}">×</button></span>`).join("")}</div>`:`<p class="note">Nothing picked yet. Share a single spot or catch without sharing everything.</p>`}
+    <button type="button" class="t on" data-fpick="${id}">Choose spots and catches</button>`}</div>
+ </div>`;
+}
+function renderFriends(){
+ const el=$("friendsbody");if(!el)return;
+ const open=[...el.querySelectorAll("details[open][data-k]")].map(d=>d.dataset.k);
+ el.innerHTML=friendsHTML();
+ for(const k of open){const d=el.querySelector(`details[data-k="${k}"]`);if(d)d.open=true}   // keep what was expanded
+ wireFriends(el);
+}
+function wireFriends(el){
+ const si=$("frsignin");if(si)si.onclick=openAcct;
+ const f=$("unameform");if(f)f.onsubmit=async e=>{e.preventDefault();const n=$("unamein").value.trim().toLowerCase(),m=$("unamemsg");
+  if(!UNAME_RE.test(n)){m.className="msg err";m.textContent="Use 3 to 20 letters, numbers or _.";return}
+  const {error}=await ACCT.sb.from("oc_profiles").insert({user_id:meId(),username:n});
+  if(error){m.className="msg err";m.textContent=/duplicate|unique/i.test(error.message)?`${n} is taken. Try another.`:"Couldn't save: "+error.message;return}
+  await loadSocial();if($("acctdlg").open)renderAcct()};
+ const sh=async()=>{const m=$("shmsg"),v={share_spots:$("shspots").checked,share_catches:$("shcatch").checked};m.className="msg";m.textContent="Saving…";
+  const {error}=await ACCT.sb.from("oc_profiles").update(v).eq("user_id",meId());
+  if(error){m.className="msg err";m.textContent="Couldn't save: "+error.message;return}
+  Object.assign(ACCT.profile,v);acctUI();renderFriends();
+  const m2=$("shmsg");if(m2)m2.textContent="Saved. Friends you haven't set individually now get this."};
+ if($("shspots")){$("shspots").onchange=sh;$("shcatch").onchange=sh}
+ const ff=$("frform");if(ff)ff.onsubmit=e=>{e.preventDefault();friendRequest($("frin").value)};
+ el.querySelectorAll("[data-invite]").forEach(b=>b.onclick=()=>shareInvite(b));
+ const ma=el.querySelector("[data-mapall]");if(ma)ma.onclick=()=>showFriendOnMap(null);
+ const is=el.querySelector("[data-invsend]");if(is)is.onclick=async()=>{is.disabled=true;await friendRequest(is.dataset.invsend);clearInvite();renderFriends();frMsg(`Request sent to ${is.dataset.invsend}. You'll be friends once they accept.`)};
+ const ik=el.querySelector("[data-invskip]");if(ik)ik.onclick=()=>{clearInvite();renderFriends()};
+ wireTrips(el);
+ const top=()=>{const h=el.closest("section");if(h&&h.getBoundingClientRect().top<0)h.scrollIntoView({block:"start"})};
+ el.querySelectorAll("[data-ftab]").forEach(b=>b.onclick=()=>{ACCT.ftab=b.dataset.ftab;renderFriends();const t=el.querySelector(`[data-ftab="${ACCT.ftab}"]`);if(t)t.focus()});
+ el.querySelectorAll("[data-ffilt]").forEach(b=>b.onclick=()=>{ACCT.ffilt=b.dataset.ffilt;renderFriends()});
+ el.querySelectorAll("[data-fview]").forEach(b=>b.onclick=()=>{ACCT.fview=ACCT.fview===b.dataset.fview?null:b.dataset.fview;renderFriends();top();ocEvent("friends:view")});
+ el.querySelectorAll("[data-fback]").forEach(b=>b.onclick=()=>{ACCT.fview=null;renderFriends();top()});
+ const fa=el.querySelector("[data-fadd]");if(fa)fa.onclick=()=>{ACCT.fview=null;ACCT.ftab="friends";renderFriends();const i=$("frin");if(i){i.scrollIntoView({block:"center",behavior:"smooth"});i.focus({preventScroll:true})}};
+ const sn=el.querySelector("[data-fsharenew]");if(sn)sn.onclick=openShareNew;
+ const fm=v=>{const [u,id]=v.split("|"),f=ACCT.fdata.find(x=>x.user_id===u);return f?fSpots(f).find(m=>String(m.id)===id):null};
+ el.querySelectorAll("[data-fspot]").forEach(b=>b.onclick=()=>{const m=fm(b.dataset.fspot);if(m)mapToFriendSpots([m])});
+ el.querySelectorAll("[data-fsave]").forEach(b=>b.onclick=()=>{const m=fm(b.dataset.fsave);if(!m)return;const r=saveFriendSpot(m);b.textContent=r==="dup"?"Already saved":"Saved";b.disabled=true});
+ el.querySelectorAll("[data-fopen]").forEach(b=>b.onclick=()=>{const k=b.dataset.fopensp;if(SP[k])sp=k;sel=b.dataset.fopen;showPanel("fish");pick()});
+ el.querySelectorAll("[data-fpick]").forEach(b=>b.onclick=()=>openPick(b.dataset.fpick));
+ el.querySelectorAll("[data-unpick]").forEach(b=>b.onclick=async()=>{const [k,item,viewer]=b.dataset.unpick.split("|");b.disabled=true;
+  const err=await setPicked([{viewer,kind:k,item,on:false}]);if(err){b.disabled=false;return}afterShare()});
+ el.querySelectorAll("[data-map]").forEach(b=>b.onclick=()=>showFriendOnMap(b.dataset.map));
+ el.querySelectorAll("[data-share]").forEach(cb=>cb.onchange=async()=>{
+  const id=cb.dataset.share,box=cb.closest(".fshare"),v={owner:meId(),viewer:id,
+   spots:box.querySelector('[data-what="spots"]').checked,catches:box.querySelector('[data-what="catches"]').checked};
+  box.querySelectorAll("[data-share]").forEach(x=>x.disabled=true);
+  const {error}=await ACCT.sb.from("oc_shares").upsert(v);
+  if(error){frMsg(ACCT.noShares?"Per-friend sharing isn't switched on yet: the site owner needs to run the newest supabase/setup.sql. Use Default sharing under Friends for now.":"Couldn't save that: "+error.message,true);cb.checked=!cb.checked;box.querySelectorAll("[data-share]").forEach(x=>x.disabled=false);return}
+  ACCT.shares[id]=v;renderFriends()});
+ el.querySelectorAll("[data-reset]").forEach(b=>b.onclick=async()=>{
+  const {error}=await ACCT.sb.from("oc_shares").delete().eq("owner",meId()).eq("viewer",b.dataset.reset);
+  if(error){frMsg("Couldn't change that: "+error.message,true);return}
+  delete ACCT.shares[b.dataset.reset];renderFriends()});
+ el.querySelectorAll("[data-acc]").forEach(b=>b.onclick=async()=>{b.disabled=true;
+  const {error}=await ACCT.sb.from("oc_friends").update({status:"accepted"}).eq("requester",b.dataset.acc).eq("addressee",meId());
+  if(error){b.disabled=false;frMsg("Couldn't accept: "+error.message,true);return}
+  await loadSocial()});
+ el.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
+  if(b.classList.contains("danger")&&!b.classList.contains("confirm")){b.classList.add("confirm");b.textContent="Remove friend?";
+   setTimeout(()=>{if(b.isConnected){b.classList.remove("confirm");b.textContent="Remove"}},5000);return}
+  b.disabled=true;const o=b.dataset.del,me=meId();
+  const {error}=await ACCT.sb.from("oc_friends").delete().or(`and(requester.eq.${me},addressee.eq.${o}),and(requester.eq.${o},addressee.eq.${me})`);
+  if(error){b.disabled=false;frMsg("Couldn't change that: "+error.message,true);return}
+  // A fresh start if you re-friend later: forget what you shared with them
+  await Promise.all([ACCT.sb.from("oc_shares").delete().eq("owner",me).eq("viewer",o),ACCT.noItems?null:ACCT.sb.from("oc_item_shares").delete().eq("owner",me).eq("viewer",o)]);
+  delete ACCT.shares[o];for(const [k,s] of Object.entries(ACCT.items)){s.delete(o);if(!s.size)delete ACCT.items[k]}
+  if(ACCT.fview===o)ACCT.fview=null;await loadSocial()});
 }
 // ---- Trips with friends (supabase/setup.sql, "Trips with friends") ----
 // A plan is a spot, a fish, a day and a few hours. Your accepted friends see it and can say they're going.
@@ -349,68 +585,6 @@ async function shareInvite(btn){const u=ACCT.profile&&ACCT.profile.username;if(!
  try{if(navigator.share){await navigator.share({title:"OceanCast",text,url});ocEvent("friends:invite");return}}catch(e){if(e&&e.name==="AbortError")return}
  try{await navigator.clipboard.writeText(text+" "+url);frMsg("Invite link copied. Paste it in a text to your friend.")}catch(e){frMsg("Send your friend this link: "+url)}
  ocEvent("friends:invite")}
-// Recent trips your friends shared (only what each chose to share: fish, spot, date, result, score)
-function feedHTML(){
- const cut=ymd(Date.now()-30*864e5),rows=[];
- for(const f of ACCT.fdata)for(const L of Array.isArray(f.catches)?f.catches:[])if(L&&/^\d{4}-\d\d-\d\d$/.test(L.date)&&L.date>=cut)rows.push({...L,who:f.username,f});
- if(!ACCT.fdata.some(f=>Array.isArray(f.catches)))return"";
- rows.sort((a,b)=>b.date.localeCompare(a.date));
- const spotOf=L=>{const s=DATA&&DATA.spots.find(x=>x.id===L.spot&&!x.user);if(s)return s.name;const m=(Array.isArray(L.f.spots)?L.f.spots:[]).find(x=>x.id===L.spot);return m?m.name:"one of their spots"};
- const verb=r=>r==="caught"?`<span class="res caught">Caught</span>`:r==="slow"?`<span class="res slow">Slow</span>`:`<span class="res">Nothing</span>`;
- return`<h4>Recent from friends</h4>${rows.length?`<div class="ffeed">${rows.slice(0,12).map(L=>`<div class="fact"><b>${esc(L.who)}</b> ${verb(L.result)} ${esc(SP[L.sp]?.name||L.sp||"")} at ${esc(spotOf(L))}
-  <span class="note">${esc(niceDate(L.date))}${L.scoreAtLog!=null?` · score that day ${esc(L.scoreAtLog)}`:""}</span></div>`).join("")}</div>`
-  :`<p class="note">No trips logged by friends in the last 30 days.</p>`}`}
-function renderFriends(){
- const el=$("friendsbody");if(!el)return;
- const open=[...el.querySelectorAll("details[open][data-k]")].map(d=>d.dataset.k);
- el.innerHTML=friendsHTML();
- for(const k of open){const d=el.querySelector(`details[data-k="${k}"]`);if(d)d.open=true}   // keep what was expanded
- wireFriends(el);
-}
-function wireFriends(el){
- const si=$("frsignin");if(si)si.onclick=openAcct;
- const f=$("unameform");if(f)f.onsubmit=async e=>{e.preventDefault();const n=$("unamein").value.trim().toLowerCase(),m=$("unamemsg");
-  if(!UNAME_RE.test(n)){m.className="msg err";m.textContent="Use 3 to 20 letters, numbers or _.";return}
-  const {error}=await ACCT.sb.from("oc_profiles").insert({user_id:meId(),username:n});
-  if(error){m.className="msg err";m.textContent=/duplicate|unique/i.test(error.message)?`${n} is taken. Try another.`:"Couldn't save: "+error.message;return}
-  await loadSocial();if($("acctdlg").open)renderAcct()};
- const sh=async()=>{const m=$("shmsg"),v={share_spots:$("shspots").checked,share_catches:$("shcatch").checked};m.className="msg";m.textContent="Saving…";
-  const {error}=await ACCT.sb.from("oc_profiles").update(v).eq("user_id",meId());
-  if(error){m.className="msg err";m.textContent="Couldn't save: "+error.message;return}
-  Object.assign(ACCT.profile,v);acctUI();renderFriends();
-  const m2=$("shmsg");if(m2)m2.textContent="Saved. Friends you haven't set individually now get this."};
- if($("shspots")){$("shspots").onchange=sh;$("shcatch").onchange=sh}
- const ff=$("frform");if(ff)ff.onsubmit=e=>{e.preventDefault();friendRequest($("frin").value)};
- el.querySelectorAll("[data-invite]").forEach(b=>b.onclick=()=>shareInvite(b));
- const ma=el.querySelector("[data-mapall]");if(ma)ma.onclick=()=>showFriendOnMap(null);
- const is=el.querySelector("[data-invsend]");if(is)is.onclick=async()=>{is.disabled=true;await friendRequest(is.dataset.invsend);clearInvite();renderFriends();frMsg(`Request sent to ${is.dataset.invsend}. You'll be friends once they accept.`)};
- const ik=el.querySelector("[data-invskip]");if(ik)ik.onclick=()=>{clearInvite();renderFriends()};
- wireTrips(el);
- el.querySelectorAll("[data-map]").forEach(b=>b.onclick=()=>showFriendOnMap(b.dataset.map));
- el.querySelectorAll("[data-share]").forEach(cb=>cb.onchange=async()=>{
-  const id=cb.dataset.share,box=cb.closest(".fcols"),v={owner:meId(),viewer:id,
-   spots:box.querySelector('[data-what="spots"]').checked,catches:box.querySelector('[data-what="catches"]').checked};
-  box.querySelectorAll("[data-share]").forEach(x=>x.disabled=true);
-  const {error}=await ACCT.sb.from("oc_shares").upsert(v);
-  if(error){frMsg(ACCT.noShares?"Per-friend sharing isn't switched on yet: the site owner needs to run the newest supabase/setup.sql. Use Default sharing below for now.":"Couldn't save that: "+error.message,true);cb.checked=!cb.checked;box.querySelectorAll("[data-share]").forEach(x=>x.disabled=false);return}
-  ACCT.shares[id]=v;renderFriends()});
- el.querySelectorAll("[data-reset]").forEach(b=>b.onclick=async()=>{
-  const {error}=await ACCT.sb.from("oc_shares").delete().eq("owner",meId()).eq("viewer",b.dataset.reset);
-  if(error){frMsg("Couldn't change that: "+error.message,true);return}
-  delete ACCT.shares[b.dataset.reset];renderFriends()});
- el.querySelectorAll("[data-acc]").forEach(b=>b.onclick=async()=>{b.disabled=true;
-  const {error}=await ACCT.sb.from("oc_friends").update({status:"accepted"}).eq("requester",b.dataset.acc).eq("addressee",meId());
-  if(error){b.disabled=false;frMsg("Couldn't accept: "+error.message,true);return}
-  await loadSocial()});
- el.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
-  if(b.classList.contains("danger")&&!b.classList.contains("confirm")){b.classList.add("confirm");b.textContent="Remove friend?";
-   setTimeout(()=>{if(b.isConnected){b.classList.remove("confirm");b.textContent="Remove"}},5000);return}
-  b.disabled=true;const o=b.dataset.del,me=meId();
-  const {error}=await ACCT.sb.from("oc_friends").delete().or(`and(requester.eq.${me},addressee.eq.${o}),and(requester.eq.${o},addressee.eq.${me})`);
-  if(error){b.disabled=false;frMsg("Couldn't change that: "+error.message,true);return}
-  await ACCT.sb.from("oc_shares").delete().eq("owner",me).eq("viewer",o);    // a fresh start if you re-friend later
-  delete ACCT.shares[o];await loadSocial()});
-}
 function showPanel(k){
  closeSheet();if(k!=="fish")ocEvent("tab:"+k);
  document.querySelectorAll(".panel-tabs [data-panel],#bnav [data-panel]").forEach(b=>b.classList.toggle("on",b.dataset.panel===k));

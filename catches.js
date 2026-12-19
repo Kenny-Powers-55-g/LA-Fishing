@@ -175,9 +175,9 @@ function renderLog(){
    const now=rescore(L),rs=now!=null&&L.scoreAtLog!=null&&now!==L.scoreAtLog?` <span class="note" title="What today's scoring says about this trip">(today's model: ${now})</span>`:"";
    return`<div class="log-item">${L.photo?`<span class="log-photo" data-photo="${esc(L.id)}"></span>`:""}<div class="log-txt">
     <div class="lg-top"><b>${esc(spNm(L.sp))}</b><span class="note">${esc(niceDate(L.date))}</span>
-     <details class="lg-menu"><summary aria-label="More for this catch">•••</summary><div class="lg-pop"><button type="button" class="t" data-logagain="${esc(L.id)}">Log again here</button><button type="button" class="t" data-del="${esc(L.id)}">Delete</button></div></details></div>
+     <details class="lg-menu"><summary aria-label="More for this catch">•••</summary><div class="lg-pop"><button type="button" class="t" data-logagain="${esc(L.id)}">Log again here</button>${acctCfg()?`<button type="button" class="t" data-logshare="${esc(L.id)}">Share with friends</button>`:""}<button type="button" class="t" data-del="${esc(L.id)}">Delete</button></div></details></div>
     <div class="note">${esc(spotNm(L.spot))}${L.depth!=null?` · ${esc(L.depth)} ft`:""}</div>
-    <div class="lg-res"><span class="res ${L.result}">${res}</span>${L.scoreAtLog!=null?`<span class="score" data-s="${SCN(L.scoreAtLog)}" title="The model's score that day">${L.scoreAtLog}</span>`:""}${rs}${L.shared?`<span class="shared" title="Sent without your name, spot or location">Shared anonymously</span>`:""}</div>
+    <div class="lg-res"><span class="res ${L.result}">${res}</span>${L.scoreAtLog!=null?`<span class="score" data-s="${SCN(L.scoreAtLog)}" title="The model's score that day">${L.scoreAtLog}</span>`:""}${rs}${L.shared?`<span class="shared" title="Sent without your name, spot or location">Shared anonymously</span>`:""}${(w=>w.length?`<button type="button" class="shared fr" data-logshare="${esc(L.id)}" title="Friends who can see this catch">Friends: ${seesTxt(w)}</button>`:"")(whoSees("catch",L.id))}</div>
     ${cond?`<div class="note lg-cond">${esc(cond)}</div>`:""}
     ${fish?`<div class="note">${esc(fish)}</div>`:""}${L.bait?`<div class="note">Bait: ${esc(L.bait)}</div>`:""}${L.notes?`<div class="note lg-notes">${esc(L.notes.slice(0,240))}</div>`:""}</div></div>`;
   }).join("");
@@ -185,11 +185,12 @@ function renderLog(){
  }
  list.onclick=e=>{
   if(e.target.closest("[data-lgclear]")){LOGF.sp="";LOGF.spot="";renderLog();return}
+  const sh=e.target.closest("[data-logshare]");if(sh){const m=sh.closest("details");if(m)m.open=false;openShare("catch",sh.dataset.logshare);return}
   const ag=e.target.closest("[data-logagain]");if(ag){const L=getLogs().find(x=>String(x.id)===ag.dataset.logagain);if(L)quickLog(L.sp,L.spot);return}
   const b=e.target.closest("[data-del]");if(!b)return;
   if(!b.classList.contains("confirm")){b.classList.add("confirm");b.textContent="Delete this catch?";setTimeout(()=>{if(b.isConnected){b.classList.remove("confirm");b.textContent="Delete"}},4000);return}
   delPhoto(b.dataset.del);if(PHOTO_URLS[b.dataset.del]){URL.revokeObjectURL(PHOTO_URLS[b.dataset.del]);delete PHOTO_URLS[b.dataset.del]}
-  saveLogs(getLogs().filter(L=>String(L.id)!==b.dataset.del));renderLog()};
+  itemGone("catch",b.dataset.del);saveLogs(getLogs().filter(L=>String(L.id)!==b.dataset.del));renderLog()};
  // Backup: automatic when signed in; otherwise a nudge once there's something worth keeping
  {let t=null;try{t=+localStorage.getItem("oc-lastbackup")||null}catch(e){}
   const bs=$("logBackupSum");if(bs)bs.textContent=ACCT.user?"(your log is saved to your account)":t?`(last ${new Date(t).toLocaleDateString([],{month:"short",day:"numeric"})})`:"(never)";

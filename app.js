@@ -658,7 +658,7 @@ function saveMySpotForm(ll,depthFt){
   $("depthinfo").textContent=`Saved “${name}” on this device. It's in the spot list and on the map.`};
 }
 function removeMySpot(id){
- saveMy(getMy().filter(m=>m.id!==id));if(MK[id]&&MAP){MAP.removeLayer(MK[id]);delete MK[id]}
+ itemGone("spot",id);saveMy(getMy().filter(m=>m.id!==id));if(MK[id]&&MAP){MAP.removeLayer(MK[id]);delete MK[id]}
  DATA.spots=DATA.spots.filter(s=>s.id!==id);if(sel===id)sel=bestSpotId(sp);render();
 }
 function regsHTML(spId,spot){
@@ -1421,7 +1421,7 @@ function render(){
  h+=sec("river","River and diversions",(riverPanel(spot)+divPanel(spot)).replace(/<h3[^>]*>[\s\S]*?<\/h3>/g,""),false);
  {let ab="";const _h=h;h="";
  if(spot.user){const bq=(spot.quality||{}).borrowed||{};
-  h+=`<div class="spotnote">Your spot, saved on this device. Water readings (temperature, salinity, tide, clarity) come from ${esc(bq.from)}, ${bq.mi} mi away; wind, clouds and pressure are for your pin. <button type="button" class="t" data-rmspot="${esc(spot.id)}" style="font-size:12px;padding:3px 10px;min-height:0">Remove</button></div>`}
+  h+=`<div class="spotnote">Your spot, saved on this device. Water readings (temperature, salinity, tide, clarity) come from ${esc(bq.from)}, ${bq.mi} mi away; wind, clouds and pressure are for your pin. ${acctCfg()?(w=>`<button type="button" class="t" data-sharespot="${esc(spot.id)}" style="font-size:12px;padding:3px 10px;min-height:0">${w.length?`Shared with ${seesTxt(w)}`:"Share with friends"}</button> `)(whoSees("spot",spot.id)):""}<button type="button" class="t" data-rmspot="${esc(spot.id)}" style="font-size:12px;padding:3px 10px;min-height:0">Remove</button></div>`}
  if(spot.zone==="offshore"&&!r.gate){const bs=(q.sources||{}).temp_f,isB=bs&&bs.source.startsWith("ndbc");
   h+=`<div class="warn">${isB?`Current readings are from NOAA buoy <b>${bs.source.slice(5)}</b>, ${bs.distance_mi} miles from this spot, so conditions may differ here. Current speed and the 7-day outlook are from a forecast model, with sea temperature adjusted to match the buoy.`:`No buoy is close enough to this spot, so sea temperature, waves and current come from a forecast model.`} Use the NWS marine forecast to decide whether to go.</div>`}
   if(spot.note)h+=`<div class="spotnote">${esc(spot.note)}</div>`;
