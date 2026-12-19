@@ -157,7 +157,7 @@ async function loadSocial(){
  ACCT.shares={};for(const r of sh.data||[])ACCT.shares[r.viewer]=r;
  ACCT.noShares=!!sh.error;
  ACCT.items={};for(const r of it.data||[]){const k=ikey(r.kind,r.item);(ACCT.items[k]=ACCT.items[k]||new Set()).add(r.viewer)}
- ACCT.noItems=!!it.error;           // single shares need the newest setup.sql too          // per-friend sharing needs the newest setup.sql; defaults still work without it
+ ACCT.noItems=!!it.error;ACCT.itemsErr=it.error?[it.error.code,it.error.message].filter(Boolean).join(": "):"";   // single shares need the newest setup.sql too          // per-friend sharing needs the newest setup.sql; defaults still work without it
  const ids=[...new Set(ACCT.links.map(r=>r.requester===me?r.addressee:r.requester))].filter(id=>!ACCT.names[id]);
  if(ids.length){const r=await ACCT.sb.from("oc_profiles").select("user_id,username").in("user_id",ids);
   for(const x of r.data||[])ACCT.names[x.user_id]=x.username}
@@ -276,7 +276,12 @@ async function shareReady(d,what){
  if(!ACCT.user)return stop(`<p>Sign in to share it with the friends you choose.</p><div class="row3"><button type="button" class="t on" data-shsignin>Sign in</button><button type="button" class="t" data-shclose>Not now</button></div>`);
  if(ACCT.social!=="ok"){b.innerHTML=what+`<p class="msg">Loading your friends…</p>`;await loadSocial();if(!d.open)return false}
  if(ACCT.social==="err")return stop(`<p class="msg err">${esc(ACCT.smsg)}</p><div class="row3"><button type="button" class="t" data-shclose>Close</button></div>`);
- if(ACCT.noItems)return stop(`<p class="msg err">Sharing single spots and catches isn't switched on yet: the site owner needs to run the newest supabase/setup.sql. You can still share all your spots or catches with a friend under Friends.</p><div class="row3"><button type="button" class="t" data-shfriends>Open Friends</button><button type="button" class="t" data-shclose>Close</button></div>`);
+ // The setup may have been run since this page loaded: ask again before saying it's off
+ if(ACCT.noItems){const r=await ACCT.sb.from("oc_item_shares").select("viewer,kind,item").eq("owner",meId());
+  if(!r.error){ACCT.noItems=false;ACCT.itemsErr="";ACCT.items={};for(const x of r.data||[]){const k=ikey(x.kind,x.item);(ACCT.items[k]=ACCT.items[k]||new Set()).add(x.viewer)}
+   loadSocial();if(!d.open)return false}
+  else ACCT.itemsErr=[r.error.code,r.error.message].filter(Boolean).join(": ")}
+ if(ACCT.noItems)return stop(`<p class="msg err">Sharing single spots and catches isn't switched on yet: the site owner needs to run the newest supabase/setup.sql. You can still share all your spots or catches with a friend under Friends.</p>${ACCT.itemsErr?`<p class="note">The database said: ${esc(ACCT.itemsErr)}</p>`:""}<div class="row3"><button type="button" class="t" data-shfriends>Open Friends</button><button type="button" class="t" data-shclose>Close</button></div>`);
  if(!ACCT.profile||!friendIds().length)return stop(`<p>${ACCT.profile?"You don't have any friends on OceanCast yet.":"Choose a username first, so friends can find you."} Add someone under Friends, then share with them.</p><div class="row3"><button type="button" class="t on" data-shfriends>Open Friends</button><button type="button" class="t" data-shclose>Close</button></div>`);
  return true}
 function openFriends(){const t=document.querySelector('.nv-tab[data-nv="friends"]');if(t&&t.offsetParent)t.click();else showPanel("friends")}

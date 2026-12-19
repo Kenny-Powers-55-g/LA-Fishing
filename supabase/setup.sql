@@ -1001,3 +1001,5 @@ $$;
 revoke all on function public.oc_friend_data() from public, anon;
 grant execute on function public.oc_friend_data() to authenticated;
 
+-- Tell the API about new tables and functions right away (it can otherwise take a few minutes to notice)
+notify pgrst, 'reload schema';
