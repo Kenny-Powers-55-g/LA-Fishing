@@ -231,7 +231,8 @@ SPOTS = [
     {"id": "henderson", "river": "atch", "name": "Henderson Lake", "lat": 30.33, "lon": -91.75,
      "water": [], "tide": None, "fresh": True},
     {"id": "falseriver", "name": "False River", "lat": 30.68, "lon": -91.45,
-     "water": [], "tide": None, "fresh": True},
+     "water": [], "tide": None, "fresh": True, "air_temp": True},   # nearest temperature gauge: the Mississippi at
+                                                                    # Baton Rouge, 22 mi, 10-17 F colder than a lake Dec-Jun (2025)
     {"id": "tchefuncte", "name": "Tchefuncte River (Madisonville)", "lat": 30.4, "lon": -90.16,
      "water": [], "tide": "8761993", "fresh": True},
     {"id": "pearl", "name": "Pearl River / Honey Island Swamp", "lat": 30.35, "lon": -89.7,
