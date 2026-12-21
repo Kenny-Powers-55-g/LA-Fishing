@@ -1333,7 +1333,10 @@ class NetworkTrouble(unittest.TestCase):
 
 
 class StricterCheck(unittest.TestCase):
-    def write(self, d, spots=80, hist=None, prev=None, temp=70, fc=80):
+    def write(self, d, spots=None, hist=None, prev=None, temp=70, fc=None):
+        # A normal run has every spot (the check wants at least 80% of SPOTS)
+        spots = len(ingest.SPOTS) if spots is None else spots
+        fc = spots if fc is None else fc
         sp = [{"id": f"s{i}", "conditions": {"temp": temp, "wind": 5}, "quality": {"completeness": 0.9}} for i in range(spots)]
         with open(os.path.join(d, "latest.json"), "w") as f:
             json.dump({"generated": ingest.datetime.now(ingest.UTC).isoformat(), "spots": sp}, f)
