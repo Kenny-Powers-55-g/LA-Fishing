@@ -18,10 +18,10 @@ STATIC_DAYS = 7
 # "Service Unavailable" page now, and the two mirrors below no longer answer at all.
 BOEM_PLATFORM_FILES = ("https://www.data.boem.gov/Platform/Files/platlocfixed.zip",
                        "https://www.data.boem.gov/Platform/Files/platstrufixed.zip")
-RIG_SOURCES = (   # ArcGIS fallbacks, tried in order if the download files fail
+# The Nature Conservancy (Coastal Resilience) and HIFLD Open mirrors were dropped in December 2026: their terms
+# for use on a paid site were never checked (see research/SOURCES.md, "Licences for a paid site").
+RIG_SOURCES = (   # ArcGIS fallback, tried if the download files fail
     "https://gis.boem.gov/arcgis/rest/services/BOEM_BSEE/GOM_Layers/MapServer/0",
-    "https://services2.coastalresilience.org/arcgis/rest/services/Gulf_of_Mexico/Conservation_Blueways/MapServer/18",
-    "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/energy/FeatureServer/12",
 )
 
 def _unzip_text(data):
@@ -139,7 +139,8 @@ def static_layers(now, rigs_path=RIGS, reefs_path=REEFS, launches_path=LAUNCHES,
 # ---------------------------------------------------------------- boat launches (OpenStreetMap)
 # Boat ramps mapped in OpenStreetMap as leisure=slipway (© OpenStreetMap contributors, ODbL). No state
 # agency publishes a current launch list as open data. Refreshed weekly; private ramps are left out.
-OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+OVERPASS_URLS = ("https://overpass.private.coffee/api/interpreter",   # allows commercial use (asks for a donation)
+                 "https://overpass-api.de/api/interpreter",           # FOSSGIS: asks commercial users to self-host or pay
                  "https://overpass.kumi.systems/api/interpreter")
 LAUNCH_RETRY_H = 6          # after a failed download, wait this long before trying again (the servers are often busy)
 LAUNCH_BOX = (28.8, -94.1, 33.1, -88.7)          # south, west, north, east: Louisiana and its coast

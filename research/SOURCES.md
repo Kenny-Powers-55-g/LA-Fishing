@@ -14,6 +14,7 @@ Status: **used** = in the model now; **checked** = read or tested, not used (rea
 | Source | Status | What it gave us / where it's used |
 |---|---|---|
 | LDWF LA Creel survey export, 2014-2025 (landings + angler trips by month, basin, species, mode) | used | `LA_CREEL_MON` month weights, `LAC_AREA` basin weights in map.html. Rebuild: `scripts/lacreel_months.py`. |
+| LA Creel trip-level dockside interview records, 2014-2025 (LDWF; not in the public query tool; refined data on request, per https://www.wlf.louisiana.gov/page/la-creel-data-query) | used | Daily-skill tests (fronts, tides, wind); the monthly tests cannot see daily factors. Requested Dec 7 2026, received Dec 10 2026. Confidential except in aggregate of three or more (LAC 76:I.321): no record-level data, results or tables from it are kept in this repo. |
 | LA Creel offshore catch per trip vs Mississippi flow, 2019-2025 (80 months) | used | `mflowYft`, `mflowMahi` river-flow factors. |
 | LDWF Atchafalaya Basin MP-B 2026 | used | Falling-floodwater low-oxygen risk (`bwRisk`), swamp fish-kill recovery. |
 | LDWF Spring Bayou MP-B 2021, Tchefuncte River MP-B 2021, Blind River MP-B 2025, Lake Bistineau MP-B 2023 | used | Freshwater ranges; ~1 year bass recovery after hurricane kills (`KILL_SPOTS` in ingest.py). |
@@ -70,7 +71,7 @@ Full citations with DOIs: References section of the review doc.
 | Wells & Rooker 2004, Bull. Mar. Sci. 74:81-99 (fishes on sargassum mats, NW Gulf) | checked | Only 1 dolphinfish in 10,518 fish: no help for the mahi factor. |
 | Munnelly et al. 2019, habitat suitability for platform fishes in nearshore Louisiana (MEPS 608:199-219) | checked | Fish avoid hypoxic bottom water at nearshore platforms. Not used for a setting yet. |
 | LA Creel hold-out test (Dec 2026), `scripts/lacreel_validate.py` | used | Leave-one-year-out check of month and basin weights; led to the 2022-2025 flounder month curve. |
-| Full-score test (Dec 2026): `scripts/backfill_history.py`, `fullscore_build.py`, `fullscore_score.js`, `fullscore_test.py` | used | Every day 2014-2025 at 15 coastal spots scored with map.html's own scorer, compared with LA Creel catch per trip by basin-month. The water, weather and tide factors ranked basin-months worse than the month and basin factors alone, for all six fish tested. Known issue: the scorer applies flounder's current Oct 15-Nov 30 closure to every year, so pre-2022 flounder Novembers are missing (a quick check with the closure from 2022 only: full-score rho .16 -> .19, n 637 -> 690); not yet rerun. |
+| Full-score test (Dec 2026): `scripts/backfill_history.py`, `fullscore_build.py`, `fullscore_score.js`, `fullscore_test.py` | used | Every day 2014-2025 at 15 coastal spots scored with map.html's own scorer, compared with LA Creel catch per trip by basin-month. The water, weather and tide factors ranked basin-months worse than the month and basin factors alone, for all six fish tested. Flounder rerun (Dec 7 2026) with the Oct 15-Nov 30 closure from 2022 only (it was applied to every year): full score .16 -> .19, environment-only .13 -> .18, anomaly -.01 -> -.003, n 637 -> 690; held-out 2020-2025 v1 .12 -> .12, proposal .28 -> .27 (`research/experiments-2026-12/flounder_closure.py`). |
 | Full-score diagnostics and held-out tuning (Dec 2026): `fullscore_diag.js`, `fullscore_analyze.py`, `fullscore_anom.py`, `fullscore_exp.js`, `fullscore_tune.py`, `fullscore_final.py` | used (proposals only) | Leave-one-factor-out; unusual conditions vs unusual catch with year trends removed; a search on 2014-2019 (it favoured month/basin x8-x12) scored on 2020-2025; the proposal (x4) was then chosen by judgment with the 2020-2025 scores in view, and `fullscore_final.py` scores it. Proposed, NOT yet in map.html: sand trout and flounder temperature best 60-88 F; month + basin weights x4 for trout, redfish, sheepshead, sand trout; no river factor for sheepshead. Superseded by the December forward-chaining test (next row), which set the weights now in map.html. |
 | Offshore full-score test (Dec 2026): `scripts/offshore_backfill.py`, `research/experiments-2026-12/offshore_cond.py`, `offfast.py`, `offfast_consistent.py` | used | Every day 2014-2025 at the 23 offshore spots scored with map.html's own scorer, against LA Creel offshore catch per trip by month, forward-chained 2017-2025. Season weights chosen on past years were kept only where they held in both the registered run and a same-readings run: wahoo and king mackerel x4 (`OFF_SEASON_X`). Only mahi's river factor stood out among single factors (q .015). |
 | December forward-chaining test (Dec 2026): `research/experiments-2026-12.md` (protocol written before the runs, every result, tests registered for 2026 data) and `research/experiments-2026-12/` (scripts) | used | Each year 2017-2025 scored with settings chosen by fixed rules from earlier years only, against LA Creel harvest per angler trip. Set the `LAC_W` weights (month + basin x12 for trout, redfish, black drum; x4 for sheepshead, sand trout), the trout basin month curves (`LA_CREEL_MON_B`, `monb`), the flounder and sand trout temperature curve 48/60/88/96 F, sheepshead river weight 0, and mahi and gray snapper back on their researched `SEASON` curves. Held-out Spearman rho v1 -> now: trout .31 -> .54, sand trout .20 -> .64, sheepshead .26 -> .35, flounder .16 -> .34, black drum .31 -> .33, redfish -.06 -> .09. |
@@ -102,6 +103,25 @@ Full citations with DOIs: References section of the review doc.
   Concordia, Poverty Point, False River, Bruin, Verret/Palourde. Needed for a lake-to-lake ranking.
 - LDWF fishery-independent gill net / seine CPUE by coastal study area (needs an email request to LDWF Office of Fisheries).
 - SEAMAP reef fish video survey station counts west of 89 W (contact: NOAA Pascagoula lab).
+
+## Licences for a paid site (checked Dec 7 2026)
+
+Full write-up: "OceanCast Data Sources: Commercial-Use Check" (https://claude.ai/artifact/A4h8kxToA2TEA1wqLGNiYB).
+Re-check these before the site takes payments or shows ads.
+
+- **Needs a change first:** Open-Meteo (the free API is non-commercial only; sites with ads or subscriptions count as
+  commercial; Standard plan covers forecast + marine, the historical archive needs Professional); GitHub Pages (not
+  allowed for an online business or commercial SaaS); the LSU-LUMCON dead-zone map (gulfhypoxia.net, "All Rights
+  Reserved", ask permission); OpenStreetMap standard tiles (commercial services warned access may be withdrawn);
+  overpass-api.de (asks commercial users to self-host or pay; overpass.private.coffee allows commercial use and is
+  now tried first).
+- **Fine with credit:** NOAA, NWS, NHC, USGS, NASA (GIBS, MUR), BOEM, USACE (public domain); Copernicus Marine sea
+  height via GCOOS ("E.U. Copernicus Marine Service Information"); ERA5 (CC BY 4.0, credit ECMWF); NOAA AOML / USF
+  sargassum index; SEAMAP; Leaflet (BSD-2), supabase-js (MIT), Inter Tight and JetBrains Mono (OFL 1.1). Research
+  papers: findings only, never their figures or text.
+- **Dropped:** The Nature Conservancy Coastal Resilience and HIFLD Open as rig fallbacks (terms never checked).
+- **LA Creel record-level data:** fishery-dependent data from individuals is confidential except in aggregate of
+  three or more (LAC 76:I.321 under R.S. 56:301.4); ask LDWF for aggregated daily summaries.
 
 ## Access notes (don't retry these)
 

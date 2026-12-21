@@ -3,6 +3,7 @@
 Part of the ingestion worker; see ingest.py for usage."""
 import re, threading
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from .config import log, UTC
 from .net import get_json
@@ -19,7 +20,7 @@ from .gauges import nearest
 OM_FORECAST = "https://api.open-meteo.com/v1/forecast"
 OM_MARINE = "https://marine-api.open-meteo.com/v1/marine"
 WX_PARAMS = dict(current="wind_speed_10m,wind_direction_10m,cloud_cover,surface_pressure,temperature_2m",
-                 hourly="surface_pressure,temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,visibility",
+                 hourly="surface_pressure,pressure_msl,temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,visibility",
                  past_hours=240, forecast_hours=169,
                  wind_speed_unit="mph", temperature_unit="fahrenheit", precipitation_unit="inch", timezone="GMT")
 MAR_PARAMS = dict(past_days=2, forecast_days=8, timezone="GMT",
@@ -56,6 +57,22 @@ def prefetch_open_meteo(spots):
                         got += 1
         log.info("open-meteo %s: %d of %d spots in %d request(s)", kind, got, len(pts), asks)
 
+LA_TZ = ZoneInfo("America/Chicago")
+
+def day_summary(times, H, min_hours=20):
+    """Daily mean wind (mph) and sea-level pressure (hPa) by Louisiana date, from the hourly series (ten days back
+    through the forecast): [[date, wind, pressure], ...], None where a day has fewer than min_hours readings.
+    Speckled trout's score compares a day's wind with the week before it and its pressure with the day before, the
+    same daily means as the Open-Meteo archive (ERA5) history its settings were tested on (research/SOURCES.md)."""
+    W, P, acc = H.get("wind_speed_10m") or [], H.get("pressure_msl") or [], {}
+    for i, ts in enumerate(times):
+        a = acc.setdefault(ts.astimezone(LA_TZ).date().isoformat(), [0, 0.0, 0, 0.0])
+        w, p = (W[i] if i < len(W) else None), (P[i] if i < len(P) else None)
+        if w is not None: a[0] += 1; a[1] += w
+        if p is not None: a[2] += 1; a[3] += p
+    return [[d, round(a[1] / a[0], 1) if a[0] >= min_hours else None, round(a[3] / a[2], 1) if a[2] >= min_hours else None]
+            for d, a in sorted(acc.items())]
+
 def weather(lat, lon):
     j = _om_prefetched("wx", lat, lon) or get_json(OM_FORECAST, dict(latitude=lat, longitude=lon, **WX_PARAMS))
     try:
@@ -65,6 +82,7 @@ def weather(lat, lon):
         times = [datetime.fromisoformat(a).replace(tzinfo=UTC) for a in H["time"]]
         # Ten days back is only for the lake-temperature estimate; everything else uses the last 48 h
         air_hist = [(ts, v) for ts, v in zip(times, H["temperature_2m"]) if v is not None and ts <= t]
+        days = day_summary(times, H)      # before the series below is cut to the last 48 h
         i0 = next((i for i, ts in enumerate(times) if ts >= t - timedelta(hours=48)), 0)
         times = times[i0:]
         H = {k: (v[i0:] if isinstance(v, list) else v) for k, v in H.items()}
@@ -79,7 +97,7 @@ def weather(lat, lon):
         rain48 = sum(rain) if len(rain) >= 40 else None      # need most of the window
         wdir = cur.get("wind_direction_10m")
         return {"time": t, "wind_mph": cur["wind_speed_10m"], "wind_dir": wdir, "cloud": cur["cloud_cover"],
-                "pres": trend, "pres_delta_hpa": delta, "air_d24": air_d24, "rain48": rain48, "air_hist": air_hist,
+                "pres": trend, "pres_delta_hpa": delta, "air_d24": air_d24, "rain48": rain48, "air_hist": air_hist, "days": days,
                 "series": {"t": times, "pres": H["surface_pressure"], "air": H["temperature_2m"], "rain": H["precipitation"],
                            "wind": H["wind_speed_10m"], "cloud": H["cloud_cover"],
                            "wdir": H.get("wind_direction_10m") or [None] * len(times),

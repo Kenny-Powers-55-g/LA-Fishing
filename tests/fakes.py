@@ -30,6 +30,7 @@ def _om_weather():
     return {"current":{"time":base.strftime("%Y-%m-%dT%H:%M"),"wind_speed_10m":11,"wind_direction_10m":200,"cloud_cover":40,"surface_pressure":1012.0,"temperature_2m":64},
       "hourly":{"time":[t.strftime("%Y-%m-%dT%H:%M") for t in times],"wind_speed_10m":[8+4*math.sin(i/5) for i in range(n)],
        "wind_direction_10m":[180]*n,"wind_gusts_10m":[14+4*math.sin(i/5) for i in range(n)],"cloud_cover":[50]*n,"surface_pressure":[1016-i*0.02 for i in range(n)],
+       "pressure_msl":[1017-i*0.02 for i in range(n)],
        "precipitation":[0.0]*n,"temperature_2m":[65+5*math.sin(i/24*6.28) for i in range(n)],
        # a morning of dense fog 6-9 hours from now (200 m), thinning to 1 km, clear (24 km) otherwise
        "visibility":[200.0 if 54<=i<=57 else 1000.0 if i==58 else 24000.0 for i in range(n)]}}

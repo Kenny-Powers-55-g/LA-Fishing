@@ -1,13 +1,14 @@
 // Dumps every factor's daily subscore for one fish over the full-score test history, so that weight and curve
 // changes can be re-scored in Python without re-running the page's scorer.
 //   node dump.js MAP_REPO_DIR COND.json FISH OUT.json
-// MAP_REPO_DIR: a checkout whose map.html is the model to dump (v1 = the main branch).
+// MAP_REPO_DIR: a checkout whose map.html is the model to dump (la-main for v1, origin/main for the live page).
 // OUT: {factors:[{key,k,w}], days:[[spot, dayIndex, basin, year, month, gateSal, closed, total|null, {key: v}]]}
 // total is scoreC's own total (null when scoreC gates the day); rows are computed even on closure days.
 const fs = require("fs"), path = require("path");
-const [, , REPO, IN, FISH, OUT] = process.argv;
-const api = require(path.resolve(REPO, "scripts/scoring"))(["SP", "scoreC", "shrimpInfo", "trap"]);
+const [, , REPO, IN, FISH, OUT, FRONTS] = process.argv;   // FRONTS (optional): fronts_build.py output
+const api = require(path.resolve(REPO, "scripts/scoring"))(["SP", "scoreC", "shrimpInfo", "trap", "frontInfo", "frunInfo"]);
 const D = JSON.parse(fs.readFileSync(IN, "utf8"));
+const FR = FRONTS ? JSON.parse(fs.readFileSync(FRONTS, "utf8")) : null;
 const P = api.SP[FISH];
 const EST = ["clar"];
 // Pages from Dec 7 2026 on score wind and waves separately and leave them out of the fish score; mirror whichever
@@ -35,6 +36,10 @@ for (const [sid, s] of Object.entries(D)) {
     const c = { ...c0 };
     if (c.lacb && c.mon) c.monb = { m: c.mon, b: c.lacb };   // as the page's addCtx sets it
     if (c.temp != null && c.sal != null) c.ts = { t: c.temp, s: c.sal };
+    if (FR) {                                   // as addCtx: front phase first, then the fall run, then shrimp
+      c.fphase = api.frontInfo({ fronts: FR[sid] || [] }, ts);
+      c.frun = c.zone === "offshore" ? null : api.frunInfo(c);
+    }
     c.shrimp = c.zone === "offshore" ? null : api.shrimpInfo(c, ts);   // as addCtx: no shrimp, spillway or basin offshore
     if (c._bonnet) {
       const b = c._bonnet; delete c._bonnet;

@@ -364,6 +364,7 @@ def collect(spot, now, cache):
             "tides": tides,
             "current": {k: v for k, v in tcur.items() if k != "_ev"} if tcur else None,
             "fronts": find_fronts(wx["series"], now) if wx and wx.get("series") else [],
+            "wxdays": wx.get("days") if wx else None,     # daily mean wind and pressure, ten days back to the forecast's end
             "forecast": surf_waves(spot, build_forecast(cond, wx, pts, now, mar, sbias, tcur["_ev"] if tcur else None,
                                        sea=sea) if wx and wx.get("series") else None, sea),
             "conditions": cond,

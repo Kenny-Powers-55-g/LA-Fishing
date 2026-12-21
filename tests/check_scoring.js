@@ -43,6 +43,9 @@ const at = d => Date.parse(d + "T18:00:00Z");
   const bw = { zone: "offshore", temp: 72, wind: 6, wave: 2, cur: 0.5, vis: 40, light: "Dawn", bdepth: 2000 };
   const jan = api.scoreC("mahi", { ...bw, mon: 1 }, {}, at("2027-01-15")).total, jul = api.scoreC("mahi", { ...bw, temp: 86, mon: 7 }, {}, at("2027-07-15")).total;
   if (!(jan < 40 && jul >= 80)) fail(`mahi should be Poor in January and strong in July (January ${jan}, July ${jul})`);
+  // White bass: the coastal survey catches them in summer; inland, the spring run up the rivers stays the curve
+  const wb = api.SP.whitebass.factors.filter(F => F.k === "mon"), wc = wb.find(F => F.when && F.when({ trange: 1 })), wi = wb.find(F => F.when && F.when({ trange: null }));
+  if (!(wc && wi && wc.f(7) > wc.f(3) && wi.f(3) > wi.f(7))) fail("white bass: coastal curve should peak in summer and inland curve in the spring run");
 }
 
 // ---- Ordinary Louisiana water never grades a fish's temperature at zero while it's in season ----
@@ -236,6 +239,38 @@ const at = d => Date.parse(d + "T18:00:00Z");
     if ((x.min || x.max || x.slot) && !(x.len || R.len)) fail(`REGS.${k}.spots.${l}: say how it's measured`);
   const age = (Date.now() - Date.parse(api.REGS_CHECKED)) / 864e5;
   if (age > 300) console.warn(`Warning: the size and bag limits (REGS in scoring.js) were last checked ${Math.round(age)} days ago. Check LDWF's current regulations.`);
+}
+
+// ---- Speckled trout's day-level weather (v110) ----
+{
+  const api = loadScoring(["SP", "scoreC", "wxDayInfo", "TROUT_ADJ"], { globals: { setTimeout: () => 0, clearTimeout() {} } });
+  // ten days of daily means: [date, wind mph, sea-level pressure hPa]
+  const days = [["2027-03-01", 10, 1015], ["2027-03-02", 12.5, 1014], ["2027-03-03", 11, 1013.5], ["2027-03-04", 9, 1012],
+    ["2027-03-05", 13.5, 1010.2], ["2027-03-06", null, 1011], ["2027-03-07", 14, 1016], ["2027-03-08", 6.4, 1019.1]];
+  const W = api.wxDayInfo({ wxdays: days }, at("2027-03-08"));
+  // whole mph, halves to the even number (as the tested history did); the week's mean of what it has (6 of 7 days)
+  const wk = [10, 12, 11, 9, 14, 14].reduce((a, b) => a + b, 0) / 6;
+  if (!W || W.wday !== 6 || Math.abs(W.wanom7 - (6 - wk)) > 1e-9) fail(`trout's day wind or its change on the week is wrong: ${JSON.stringify(W)}`);
+  if (Math.abs(W.presd1 - (1019.1 - 1016)) > 1e-9) fail("trout's pressure change since yesterday is wrong");
+  const W2 = api.wxDayInfo({ wxdays: days }, at("2027-03-04"));
+  if (W2.wanom7 !== null) fail("the week's wind needs at least 4 earlier days");
+  if (api.wxDayInfo({ wxdays: days }, at("2027-03-20")) !== null) fail("a day missing from the summary gives no day readings");
+  // 6 pm Mar 8 UTC is still Mar 8 in Louisiana; 3 am Mar 9 UTC is 9 pm Mar 8 there
+  if (api.wxDayInfo({ wxdays: days }, Date.parse("2027-03-09T03:00:00Z")).wday !== 6) fail("day readings must follow Louisiana's calendar day");
+  // The trout score: calm, settled days beat a blustery one; never over 100; lethal water still cuts it
+  const c = { zone: "inshore", spot: "cocodrie", temp: 68, sal: 18, clar: "Stained", trange: .6, dtemp: .5, mon: 4, tide: "Incoming" };
+  const good = api.scoreC("trout", { ...c, wday: 6, wanom7: -2, presd1: 2 }, { estimated: ["clar"] }, at("2027-04-10"));
+  const bad_ = api.scoreC("trout", { ...c, wday: 16, wanom7: 6, presd1: -4 }, { estimated: ["clar"] }, at("2027-04-10"));
+  if (!(good.total > bad_.total + 10)) fail(`a calm, settled day should score well above a windy, falling one for trout (${good.total} vs ${bad_.total})`);
+  if (good.total > 100) fail("trout's score must stay at or under 100");
+  if (good.rows.filter(R => R.k === "temp").length !== 1) fail("trout shows its water temperature once (the limit-only grade is hidden)");
+  if (!["wday", "wanom7", "presd1"].every(k => good.rows.some(R => R.k === k))) fail("trout's rows should list the day's wind, its change on the week and the pressure change");
+  const cold = api.scoreC("trout", { ...c, temp: 40, wday: 6, wanom7: -2, presd1: 2 }, { estimated: ["clar"] }, at("2027-01-10"));
+  if (!cold.limit) fail("lethal cold water must still cut the trout score");
+  // the monthly level comes from the spot's own row, or the nearest one in its basin
+  if (!api.TROUT_ADJ.cocodrie || api.TROUT_ADJ.cocodrie.length !== 12) fail("trout's monthly levels need a row of 12 months per history spot");
+  // other fish don't use trout's day readings
+  if (api.SP.redfish.factors.some(F => ["wday", "wanom7", "presd1"].includes(F.k))) fail("only trout uses the day-level wind and pressure for now");
 }
 
 console.log(bad ? `${bad} problem(s)` : "scoring rules OK");

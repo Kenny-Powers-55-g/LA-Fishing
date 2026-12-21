@@ -94,6 +94,31 @@ class OpenMeteoBatches(unittest.TestCase):
         self.assertIsNotNone(w)
         self.assertEqual(fakes.CALLS.get("om-wx-single"), 1)
 
+    def test_weather_has_daily_wind_and_pressure_by_louisiana_date(self):
+        # Speckled trout's score compares the day's mean wind with the week before and its pressure with the day
+        # before, so the summary must cover the whole hourly series (not the 48 h the rest keeps), by local date
+        s = ingest.SPOTS[0]
+        w = ingest.weather(s["lat"], s["lon"])
+        days = w["days"]
+        self.assertGreaterEqual(len(days), 8)
+        dates = [d[0] for d in days]
+        self.assertEqual(dates, sorted(dates))
+        full = [d for d in days if d[1] is not None]
+        self.assertGreaterEqual(len(full), 7)
+        self.assertTrue(all(d[2] is not None for d in full))
+        self.assertTrue(all(isinstance(d[1], float) and 3 < d[1] < 13 for d in full))
+
+    def test_day_summary_needs_most_of_the_day_and_uses_local_dates(self):
+        from datetime import datetime, timedelta, timezone
+        t0 = datetime(2027, 7, 1, 5, tzinfo=timezone.utc)          # midnight in Louisiana (CDT)
+        times = [t0 + timedelta(hours=h) for h in range(30)]
+        H = {"wind_speed_10m": [10.0] * 24 + [20.0] * 6, "pressure_msl": [1010.0 + h for h in range(30)]}
+        days = ingest.day_summary(times, H)
+        self.assertEqual(days[0], ["2027-07-01", 10.0, round(1010 + 11.5, 1)])
+        self.assertEqual(days[1], ["2027-07-02", None, None])      # only 6 hours: no mean
+        H["wind_speed_10m"][3] = None
+        self.assertEqual(ingest.day_summary(times, H)[0][1], 10.0)  # one missing hour still counts as a day
+
     def test_usgs_key_with_stray_line_breaks_is_trimmed(self):
         import importlib, os as _os
         old = _os.environ.get("USGS_API_KEY")

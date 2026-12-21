@@ -1,0 +1,4 @@
+closure every year (should match the published numbers):
+  A +0.162 (published +0.160)  B +0.134 (published +0.130)  C -0.012 (published -0.010)  test_now +0.117 (published +0.117)  test_prop +0.281 (published +0.281)  all_now +0.162 (published +0.162)  all_prop +0.388 (published +0.388)  n 637, test n 323
+closure from 2022 only:
+  A +0.189  B +0.178  C -0.003  test_now +0.116  test_prop +0.270  all_now +0.189  all_prop +0.349  n 690, test n 335

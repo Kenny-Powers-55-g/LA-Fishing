@@ -1,0 +1,14 @@
+4000 year resamples of the nine test years 2017-2025
+-- inshore: live settings against v1 --
+trout                  FC +0.310 -> +0.552  gain +0.242 [+0.174, +0.306] above 0 in 100%   W +0.043 -> -0.005  gain -0.048 [-0.134, +0.020] above 0 in 7%   (metrics(): v1 +0.310/+0.043, live +0.552/-0.005)
+redfish                FC -0.062 -> +0.295  gain +0.358 [+0.292, +0.441] above 0 in 100%   W -0.042 -> -0.098  gain -0.056 [-0.166, +0.040] above 0 in 12%   (metrics(): v1 -0.062/-0.042, live +0.295/-0.098)
+flounder               FC +0.156 -> +0.333  gain +0.177 [+0.115, +0.234] above 0 in 100%   W -0.032 -> +0.040  gain +0.071 [-0.003, +0.152] above 0 in 97%   (metrics(): v1 +0.156/-0.032, live +0.333/+0.040)
+drum                   FC +0.305 -> +0.329  gain +0.024 [-0.011, +0.067] above 0 in 90%   W +0.027 -> +0.004  gain -0.022 [-0.063, +0.023] above 0 in 18%   (metrics(): v1 +0.305/+0.027, live +0.329/+0.004)
+sheepshead             FC +0.255 -> +0.372  gain +0.116 [+0.091, +0.144] above 0 in 100%   W +0.013 -> -0.011  gain -0.024 [-0.084, +0.032] above 0 in 23%   (metrics(): v1 +0.255/+0.013, live +0.372/-0.011)
+whitetrout             FC +0.198 -> +0.692  gain +0.495 [+0.387, +0.598] above 0 in 100%   W -0.045 -> -0.018  gain +0.027 [-0.091, +0.132] above 0 in 74%   (metrics(): v1 +0.198/-0.045, live +0.692/-0.018)
+mean of 6 inshore      gain FC +0.235 [+0.203, +0.274] above 0 in 100%   W -0.009 [-0.052, +0.028] above 0 in 35%
+-- offshore: season weight chosen year by year (x4 for both fish on all years) against the page --
+wahoo (registered)     FC +0.380 -> +0.463  gain +0.083 [+0.032, +0.119] above 0 in 100%   W -0.008 -> +0.067  gain +0.075 [+0.020, +0.170] above 0 in 99%   (metrics(): page +0.380/-0.008, season weight +0.463/+0.067)
+kingmack (registered)  FC +0.054 -> +0.076  gain +0.022 [-0.012, +0.062] above 0 in 92%   W -0.207 -> -0.070  gain +0.137 [-0.020, +0.356] above 0 in 95%   (metrics(): page +0.054/-0.207, season weight +0.076/-0.070)
+wahoo (same readings)  FC +0.408 -> +0.475  gain +0.067 [+0.020, +0.105] above 0 in 100%   W +0.001 -> +0.078  gain +0.077 [+0.008, +0.159] above 0 in 98%   (metrics(): page +0.408/+0.001, season weight +0.475/+0.078)
+kingmack (same readings) FC +0.054 -> +0.076  gain +0.022 [-0.012, +0.062] above 0 in 92%   W -0.207 -> -0.070  gain +0.137 [-0.020, +0.356] above 0 in 95%   (metrics(): page +0.054/-0.207, season weight +0.076/-0.070)

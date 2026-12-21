@@ -1,0 +1,26 @@
+-- live settings, fronts and pressure present against absent (rule 2: FC +.02 or W +.03; down .02 either way fails) --
+trout (+fphase,front,pres) FC +0.552 -> +0.552  gain -0.000 [-0.002, +0.001] above 0 in 28%   W -0.005 -> -0.003  gain +0.002 [-0.003, +0.008] above 0 in 79%
+   verdict: no clear change
+   change from the full set when one part is taken out: no_fphase: FC -0.001 W -0.002   no_front: FC +0.000 W +0.000   no_pres: FC +0.000 W +0.000   frun_only: FC +0.000 W -0.002
+redfish (+fphase,front,pres) FC +0.295 -> +0.295  gain -0.000 [-0.004, +0.004] above 0 in 48%   W -0.098 -> -0.095  gain +0.003 [-0.002, +0.008] above 0 in 90%
+   verdict: no clear change
+   change from the full set when one part is taken out: no_fphase: FC +0.000 W -0.002   no_front: FC +0.000 W -0.001   no_pres: FC +0.000 W -0.002   frun_only: FC +0.000 W -0.003
+flounder (+fphase,frun) FC +0.333 -> +0.331  gain -0.002 [-0.004, +0.002] above 0 in 14%   W +0.040 -> +0.044  gain +0.005 [-0.002, +0.013] above 0 in 91%
+   verdict: no clear change
+   change from the full set when one part is taken out: no_fphase: FC +0.004 W -0.003   no_frun: FC -0.001 W -0.002
+drum (+fphase)         FC +0.329 -> +0.331  gain +0.002 [-0.005, +0.009] above 0 in 62%   W +0.004 -> +0.005  gain +0.001 [-0.013, +0.014] above 0 in 55%
+   verdict: no clear change
+   change from the full set when one part is taken out: no_fphase: FC -0.001 W +0.000
+sheepshead (+fphase)   FC +0.372 -> +0.372  gain +0.000 [-0.002, +0.002] above 0 in 60%   W -0.011 -> -0.012  gain -0.002 [-0.007, +0.004] above 0 in 34%
+   verdict: no clear change
+   change from the full set when one part is taken out: no_fphase: FC +0.000 W +0.001
+whitetrout (+fphase)   FC +0.692 -> +0.692  gain -0.001 [-0.002, +0.001] above 0 in 24%   W -0.018 -> -0.039  gain -0.021 [-0.065, +0.005] above 0 in 18%
+   verdict: no clear change
+   change from the full set when one part is taken out: no_fphase: FC +0.001 W -0.002
+-- exploratory: fronts per month (basin mean over spots) against harvest per trip, two-way, all years 2014-2025 --
+trout      all months rho -0.058 (p 0.117, n 719)   Oct-Mar rho -0.045 (p 0.394, n 359)
+redfish    all months rho -0.002 (p 0.967, n 719)   Oct-Mar rho -0.001 (p 0.981, n 359)
+flounder   all months rho -0.063 (p 0.091, n 719)   Oct-Mar rho -0.047 (p 0.376, n 359)
+drum       all months rho +0.003 (p 0.944, n 719)   Oct-Mar rho -0.002 (p 0.968, n 359)
+sheepshead all months rho +0.032 (p 0.387, n 719)   Oct-Mar rho +0.080 (p 0.132, n 359)
+whitetrout all months rho -0.051 (p 0.176, n 719)   Oct-Mar rho +0.003 (p 0.957, n 359)

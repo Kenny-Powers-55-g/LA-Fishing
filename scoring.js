@@ -507,11 +507,14 @@ for(const[k,T]of Object.entries(SP_TUNE)){const p=SP[k];
 // Month weights from Louisiana's own catch: LDWF LA Creel, 2014-2025 (12 years). Landings by month, basin, species and mode,
 // divided by angler trips (same export) to give catch per trip, so busy summer months don't look better than they
 // are. Each fish's trips are weighted by the basins its catch comes from. Smoothed over neighbouring months (more
-// for small samples), with a floor of .25 for fish present all year. Seasons set by regulations (red snapper,
-// amberjack, triggerfish, grouper) and lake fish the coastal survey barely samples keep their researched curves.
+// for small samples), with a floor of .25 for fish present all year. Red snapper and triggerfish, whose seasons are set
+// by regulations, and lake fish the coastal survey barely samples keep their researched curves.
 // So do mahi and gray snapper: tested a year at a time on 2017-2025 with curves fitted on earlier years only
 // (research/experiments-2026-12.md, offshore), their researched curves ranked the months better (mahi .66 vs .60,
 // gray snapper .77 vs .69), while LA Creel curves won clearly for yellowfin, cobia, wahoo, tripletail and swordfish.
+// The same test in December 2026 (round 3) moved grouper (rank match .38 vs -.23 for the old curve, better in 9 of 9
+// years), amberjack (.45 vs .27, 9 of 9) and jack crevalle (.59 vs .54, 7 of 9) to LA Creel curves. Grouper and
+// amberjack landings follow their seasons, so their curves carry the regulations of 2014-2025 as well as the fish.
 // scripts/lacreel_months.py rebuilds these from a new export.
 const LA_CREEL_MON={
  trout:[.5,.3,.4,.55,.7,.75,.65,.55,.45,.7,1,.9],         // 2.96M/yr: Nov-Dec best per trip, Sep dip
@@ -526,11 +529,17 @@ const LA_CREEL_MON={
  cobia:[.15,.15,.15,.3,.6,.75,.8,.9,1,1,.75,.35],           // Aug-Oct
  tripletail:[.05,.05,.05,.05,.05,.3,.6,1,.95,.7,.35,.15],     // Aug-Sep
  wahoo:[1,.95,.6,.3,.15,.1,.05,.05,.05,.15,.35,.75],         // Dec-Feb, every year
- swordfish:[.45,.8,1,.8,.7,.55,.55,.6,.5,.4,.2,.15]};     // Feb-Apr
+ swordfish:[.45,.8,1,.8,.7,.55,.55,.6,.5,.4,.2,.15],     // Feb-Apr
+ grouper:[.35,.35,.45,.7,.95,1,.95,1,.8,.8,.7,.55],         // all groupers together: May-Aug, low in winter
+ amberjack:[.1,.2,.4,.9,.95,.6,.6,1,.9,.3,.05,.05],         // Apr-May and Aug-Sep, when it has been open
+ jack:[.05,.1,.15,.2,.45,.6,.75,.9,1,.7,.25,.05]};          // Aug-Sep
 for(const[k,m]of Object.entries(LA_CREEL_MON)){const F=SP[k].factors.find(F=>F.k==="mon");if(F)F.f=v=>m[v-1]??0;if(SEASON[k])SEASON[k]=m}
 // Bass and catfish: the survey sees coastal marsh fish (72% of its bass from the Pontchartrain basin), which bite
 // best in late fall and winter; inland lakes keep the researched spring-peak curve. Tidal water = coastal.
-for(const[k,m]of[["bass",[.9,.7,.4,.25,.25,.3,.35,.25,.25,.4,.8,1]],["catfish",[.6,.8,.65,.55,.45,.25,.25,.25,.25,.45,1,.8]]]){
+// White bass too (round 3, December 2026): at the coast the survey catches them in summer, Jun-Aug (rank match .44 vs
+// -.18 for the spring-run curve, better in 8 of 9 years); the spring run up rivers stays the curve inland.
+for(const[k,m]of[["bass",[.9,.7,.4,.25,.25,.3,.35,.25,.25,.4,.8,1]],["catfish",[.6,.8,.65,.55,.45,.25,.25,.25,.25,.45,1,.8]],
+ ["whitebass",[.05,.05,.05,.05,.05,.75,1,.75,.1,.2,.25,.15]]]){
  const F=SP[k].factors.find(F=>F.k==="mon");if(!F)continue;
  SP[k].factors.push({...F,f:v=>m[v-1]??0,when:c=>c.trange!=null});F.when=c=>c.trange==null}
 // Where each fish is caught most: LA Creel catch per angler trip by LDWF coastal basin, 2014-2025, as a share of the
@@ -584,6 +593,47 @@ for(const[k,m]of Object.entries(LAC_W))for(const F of SP[k].factors)if(F.k==="mo
 // spillway is a limit like lethal water: it cuts the total. In the full-score test this changed trout's held-out
 // match by -.005 (no measurable cost); redfish and black drum don't get it.
 SP.trout.limits=["divert"];
+// Speckled trout's daily settings (v110, December 2026). Fitted on LDWF LA Creel dockside interviews, 2016-2023, and
+// checked on 2024-2025, by fishing mode (private boats and charters), and with the December review's re-checks.
+// The interview results stay private until LDWF's terms of use arrive; the settings are below. For trout the day's
+// average wind counts in the fish score (best 4-8 mph, gone by 11), as do the day's wind against the week before
+// (a calmer day than usual scores best) and the rise in pressure since yesterday. Clarity counts six times as much;
+// the 24 h water temperature change gets weight 6 and a new curve; water temperature (full credit 61.7-72.9 F) and
+// tide swing get curves refitted to the catch. The old water-temperature grade stays only as the limit for lethal
+// water. Readings outside a curve's range keep .3, not 0. TROUT_ADJ, by spot and month, keeps each month's average
+// score where it was, so mainly the ranking of days within a month changes; scores stay capped at 100. Spots
+// without a row use the nearest row in their basin. A front-timing change (x6) was left out: the test without it did
+// as well, so the simpler set ships.
+const trapF=(v,[a,b,c,d])=>.3+.7*(v<a?0:v<b?(v-a)/(b-a):v<=c?1:v<d?(d-v)/(d-c):0);
+const TROUT_ADJ={atchbay:[1.0692,null,null,null,null,null,null,0.9693,null,0.8487,0.9078,0.8729],barat:[0.9203,0.9737,0.9563,0.888,0.8603,0.8632,0.9183,0.9256,0.9638,0.8826,0.826,0.8269],borgne:[0.892,0.9301,0.8929,0.8935,0.9188,0.9725,0.9698,0.9597,0.9455,0.8818,0.8593,0.8659],calc:[1.0097,1.0358,1.0017,0.9392,0.8939,0.8835,0.9038,0.9004,0.9248,0.8786,0.8963,0.9379],cameron:[1.0048,1.0301,0.9983,0.9356,0.8871,0.8764,0.8979,0.8918,0.92,0.8711,0.8904,0.9285],cocodrie:[0.9536,0.9951,0.9566,0.9208,0.8967,0.8772,0.9149,0.9365,0.9402,0.9147,0.8778,0.8754],fourleague:[0.9332,0.9917,0.9531,0.9078,0.9016,0.8793,0.8981,0.9262,0.9383,0.9007,0.8521,0.8486],hopedale:[0.9347,0.9508,0.959,0.937,0.9466,0.963,1.0092,0.9819,0.9828,0.9171,0.8783,0.8894],lafitte:[0.9816,1.0076,0.9746,0.9693,0.9076,0.9243,0.9733,0.9937,1.0122,0.9634,0.8829,0.8902],marshisland:[1.0353,1.021,1.0216,1.0337,1.0528,1.035,1.0689,1.0462,0.9717,0.8855,0.896,0.8976],pont:[0.9099,0.9446,0.9826,0.9534,0.9744,0.9926,0.9922,0.9716,0.9475,0.8774,0.8542,0.8535],sabine:[1.0232,1.0498,1.0174,0.9619,0.9127,0.8965,0.9297,0.9157,0.9284,0.8896,0.9003,0.9441],salvador:[null,null,null,null,null,0.8866,0.9775,1.0152,null,0.9629,0.8832,0.8895],timbalier:[0.8871,0.9401,0.9324,0.8829,0.8516,0.8371,0.8737,0.9008,0.9079,0.8632,0.8199,0.8241],vermilion:[1.0501,1.0356,1.0316,1.0348,1.0695,1.0484,1.0561,1.0332,0.9631,0.8741,0.8957,0.9024]};
+{const P=SP.trout,fac=k=>P.factors.find(F=>F.k===k);
+ fac("clar").w*=6;
+ fac("temp").w=0;                     // kept for the lethal-water limit only (scoreC leaves weight-0 rows out)
+ Object.assign(fac("trange"),{w:1,f:v=>trapF(v,[.08,.25,.98,2.18])});
+ Object.assign(fac("dtemp"),{w:6,f:v=>trapF(v,[0,.1,2.5,2.5])});
+ const sgn=(v,u)=>`${v>0?"+":""}${Math.round(v*10)/10} ${u}`;
+ P.factors.push({k:"temp",l:"Water temp",w:1.5,nolim:true,f:v=>trapF(v,[61.7,61.7,72.9,87.8]),t:v=>v+"°F"},
+  {k:"wday",l:"Wind today (daily average)",w:6,f:v=>trapF(v,[4,4,8,11]),t:v=>v+" mph"},
+  {k:"wanom7",l:"Wind against the past week",w:3,f:v=>trapF(v,[-7.571,-4.429,.857,1.429]),t:v=>sgn(v,"mph")},
+  {k:"presd1",l:"Pressure change since yesterday",w:2,f:v=>trapF(v,[.3,.6,7.5,7.5]),t:v=>sgn(v,"hPa")});
+ P.adjust=c=>{const h=adjSpot(c.spot),m=h&&TROUT_ADJ[h][(c.mon||0)-1];return m||1}}
+// The TROUT_ADJ row for a spot: its own, else the nearest one in the same LDWF basin, else none.
+const ADJ_SPOT=new Map();
+function adjSpot(id){if(!id)return null;if(TROUT_ADJ[id])return id;const key=id+","+(DATA&&DATA.generated);if(ADJ_SPOT.has(key))return ADJ_SPOT.get(key);
+ const all=(DATA&&DATA.spots)||[],me=all.find(s=>s.id===id);let best=null,bd=1e9;
+ if(me&&me.lat!=null){const b=lacBasin(me);for(const s of all){if(!TROUT_ADJ[s.id]||s.lat==null||lacBasin(s)!==b)continue;const d=milesJS(me.lat,me.lon,s.lat,s.lon);if(d<bd){bd=d;best=s.id}}}
+ ADJ_SPOT.set(key,best);return best}
+// Day-level weather from the spot's daily means (wxdays: [date, mean wind mph, mean sea-level pressure hPa], ten days
+// back through the forecast): the day's wind in whole mph, that wind against the mean of the 7 days before
+// (at least 4 of them), and the pressure change since the day before. Null where the days are missing.
+const WXD=new WeakMap();
+function wxDayInfo(spot,ts){const L=spot&&spot.wxdays;if(!L||!L.length)return null;let m=WXD.get(L);if(!m){m=new Map(L.map(r=>[r[0],r]));m.memo=new Map();WXD.set(L,m)}
+ const[y,mo,d]=ctYMD(ts),mk=y*400+mo*32+d;if(m.memo.has(mk))return m.memo.get(mk);const v=wxDay(m,y,mo,d);m.memo.set(mk,v);return v}
+function wxDay(m,y,mo,d){const day=k=>m.get(new Date(Date.UTC(y,mo-1,d-k)).toISOString().slice(0,10)),r0=day(0);if(!r0)return null;
+ const w=r0[1]!=null?rndE(r0[1]):null,prev=[];for(let k=1;k<=7;k++){const r=day(k);if(r&&r[1]!=null)prev.push(rndE(r[1]))}
+ const r1=day(1);return{wday:w,wanom7:w!=null&&prev.length>=4?w-prev.reduce((a,b)=>a+b,0)/prev.length:null,presd1:r0[2]!=null&&r1&&r1[2]!=null?r0[2]-r1[2]:null}}
+// Whole mph, a half to the even number (12.5 -> 12, 13.5 -> 14): how the tested history rounded the day's wind.
+const rndE=x=>{const r=Math.round(x);return r-x===.5&&r%2?r-1:r};
 // Offshore full-score test (Dec 7 2026, research/experiments-2026-12.md, offshore): every day of 2014-2025 at the 23
 // offshore spots, rebuilt from satellite sea temperature, sea height and chlorophyll, model currents, ERA5 wind and
 // Mississippi flow, against LA Creel offshore catch per trip by month. A season weight chosen on past years only is
@@ -680,7 +730,7 @@ function frunInfo(c){const ph=c.fphase&&c.fphase.ph,post=["passing","post1","pos
  if(post&&pass)return{s:1,txt:"Front just passed: flounder pour out through the passes"};
  if(strong&&!pass)return{s:.5,txt:"Front just passed: back-marsh flounder are moving out"};
  return{s:.7,txt:pass?"Waiting on the next front to push flounder to the passes":"Between fronts"}}
-function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.monb=c.lacb&&c.mon?{m:c.mon,b:c.lacb}:null;c.lon=spot.lon;c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
+function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.monb=c.lacb&&c.mon?{m:c.mon,b:c.lacb}:null;{const W=spot.zone==="offshore"?null:wxDayInfo(spot,ts);c.wday=W&&W.wday;c.wanom7=W&&W.wanom7;c.presd1=W&&W.presd1}c.lon=spot.lon;c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
 
 // Sunrise/sunset from lat/lon (NOAA approximation), good to a few minutes
 // Remembered per place and day: lightNow asks for three days for every forecast hour of every spot.
@@ -831,7 +881,7 @@ function reasonText(R){
   case"sal":return g?`Good salinity (${t})`:b?`Too ${low(1)?"fresh":"salty"} (${t})`:`Salinity ${t}`;
   case"pres":return x==="Rising"&&b?"Rising pressure (after a front)":`${x} pressure`;
   case"trange":return g?`Good tide swing (${t})`:b?`${low(.3)?"Small":"Very big"} tide swing (${t})`:`Tide swing ${t}`;
-  case"dtemp":{const a=Math.abs(x),dir=x<0?"cooled":"warmed";return a<1?"Water temperature steady":b?`Water ${dir} fast: ${a.toFixed(0)}°F since yesterday`:`Water ${dir} ${a.toFixed(a<2?1:0)}°F since yesterday`}
+  case"dtemp":{const a=Math.abs(x),dir=x<0?"cooled":"warmed";return a<1?(b&&x<0?`Water cooled ${a.toFixed(1)}°F since yesterday`:"Water temperature steady"):b?`Water ${dir} fast: ${a.toFixed(0)}°F since yesterday`:`Water ${dir} ${a.toFixed(a<2?1:0)}°F since yesterday`}
   case"front":return g?"Warming ahead of a front":b?(x<0?`Cold front just passed (${t} air)`:`Sharp warm-up (${t} air)`):"No front nearby";
   case"rain":return b?`Heavy rain lately (${t})`:"Little rain lately";
   case"light":return g?`Good light (${String(x).toLowerCase()})`:`${x}`;
@@ -852,6 +902,9 @@ function reasonText(R){
   case"moon":return R.l==="Full-moon spawning window"?(g?`Full-moon spawning window (${t})`:`Outside the full-moon window (${t})`):t;
   case"ssh_edge":return g?"Current edge nearby (eddy or Loop Current)":t;
   case"doxy":return b?`Low oxygen (${t})`:g?`Good oxygen (${t})`:`Oxygen ${t}`;
+  case"wday":return g?`Light wind today (${t})`:b?`${x<4?"Dead calm":"Windy"} today (${t})`:`Breezy today (${t})`;
+  case"wanom7":{const m=t.split(" against")[0];return g?(x<-1?`Calmer than the past week (${m})`:"Wind about as usual for the week"):x<0?`Much calmer than the past week (${m})`:`Windier than the past week (${m})`}
+  case"presd1":{const m=t.split(" since")[0];return g?`Pressure rising since yesterday (${m})`:x<0?`Pressure falling since yesterday (${m})`:x>=7.5?`Sharp pressure jump since yesterday (${m})`:x>=.3?`Pressure up slightly since yesterday (${m})`:"Pressure steady since yesterday"}
   case"wl_anom":return g?`Good water level (${t} vs the tide table)`:x<0?`Water blown out (${t} vs the tide table)`:`High water (${t} vs the tide table)`;
   default:return`${R.l}: ${t}`;
  }
@@ -891,15 +944,18 @@ function scoreC(spId,c,q,ts=Date.now()){
  // (fresh water reading "good salinity" for a freshwater fish says nothing, so it never leads)
  const sorted=rows.filter(R=>!(R.k==="sal"&&R.v>=.9&&R.raw<1)).sort((a,b)=>Math.abs(b.v-0.5)*b.w-Math.abs(a.v-0.5)*a.w);
  const top=sorted[0];
- const isLim=R=>R.k==="temp"||R.k==="doxy"||R.k==="storm"||(p.limits||[]).includes(R.k);
+ const isLim=R=>!R.nolim&&(R.k==="temp"||R.k==="doxy"||R.k==="storm"||(p.limits||[]).includes(R.k));
  const reason=(()=>{const R=rows.filter(isLim).sort((a,b)=>a.v-b.v)[0];
   return R&&R.v<.375?reasonText(R):top?reasonText(top):""})();
  // A geometric mean alone lets lethal water still score in the 60s (one factor of many). Temperature and measured
  // oxygen are limits, not preferences: below half their subscore they cut the total, down to 15% of it at zero.
  // A fish can name more (p.limits): an open spillway for speckled trout.
  const lim=rows.filter(isLim),lv=lim.length?Math.min(...lim.map(R=>R.v)):1,mult=lv>=.5?1:.15+.85*lv/.5;
- return{total:Math.round(100*Math.exp(lg/sw)*mult),wind,rows,coverage:sw/tw,limit:mult<1?Math.round(mult*100)/100:null,used:have.length,all:usable.length,
-  missing:usable.filter(F=>c[F.k]==null).map(F=>F.l),reason,comm:ct&&have.some(F=>CT[F.k]&&!(PT&&PT[F.k]))?ct:null,tuned:!!(PT&&have.some(F=>PT[F.k]))};
+ // p.adjust (speckled trout): the spot's monthly level, so a month's average score stays where it was. A factor of
+ // weight 0 counts only as a limit and is left out of the rows shown.
+ const adj=p.adjust?p.adjust(c):1;
+ return{total:Math.round(Math.min(100,100*Math.exp(lg/sw)*mult/adj)),wind,rows:rows.filter((R,i)=>wOf(have[i])>0),coverage:sw/tw,limit:mult<1?Math.round(mult*100)/100:null,used:have.length,all:usable.length,
+  missing:usable.filter(F=>c[F.k]==null&&F.w>0).map(F=>F.l),reason,comm:ct&&have.some(F=>CT[F.k]&&!(PT&&PT[F.k]))?ct:null,tuned:!!(PT&&have.some(F=>PT[F.k]))};
 }
 // Every forecast hour for one spot and fish, from..to: the score, whether the hour is fishable light (an hour
 // counts only if it ends by about 40 minutes after sunset, so no "best window" runs into the dark), and the

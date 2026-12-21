@@ -383,3 +383,172 @@ page matches the intended settings exactly for wahoo and king mackerel; other of
 unchanged. Outputs: experiments-2026-12/offshore_registered.txt and offshore_same_readings.txt.
 
 Added to the 2026 blind-test list: vermilion without its current factor; gray snapper sea temperature as a factor.
+
+## Confidence intervals on the gains (December 7; written before running)
+
+The forward-chained gains are single numbers from nine test years. To show how much they could move, the nine
+test years 2017-2025 are drawn with replacement 4,000 times (a year drawn twice counts twice; a whole year is the
+unit because its months share weather, river and fishing pressure), and FC and W are recomputed on each draw for
+both sides of a comparison on the same held-out scores. Reported: the 95% percentile interval of the gain and the
+share of draws in which the gain is above 0. Comparisons: the live inshore settings against v1 (each fish, and the
+mean of the six), and offshore wahoo and king mackerel, season weight chosen year by year, against the page
+(registered and same-readings runs). The same draws are used for the fronts test below. bootstrap.py.
+
+## Fronts and pressure, inshore (December 7; written before running)
+
+Front phase (all six inshore fish, weight .6-1.2), the 24-hour air-temperature change `front` (trout .75, redfish
+.6), the pressure trend `pres` (trout and redfish .25) and the flounder fall run `frun` (1.5, Sept-Dec) are live
+but were left out of every test so far: the history had no fronts. The daily weather history (history/weather.csv,
+ERA5 via Open-Meteo, 15 spots) has daily mean, minimum and maximum air temperature, wind, maximum wind and pressure,
+but no wind direction, so fronts are rebuilt approximately:
+
+- A front on day d at a spot: daily mean air temperature on d-1 minus d+1 at least 6 F, and pressure on d+1 minus
+  d-1 at least 2 hPa (ingest.py's find_fronts thresholds, applied to daily means); time 15:00 UTC on day d; at most
+  one front per 2 days; drop_f = that temperature drop; nwind = the next day's maximum wind (mph; direction unknown).
+- `fphase` = the page's own frontInfo over that list (so fronts are "known" 1-2 days ahead, as a forecast would
+  know them); `frun` = the page's frunInfo; shrimp then follows the page as well.
+- `front` = daily mean air temperature on d minus d-1. `pres` = Falling / Rising when daily pressure changed by
+  3 hPa or more from the day before, else Steady (the live page uses a 3-hour change of 1 hPa; no hourly history).
+
+Test: the live inshore settings (forward-chained as in the live-model table) with these readings present against
+absent, all six fish. Rule 2: the front readings earn their place if FC rises .02 or W .03; if FC falls .02 or more,
+or W .03 or more, lowering their weights is proposed (not applied). Exploratory: flounder's fall run alone, and
+monthly front counts against harvest (two-way).
+
+### Results: confidence intervals (December 7)
+
+4,000 draws of the nine test years (bootstrap.txt). Gain = live minus v1 (offshore: season weight chosen year by year
+minus the page), with the 95% interval and the share of draws above 0.
+
+| Fish | FC gain | above 0 | W gain | above 0 |
+|---|---|---|---|---|
+| Trout | +.242 [+.174, +.306] | 100% | -.048 [-.134, +.020] | 7% |
+| Redfish | +.358 [+.292, +.441] | 100% | -.056 [-.166, +.040] | 12% |
+| Flounder | +.177 [+.115, +.234] | 100% | +.071 [-.003, +.152] | 97% |
+| Black drum | +.024 [-.011, +.067] | 90% | -.022 [-.063, +.023] | 18% |
+| Sheepshead | +.116 [+.091, +.144] | 100% | -.024 [-.084, +.032] | 23% |
+| Sand trout | +.495 [+.387, +.598] | 100% | +.027 [-.091, +.132] | 74% |
+| Mean of the six | +.235 [+.203, +.274] | 100% | -.009 [-.052, +.028] | 35% |
+| Wahoo (registered) | +.083 [+.032, +.119] | 100% | +.075 [+.020, +.170] | 99% |
+| Wahoo (same readings) | +.067 [+.020, +.105] | 100% | +.077 [+.008, +.159] | 98% |
+| King mackerel (both runs) | +.022 [-.012, +.062] | 92% | +.137 [-.020, +.356] | 95% |
+
+Reading: the FC gains (getting the right months and basins) hold up in every draw for five of six inshore fish; black
+drum's is small and not clear of 0. The weather gains (W) are not established for any inshore fish: flounder comes
+closest, and trout and redfish lean slightly negative. Wahoo's x4 season weight is clear of 0 on both measures and in
+both runs; king mackerel's is not (it has no wave or current factor, so its two runs are the same). Nine years is few
+blocks for a bootstrap, so these intervals are, if anything, a little narrow, and they cover year-to-year luck only,
+not the choices made after seeing results (the redfish and sand trout basin curves, wind out of the fish score).
+
+### Results: fronts and pressure, inshore (December 7)
+
+The rebuilt history has 4,277 fronts at the 15 spots, about 24 a year per spot, almost all October-April
+(fronts_build.py output). The forward-chained comparison used dumps of the v1 page (la-main) with and without
+them, with the live settings applied on top as in the live-model table; 0 totals differ from the page's own scorer.
+
+| Fish (front readings it uses) | FC present - absent | W present - absent | Rule 2 |
+|---|---|---|---|
+| Trout (fphase, front, pres) | -.000 [-.002, +.001] | +.002 [-.003, +.008] | no clear change |
+| Redfish (fphase, front, pres) | -.000 [-.004, +.004] | +.003 [-.002, +.008] | no clear change |
+| Flounder (fphase, frun) | -.002 [-.004, +.002] | +.005 [-.002, +.013] | no clear change |
+| Black drum (fphase) | +.002 [-.005, +.009] | +.001 [-.013, +.014] | no clear change |
+| Sheepshead (fphase) | +.000 [-.002, +.002] | -.002 [-.007, +.004] | no clear change |
+| Sand trout (fphase) | -.001 [-.002, +.001] | -.021 [-.065, +.005] | no clear change |
+
+No front reading earns or loses its place: nothing is proposed. Taking one part out at a time (fronts_report.txt)
+moves FC and W by .004 or less. Flounder's fall run alone: FC -.001, W -.002 when it is taken out.
+
+Why the test cannot see them (fronts_daily_effect.txt, `fronts_daily.py` on dumps of the live page, origin/main
+v85, with and without fronts): on the live page fronts move the daily score by 1-4 points (front day -1.0 to -3.3,
+the day after a strong front -1.6 to -4.3, the day before +0.3 to +1.4; redfish -2.8, -3.8 and +0.4; trout -1.8,
+-2.7 and +0.8), but they come and go within a month, so the monthly mean moves by a median of 0.3-0.9 points.
+(The first version of this paragraph quoted the v1 page, where the season counts less and the same fronts move
+scores 2-9 points; both are in the output file.) Monthly harvest can only test what lasts a month.
+Exploratory, fronts per month against harvest per trip (two-way): rho -.06 to +.03 all months, -.05 to +.08 October-March,
+none below p .09. The front readings stay as they are; the test that can judge them needs daily catch, which is the
+LA Creel trip-level (interview) records: requested from LDWF (see SOURCES.md).
+
+### Flounder closure rerun (December 7)
+
+The first full-score test (`scripts/fullscore_test.py`) and the held-out check of the v2 proposal
+(`scripts/fullscore_final.py`) applied flounder's October 15 - November 30 closure to every year; it began in 2022.
+(Every forward-chained run in this log already applied it from 2022 only.) `flounder_closure.py` recomputes their
+flounder numbers from the v1 dump. With the closure in every year the same code gives the published numbers
+exactly (A .162, B .134, C -.012; held-out .117 / .281; all years .162 / .388), so the only change is the closure.
+
+| Flounder | Closure every year (published) | Closure from 2022 only |
+|---|---|---|
+| Full score vs harvest per trip, all years (A) | .16 (n 637) | .19 (n 690) |
+| Environment-only score (B) | .13 | .18 |
+| Unusual conditions vs unusual catch (C) | -.01 | -.003 |
+| Held-out 2020-2025: v1 / proposal | .12 / .28 (n 323) | .12 / .27 (n 335) |
+| All years: v1 / proposal | .16 / .39 | .19 / .35 |
+
+No conclusion changes: the proposal's held-out gain over v1 goes from .16 to .15, and the conditions alone still
+do not track unusual catch.
+
+## Season curves, round 3 (December 16; public LA Creel export only)
+
+Every fish with 24 or more months of public landings was tested a year at a time on 2017-2025: an LA Creel month curve
+fitted on 2014 to the year before, and the page's current curve, each ranked against that year's monthly catch per
+trip (Spearman over the 12 months). Adopt where the mean gain is .02 or more and its 95% range (4,000 resamples of
+the 9 years) is above 0. The curves put on the page are those of `scripts/lacreel_months.py` (fitted on 2014-2025),
+and the same test was run on that script's recipe before adopting them.
+
+| Fish | Current curve rank match | LA Creel curve | Gain (95% range) | Years better | Outcome |
+|---|---|---|---|---|---|
+| grouper (all kinds) | -.233 | .378 | .611 (.386 to .872) | 9 of 9 | **adopted** (landings follow its seasons) |
+| amberjack | .272 | .454 | .182 (.125 to .251) | 9 of 9 | **adopted** (landings follow its seasons) |
+| white bass | -.177 | .442 | .618 (.365 to .863) | 8 of 9 | **adopted at tidal spots only**; inland keeps the spring-run curve |
+| jack crevalle | .540 | .590 | .050 (.015 to .088) | 7 of 9 | **adopted** (small change: the old curve had nearly this shape) |
+| striped / hybrid bass | .127 | .265 | .138 (-.108 to .386) | 6 of 9 | not adopted |
+
+Striped bass first looked like a pass (+.265) because its current curve was read as flat: every spot in the test
+dump is outside the striper spot list, so the page gates it there. Compared with its real curve (SEASON.striper),
+it does not pass. Of the other fish, 16 already use LA Creel curves and for 8 the current curve does as well or better.
+Closed months still gate amberjack and other closed fish before any curve applies (tests/check_scoring.js).
+
+## Speckled trout's daily settings (v110, December 20)
+
+The v110 trout score is the first to use LDWF's LA Creel dockside interviews (requested Dec 7, received Dec 10; see
+`research/SOURCES.md`). Those records are confidential except in aggregates of three or more trips (LAC 76:I.321),
+and LDWF's terms of use have not arrived yet, so the interviews, the per-day and per-basin results and the test
+tables are kept out of this repo. What is here is the settings and how they were chosen.
+
+**How it was tested.** Each basin-day with three or more targeted trout trips was a unit (2016-2025). The score's
+skill is its Spearman rank match with catch per angler within each basin-month, averaged, with 95% ranges from a
+paired basin-month bootstrap (4,000 draws). Settings were fitted forward-chained on 2019-2023 (each year scored with
+settings fitted on the years before it), then checked once on 2024-2025, which had been opened in an earlier round,
+so that check is not blind. The bar, written before the search: a gain of .02 or more on 2019-2023 with its range
+above 0, a gain above 0 on 2024-2025, and the public monthly test (`fsfast.metrics`, pooled and anomaly, 2017-2025)
+falling by no more than .02. Before shipping, a re-check (rules written down first) asked four more things: does the
+simpler version (the day's wind alone) do as well; does the front-timing change matter; does the gain hold for
+private boats on their own and for charters on their own; and can the page compute every reading. The version that
+ships passed all of them. It leaves out the front-timing change (x6): the test without it did as well, so the
+simpler set ships. Redfish and sand trout settings from the same round are not shipped: redfish
+needs a week of salinity history that the data feed doesn't keep yet, and sand trout's gain did not hold for
+private boats on their own.
+
+**What changed for speckled trout** (scoring.js, after the LA Creel weights):
+
+| Reading | Before | v110 |
+|---|---|---|
+| Day's average wind (new) | not in the fish score | weight 6; full credit 4-8 mph, gone by 11 |
+| Day's wind against the 7 days before (new) | none | weight 3; full credit -4.4 to +0.9 mph |
+| Pressure change since yesterday (new) | none | weight 2; full credit +0.6 to +7.5 hPa |
+| Water clarity | weight 2 | weight 12 (6 when estimated, as it nearly always is) |
+| Water temperature | live curve, weight 1.5 | full credit 61.7-72.9°F, falling to 87.8°F; the live curve stays only as the limit for lethal water |
+| Tide swing | live curve | full credit 0.25-0.98 ft |
+| Water temperature change in 24 h | weight 1 | weight 6; full credit 0.1-2.5°F warmer |
+| Monthly level (TROUT_ADJ) | none | each spot-month's score divided by its 2016-2023 average ratio of new to old, capped at 100 |
+
+Curves that end at the floor keep .3, not 0, like the other trout readings. The monthly level keeps each month's
+average score where it was, so mainly the ranking of days within a month changes. On the 2014-2025 history days the
+monthly means move by under 1 point; a typical day moves 6 points and about 1 day in 4 changes label.
+
+**The page reproduces the tested scores.** The day readings come from a new daily summary in the data feed
+(`wxdays`: mean wind and mean sea-level pressure for each Louisiana date, ten days back through the forecast, at least
+20 hourly readings a day), the same daily means as the Open-Meteo archive history the settings were tested on. With
+those history readings, the v110 page code gives the tested score on every one of 45,412 history days before the
+monthly level, and after it on all but 76, which differ by 1 point from rounding the level table to 4 decimals.
+The day's wind is rounded to a whole mph with halves going to the even number, as the tested history did.

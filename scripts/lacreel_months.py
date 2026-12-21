@@ -16,7 +16,10 @@ num=lambda s:float(s.replace(",","")) if s.strip() else 0
 MAP={"trout":["Spotted Seatrout"],"whitetrout":["Sand Seatrout","Silver Seatrout"],"redfish":["Red Drum"],"sheepshead":["Sheepshead"],
  "drum":["Black Drum"],"flounder":["Southern Flounder"],"mangrove":["Grey Snapper"],"vermilion":["Vermilion Snapper"],"catfish":["Blue Catfish","Channel Catfish","Flathead Catfish"],
  "bass":["Largemouth Bass"],"gar":["Alligator Gar","Spotted Gar"],"mahi":["Dolphin"],"yft":["Yellowfin Tuna"],"blackfin":["Blackfin Tuna"],"spanish":["Spanish Mackerel"],
- "cobia":["Cobia"],"pompano":["Florida Pompano"],"tripletail":["Tripletail"],"kingmack":["King Mackerel"],"wahoo":["Wahoo"],"jack":["Crevalle Jack"],"swordfish":["Swordfish"]}
+ "cobia":["Cobia"],"pompano":["Florida Pompano"],"tripletail":["Tripletail"],"kingmack":["King Mackerel"],"wahoo":["Wahoo"],"jack":["Crevalle Jack"],"swordfish":["Swordfish"],
+ "amberjack":["Greater Amberjack"],"whitebass":["White Bass"],
+ "grouper":["Gag","Scamp","Red Grouper","Yellowedge Grouper","Snowy Grouper","Warsaw Grouper","Yellowfin Grouper","Yellowmouth Grouper",
+            "Black Grouper","Misty Grouper","Marbled Grouper","Rock Hind","Red Hind","Speckled Hind"]}
 NY=len({r["Year"] for r in csv.DictReader(open(E))})   # years in the export
 eff=collections.defaultdict(float)            # (basin, month) -> trips per year
 for r in csv.DictReader(open(E)): eff[(r["Basin Name"],int(r["Month"]))]+=num(r["Effort (Angler trips)"])/NY
@@ -44,7 +47,10 @@ size={k:sum(lan[(k,b,m)] for b in basins for m in range(1,13)) for k in MAP}
 RES={"trout","redfish","sheepshead","drum","flounder","bass","catfish","yft","blackfin"}
 # mahi and gray snapper (mangrove) keep their researched curves in map.html: tested a year at a time on 2017-2025, the
 # researched curves ranked the months better (research/experiments-2026-12.md, offshore O2)
-KEEP=["trout","whitetrout","redfish","sheepshead","drum","flounder","bass","catfish","gar","yft","blackfin","cobia","tripletail","wahoo","swordfish"]
+# grouper, amberjack and jack crevalle joined in December 2026 (round 3: LA Creel curves ranked the months better in
+# 7-9 of 9 held-out years). White bass is printed too, for the coastal-only curve beside bass and catfish in scoring.js.
+KEEP=["trout","whitetrout","redfish","sheepshead","drum","flounder","bass","catfish","gar","yft","blackfin","cobia","tripletail","wahoo","swordfish",
+      "grouper","amberjack","jack","whitebass"]
 out={}
 for k in KEEP:
     v=res[k];n=size[k];w=(.15,.7,.15) if n>50000 else (.25,.5,.25) if n>5000 else (.3,.4,.3)
