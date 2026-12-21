@@ -256,3 +256,7 @@ html.ow .foot :focus-visible{outline-color:var(--accent-on-brand)}
 /* phones: the tile's colour carries the word, which stays for screen readers, so the tables fit */
 @media(max-width:560px){html.ow .sc-w{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  html.ow .sc{margin-right:0}html.ow .bt{font-size:12px;padding:2px 6px}html.ow .doc th,html.ow .doc td{padding-right:8px}}
+
+/* Phones: iPhones show the page's background behind the status bar and when a page is pulled past its top: navy like
+   the header, not the light page colour. The page body keeps its own colour and fills at least the screen. */
+@media(max-width:899px){html,html.ow{background:var(--con-bg,#082038)}body{min-height:100vh;min-height:100lvh}}

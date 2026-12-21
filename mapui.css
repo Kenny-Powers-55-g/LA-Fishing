@@ -148,6 +148,10 @@ html[data-theme="dark"] .basetiles.sattiles{filter:brightness(.8)!important}
     runs on below its edge, and the page behind the full map is the bar's colour too, so no light band shows there. */
  #bnav::after{content:"";position:absolute;left:0;right:0;top:100%;height:200px;background:var(--con-bg);pointer-events:none}
  html:has(body.mapfull),body.mapfull{background:var(--con-bg)}
+ /* iPhones show the page's background behind the status bar and when a page is pulled past its top: navy like the
+    header, not the light page colour. The page body keeps its own colour and fills at least the screen. */
+ html{background:var(--con-bg)}
+ body{min-height:100vh;min-height:100lvh}
 }
 
 .bb-row .bb-sc{grid-row:span 2}
