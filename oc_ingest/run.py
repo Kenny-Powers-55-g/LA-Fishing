@@ -4,6 +4,7 @@ Part of the ingestion worker; see ingest.py for usage."""
 import json, logging, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from urllib.error import URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
@@ -100,6 +101,43 @@ def add_cold_days(results, now, path=HISTORY):
             continue
         cold = sum(min((t2 - t1).total_seconds(), 6 * 3600) for (t1, v), (t2, _) in zip(pts, pts[1:]) if v < COLD_F)
         c["cold"] = round(cold / 86400, 1)
+
+SAL_DAYS = 10          # days of daily salinity on each inshore spot (the week before a day, plus a few spare)
+SAL_MIN_HOURS = 18     # a past day needs readings in this many of its hours for a mean
+
+def add_sal_days(results, now, path=HISTORY):
+    """r["saldays"]: daily mean salinity (ppt) by Louisiana date at each inshore spot, from history.json's per-run
+    readings plus this run, for the last SAL_DAYS days through today: [[date, mean or None], ...]. A past day needs
+    readings in SAL_MIN_HOURS of its hours; today uses the readings so far. Redfish's tested settings compare a day's
+    salinity with the mean of the 7 days before it, from the USGS and CO-OPS daily means of the test history
+    (research/experiments-2026-12.md). Not set where the spot has no salinity reading now."""
+    try:
+        with open(path) as f:
+            h = json.load(f)
+        times = [datetime.strptime(x, "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc) for x in h.get("t", [])]
+    except (OSError, ValueError, json.JSONDecodeError, TypeError):
+        times, h = [], {}
+    tz = ZoneInfo("America/Chicago")
+    today = now.astimezone(tz).date()
+    dates = [(today - timedelta(days=k)).isoformat() for k in range(SAL_DAYS - 1, -1, -1)]
+    start = now - timedelta(days=SAL_DAYS + 1)
+    for r in results:
+        c = r["conditions"]
+        if r.get("zone") == "offshore" or not isinstance(c.get("sal"), (int, float)):
+            continue
+        sals = ((h.get("spots") or {}).get(r["id"]) or {}).get("sal") or []
+        pts = [(t, v) for t, v in zip(times, sals) if t >= start and t < now and isinstance(v, (int, float))] + [(now, c["sal"])]
+        acc = {}
+        for t, v in pts:
+            lt = t.astimezone(tz)
+            a = acc.setdefault(lt.date().isoformat(), [0.0, 0, set()])
+            a[0] += v; a[1] += 1; a[2].add(lt.hour)
+        out = []
+        for d in dates:
+            a = acc.get(d)
+            ok = a and (d == today.isoformat() or len(a[2]) >= SAL_MIN_HOURS)
+            out.append([d, round(a[0] / a[1], 1) if ok else None])
+        r["saldays"] = out
 
 def update_history(results, river_data, now, path=HISTORY):
     """Append this run's readings to history.json and keep the last HIST_DAYS days.
@@ -258,6 +296,10 @@ def run_once():
         add_cold_days(results, now)
     except Exception:                          # a nice-to-have reading; never fail the run
         log.exception("cold days failed")
+    try:
+        add_sal_days(results, now)
+    except Exception:                          # a nice-to-have reading; never fail the run
+        log.exception("salinity days failed")
     save(results, now)
     with open("forecast.json.tmp", "w") as f:
         json.dump(fc, f, separators=(",", ":"))

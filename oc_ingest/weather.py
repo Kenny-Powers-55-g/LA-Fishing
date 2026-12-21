@@ -60,17 +60,19 @@ def prefetch_open_meteo(spots):
 LA_TZ = ZoneInfo("America/Chicago")
 
 def day_summary(times, H, min_hours=20):
-    """Daily mean wind (mph) and sea-level pressure (hPa) by Louisiana date, from the hourly series (ten days back
-    through the forecast): [[date, wind, pressure], ...], None where a day has fewer than min_hours readings.
-    Speckled trout's score compares a day's wind with the week before it and its pressure with the day before, the
-    same daily means as the Open-Meteo archive (ERA5) history its settings were tested on (research/SOURCES.md)."""
+    """Daily mean wind (mph), mean sea-level pressure (hPa) and highest hourly wind (mph) by Louisiana date, from the
+    hourly series (ten days back through the forecast): [[date, wind, pressure, max wind], ...], None where a day has
+    fewer than min_hours readings. Speckled trout's score compares a day's wind with the week before it and its
+    pressure with the day before; redfish's tested settings use the highest wind two days before. These are the same
+    daily values as the Open-Meteo archive (ERA5) history the settings were tested on (research/SOURCES.md)."""
     W, P, acc = H.get("wind_speed_10m") or [], H.get("pressure_msl") or [], {}
     for i, ts in enumerate(times):
-        a = acc.setdefault(ts.astimezone(LA_TZ).date().isoformat(), [0, 0.0, 0, 0.0])
+        a = acc.setdefault(ts.astimezone(LA_TZ).date().isoformat(), [0, 0.0, 0, 0.0, None])
         w, p = (W[i] if i < len(W) else None), (P[i] if i < len(P) else None)
-        if w is not None: a[0] += 1; a[1] += w
+        if w is not None: a[0] += 1; a[1] += w; a[4] = w if a[4] is None else max(a[4], w)
         if p is not None: a[2] += 1; a[3] += p
-    return [[d, round(a[1] / a[0], 1) if a[0] >= min_hours else None, round(a[3] / a[2], 1) if a[2] >= min_hours else None]
+    return [[d, round(a[1] / a[0], 1) if a[0] >= min_hours else None, round(a[3] / a[2], 1) if a[2] >= min_hours else None,
+             round(a[4], 1) if a[0] >= min_hours else None]
             for d, a in sorted(acc.items())]
 
 def weather(lat, lon):

@@ -534,7 +534,7 @@ const LA_CREEL_MON={
  amberjack:[.1,.2,.4,.9,.95,.6,.6,1,.9,.3,.05,.05],         // Apr-May and Aug-Sep, when it has been open
  jack:[.05,.1,.15,.2,.45,.6,.75,.9,1,.7,.25,.05]};          // Aug-Sep
 for(const[k,m]of Object.entries(LA_CREEL_MON)){const F=SP[k].factors.find(F=>F.k==="mon");if(F)F.f=v=>m[v-1]??0;if(SEASON[k])SEASON[k]=m}
-// Bass and catfish: the survey sees coastal marsh fish (72% of its bass from the Pontchartrain basin), which bite
+// Bass and catfish: the survey sees coastal marsh fish (68% of its bass from the Pontchartrain basin), which bite
 // best in late fall and winter; inland lakes keep the researched spring-peak curve. Tidal water = coastal.
 // White bass too (round 3, December 2026): at the coast the survey catches them in summer, Jun-Aug (rank match .44 vs
 // -.18 for the spring-run curve, better in 8 of 9 years); the spring run up rivers stays the curve inland.

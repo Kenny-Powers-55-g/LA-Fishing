@@ -113,9 +113,11 @@ class OpenMeteoBatches(unittest.TestCase):
         t0 = datetime(2027, 7, 1, 5, tzinfo=timezone.utc)          # midnight in Louisiana (CDT)
         times = [t0 + timedelta(hours=h) for h in range(30)]
         H = {"wind_speed_10m": [10.0] * 24 + [20.0] * 6, "pressure_msl": [1010.0 + h for h in range(30)]}
+        H["wind_speed_10m"][7] = 16.0                                 # one gusty hour: the day's highest wind
         days = ingest.day_summary(times, H)
-        self.assertEqual(days[0], ["2027-07-01", 10.0, round(1010 + 11.5, 1)])
-        self.assertEqual(days[1], ["2027-07-02", None, None])      # only 6 hours: no mean
+        self.assertEqual(days[0], ["2027-07-01", round((23 * 10 + 16) / 24, 1), round(1010 + 11.5, 1), 16.0])
+        self.assertEqual(days[1], ["2027-07-02", None, None, None])      # only 6 hours: no mean, no highest
+        H["wind_speed_10m"][7] = 10.0
         H["wind_speed_10m"][3] = None
         self.assertEqual(ingest.day_summary(times, H)[0][1], 10.0)  # one missing hour still counts as a day
 
@@ -224,6 +226,12 @@ class SatelliteKept(unittest.TestCase):
             for k in ("ssh_edge", "ssh_anom", "ssat", "sbreak"):
                 self.assertEqual(after[i]["conditions"].get(k), before[i]["conditions"].get(k), (i, k))
             self.assertNotIn("ssh_edge", after[i]["quality"]["missing"])
+        withsal = [s for s in after.values() if s["zone"] == "inshore" and isinstance(s["conditions"].get("sal"), (int, float))]
+        self.assertTrue(withsal)
+        for s in withsal:                                               # daily salinity reaches the page
+            self.assertEqual(len(s["saldays"]), ingest.SAL_DAYS)
+            self.assertIsNotNone(s["saldays"][-1][1])
+        self.assertTrue(all(len(d) == 4 for s in after.values() for d in (s.get("wxdays") or [])))
         va, vb = after["barat"]["quality"]["sources"]["vis"], before["barat"]["quality"]["sources"]["vis"]
         self.assertEqual((va["source"], va["method"]), (vb["source"], vb["method"]))   # age_min moves with the clock
 
@@ -1527,6 +1535,34 @@ class ColdDays(unittest.TestCase):
         self.assertAlmostEqual(res[0]["conditions"]["cold"], 3.0, delta=0.1)
         self.assertNotIn("cold", res[1]["conditions"])                       # no history: unknown, not zero
         self.assertNotIn("cold", res[2]["conditions"])
+        shutil.rmtree(d)
+
+
+class SalDays(unittest.TestCase):
+    """Daily mean salinity by Louisiana date from history.json plus this run (redfish's week-on-week reading)."""
+    def test_daily_means(self):
+        now = datetime(2027, 3, 10, 18, tzinfo=timezone.utc)                  # noon in Louisiana (CDT)
+        t = [now - timedelta(minutes=30 * k) for k in range(12 * 48, 0, -1)]   # 12 days, every half hour
+        loc = lambda x: x.astimezone(ingest.ZoneInfo("America/Chicago"))
+        sal = [10.0 + loc(x).day for x in t]                                  # a level per Louisiana day
+        sal[-1] = None                                                          # a missing reading is skipped
+        gap = [None if loc(x).day == 5 and loc(x).hour >= 8 else v for x, v in zip(t, sal)]   # Mar 5: 8 hours only
+        d = tempfile.mkdtemp(); p = os.path.join(d, "h.json")
+        with open(p, "w") as f:
+            json.dump({"t": [x.strftime("%Y-%m-%dT%H:%MZ") for x in t], "spots": {"a": {"sal": gap}}}, f)
+        res = [{"id": "a", "zone": "inshore", "conditions": {"sal": 20.6}}, {"id": "b", "zone": "inshore", "conditions": {"sal": 5.0}},
+               {"id": "c", "zone": "inshore", "conditions": {"sal": None}}, {"id": "o", "zone": "offshore", "conditions": {"sal": 30.0}}]
+        ingest.add_sal_days(res, now, path=p)
+        S = dict(res[0]["saldays"])
+        self.assertEqual(len(res[0]["saldays"]), ingest.SAL_DAYS)
+        self.assertEqual(res[0]["saldays"][-1][0], "2027-03-10")
+        self.assertEqual(S["2027-03-09"], 19.0)
+        self.assertIsNone(S["2027-03-05"])                                     # readings in 8 of 24 hours: no mean
+        today = [v for x, v in zip(t, gap) if loc(x).day == 10 and v is not None] + [20.6]
+        self.assertEqual(S["2027-03-10"], round(sum(today) / len(today), 1))  # today: the readings so far
+        self.assertEqual(res[1]["saldays"][-1], ["2027-03-10", 5.0])           # no history yet: today only
+        self.assertIsNone(res[1]["saldays"][-2][1])
+        self.assertNotIn("saldays", res[2]); self.assertNotIn("saldays", res[3])
         shutil.rmtree(d)
 
 
