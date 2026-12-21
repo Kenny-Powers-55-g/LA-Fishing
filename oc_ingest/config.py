@@ -250,19 +250,19 @@ SPOTS = [
     {"id": "anacoco", "name": "Anacoco Lake", "lat": 31.11, "lon": -93.37,
      "water": [], "tide": None, "fresh": True},
     {"id": "bundick", "name": "Bundick Lake", "lat": 30.7402, "lon": -93.0995,
-     "water": [], "tide": None, "fresh": True},
+     "water": [], "tide": None, "fresh": True, "air_temp": True},   # nearest temperature gauge: Ouiska Chitto Creek, 13 mi
     {"id": "nantachie", "name": "Nantachie Lake", "lat": 31.6222, "lon": -92.7819,
      "water": [], "tide": None, "fresh": True},
     {"id": "salinelake", "name": "Saline Lake (Natchitoches Parish)", "lat": 31.875, "lon": -92.905,
      "water": [], "tide": None, "fresh": True},
     {"id": "lakearthur", "name": "Lake Arthur / Mermentau River", "lat": 30.0653, "lon": -92.6818,
-     "water": [], "tide": None, "fresh": True},
+     "water": [], "tide": None, "fresh": True, "air_temp": True},   # nearest temperature gauge: coastal marsh stations, 25 mi
     # Added Dec 2026 without a gauge on the lake (no lake level; water temperature from the air, as at Kincaid).
     # Positions checked on the USGS topo map and aerial imagery.
     {"id": "chicot", "name": "Chicot Lake", "lat": 30.8138, "lon": -92.2735,
      "water": [], "tide": None, "fresh": True},
     {"id": "fausse", "name": "Lake Fausse Pointe", "lat": 30.014, "lon": -91.626,
-     "water": [], "tide": None, "fresh": True},
+     "water": [], "tide": None, "fresh": True, "air_temp": True},   # nearest temperature gauge: Vermilion Bay, 26 mi
     {"id": "larto", "name": "Larto Lake (Saline–Larto)", "lat": 31.359, "lon": -91.9395,
      "water": [], "tide": None, "fresh": True},
     {"id": "indiancreek", "name": "Indian Creek Reservoir", "lat": 31.11, "lon": -92.464,
@@ -305,7 +305,7 @@ SPOTS = [
     {"id": "providence", "name": "Lake Providence", "lat": 32.8208, "lon": -91.202,
      "water": [], "tide": None, "fresh": True},
     {"id": "bussey", "name": "Bussey Brake", "lat": 32.864, "lon": -91.938,
-     "water": [], "tide": None, "fresh": True},
+     "water": [], "tide": None, "fresh": True, "air_temp": True},   # nearest temperature gauge: Bayou Bartholomew, 4 mi
     {"id": "wallace", "name": "Wallace Lake", "lat": 32.322, "lon": -93.7,
      "water": [], "tide": None, "fresh": True},
     {"id": "bodcau", "name": "Bayou Bodcau Reservoir", "lat": 32.723, "lon": -93.4705,

@@ -55,7 +55,9 @@ def collect(spot, now, cache):
             if "cond_ms" in got:
                 break
 
-    if not spot.get("marine") and "temp_f" not in got:
+    # "air_temp" spots skip this: the nearest temperature gauge is on other water (a creek that swings 15 F
+    # a day, a salt bay), so the lake is better estimated from the air below.
+    if not spot.get("marine") and not spot.get("air_temp") and "temp_f" not in got:
         for sid, dist in near_sites(spot, cache, "00010"):
             if dist > TEMP_RADIUS_MI:
                 continue
@@ -84,7 +86,7 @@ def collect(spot, now, cache):
     wkey, tsrc = ("wtemp", spot["id"]), str((src.get("temp_f") or {}).get("source", ""))
     if "temp_f" in got and tsrc.startswith(GAUGE_SOURCES):
         cache[wkey] = [got["temp_f"][0], got["temp_f"][1].isoformat(), tsrc]
-    elif "temp_f" not in got and not spot.get("marine"):
+    elif "temp_f" not in got and not spot.get("marine") and not spot.get("air_temp"):
         held = cache.get(wkey)
         try:
             hv, ht, hs = float(held[0]), datetime.fromisoformat(str(held[1])), str(held[2])

@@ -629,6 +629,41 @@ class GaugeTemperatureHold(unittest.TestCase):
         self.assertFalse(self.src(r3).get("source", "").endswith("(last reading)"), self.src(r3))
 
 
+class AirTempLakes(unittest.TestCase):
+    """Lakes marked "air_temp" don't borrow the nearest temperature gauge (a creek or a salt bay on other water)."""
+
+    def setUp(self):
+        fakes.install(ingest)
+        self.tmp = tempfile.mkdtemp(); self.cwd = os.getcwd(); os.chdir(self.tmp)
+
+    def tearDown(self):
+        os.chdir(self.cwd); shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_spot(self, **extra):
+        spot = dict(id="testlake", name="Test Lake", lat=30.1, lon=-91.6, water=[], tide=None, fresh=True, gauges=[], **extra)
+        # A temperature gauge 5 miles away, already looked up this week
+        cache = {("sites", "testlake", "00010"): [("07381515", 5.0)],
+                 ("sitesd", "testlake", "00010"): ingest.datetime.now(ingest.UTC).date().isoformat()}
+        r = ingest.collect(spot, fakes.now, cache)
+        return r["quality"]["sources"]["temp_f"]["source"], cache
+
+    def test_nearest_gauge_used_by_default(self):
+        self.assertEqual(self.run_spot()[0], "usgs:07381515")
+
+    def test_air_temp_lake_uses_the_estimate(self):
+        src, cache = self.run_spot(air_temp=True)
+        self.assertTrue(src.startswith("estimated from air temperature"), src)
+        self.assertNotIn(("wtemp", "testlake"), cache)
+
+    def test_air_temp_lake_ignores_a_held_gauge_reading(self):
+        spot_cache_src, _ = self.run_spot()           # as before the flag: the gauge reading is kept for 6 h
+        self.assertEqual(spot_cache_src, "usgs:07381515")
+        spot = dict(id="testlake", name="Test Lake", lat=30.1, lon=-91.6, water=[], tide=None, fresh=True, gauges=[], air_temp=True)
+        cache = {("wtemp", "testlake"): [66.0, fakes.now.isoformat(), "usgs:07381515"]}
+        r = ingest.collect(spot, fakes.now + timedelta(hours=1), cache)
+        self.assertTrue(r["quality"]["sources"]["temp_f"]["source"].startswith("estimated"), r["quality"]["sources"]["temp_f"])
+
+
 class ForecastShape(unittest.TestCase):
     def test_ragged_series_are_caught(self):
         d = tempfile.mkdtemp(); cwd = os.getcwd(); os.chdir(d)
