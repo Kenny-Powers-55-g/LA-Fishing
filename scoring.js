@@ -617,21 +617,50 @@ const TROUT_ADJ={atchbay:[1.0692,null,null,null,null,null,null,0.9693,null,0.848
   {k:"wanom7",l:"Wind against the past week",w:3,f:v=>trapF(v,[-7.571,-4.429,.857,1.429]),t:v=>sgn(v,"mph")},
   {k:"presd1",l:"Pressure change since yesterday",w:2,f:v=>trapF(v,[.3,.6,7.5,7.5]),t:v=>sgn(v,"hPa")});
  P.adjust=c=>{const h=adjSpot(c.spot),m=h&&TROUT_ADJ[h][(c.mon||0)-1];return m||1}}
+// Redfish daily settings (round 2, tested Dec 10 2026 and re-checked Dec 20-21 on LA Creel dockside interviews,
+// research/experiments-2026-12.md): the day's average wind (full credit at 4 mph, gone by 15), salinity against the
+// week before (full credit when it has dropped 1.9-5.4 ppt), and the strongest hourly wind two days earlier (full
+// credit 14.8-20.6 mph); water temperature gets a curve refitted to the catch (best 83.6-84.8 F), and clarity and
+// the front timing drop out. The old water-temperature grade stays only as the limit for lethal water. REDFISH_ADJ,
+// by spot and month (as TROUT_ADJ), keeps each month's average score where it was; scores stay capped at 100.
+const REDFISH_ADJ={atchbay:[0.9067,0.861,0.8685,0.847,0.8774,0.8763,0.8811,0.872,0.8967,0.9013,0.8704,0.8634],barat:[0.8047,0.8056,0.8058,0.8161,0.8619,0.8885,0.9156,0.9092,0.8693,0.8287,0.8066,0.8147],borgne:[0.8516,0.8489,0.8506,0.8428,0.8742,0.8894,0.9092,0.9062,0.8949,0.8701,0.8486,0.8575],calc:[0.8418,0.8363,0.8629,0.8916,0.9088,0.9236,0.9437,0.9131,0.9074,0.8849,0.8636,0.8478],cameron:[0.8422,0.8393,0.8622,0.8913,0.9089,0.9241,0.9428,0.9106,0.9074,0.8861,0.8641,0.8477],cocodrie:[0.8919,0.8753,0.8805,0.8927,0.9257,0.91,0.9169,0.921,0.8882,0.8855,0.8714,0.8705],fourleague:[0.8939,0.8754,0.8587,0.8546,0.894,0.9164,0.9278,0.9135,0.8921,0.8763,0.8514,0.8574],hopedale:[0.8597,0.8628,0.8523,0.8528,0.8697,0.8826,0.9039,0.8953,0.9009,0.874,0.852,0.8585],lafitte:[0.8593,0.8402,0.8465,0.8633,0.897,0.9047,0.9126,0.9025,0.8888,0.8789,0.8476,0.8536],marshisland:[0.9081,0.8647,0.8831,0.8629,0.8865,0.8736,0.8849,0.8913,0.9076,0.9025,0.8695,0.8677],pont:[0.8772,0.8764,0.884,0.8863,0.9324,0.9455,0.9485,0.9522,0.9392,0.9076,0.8754,0.874],sabine:[0.8543,0.8495,0.8808,0.9172,0.9203,0.9438,0.9517,0.92,0.9138,0.9115,0.8774,0.8679],salvador:[0.8512,0.8398,0.8429,0.8571,0.8815,0.898,0.9152,0.902,0.877,0.8635,0.8387,0.8453],timbalier:[0.855,0.8522,0.8617,0.8752,0.9122,0.919,0.9389,0.9316,0.8952,0.8719,0.8474,0.842],vermilion:[0.8947,0.8497,0.8637,0.8427,0.8742,0.8688,0.8831,0.8893,0.9084,0.8918,0.8591,0.8559]};
+{const P=SP.redfish,fac=k=>P.factors.find(F=>F.k===k);
+ const sgn=(v,u)=>`${v>0?"+":""}${Math.round(v*10)/10} ${u}`;
+ fac("clar").w=0;fac("fphase").w=0;
+ fac("temp").w=0;                     // kept for the lethal-water limit only
+ P.factors.push({k:"temp",l:"Water temp",w:2.5,nolim:true,f:v=>trapF(v,[63.9,83.6,84.809,85.8]),t:v=>v+"°F"},
+  {k:"wday",l:"Wind today (daily average)",w:6,f:v=>trapF(v,[4,4,4,15]),t:v=>v+" mph"},
+  {k:"salanom7",l:"Salinity against the past week",w:3,f:v=>trapF(v,[-5.443,-5.443,-1.914,-.129]),t:v=>sgn(v,"ppt")},
+  {k:"wmax2",l:"Strongest wind two days ago",w:2,f:v=>trapF(v,[7.9,14.8,20.6,20.6]),t:v=>v+" mph"});
+ P.adjust=c=>{const h=adjSpot(c.spot),m=h&&REDFISH_ADJ[h]&&REDFISH_ADJ[h][(c.mon||0)-1];return m||1}}
 // The TROUT_ADJ row for a spot: its own, else the nearest one in the same LDWF basin, else none.
 const ADJ_SPOT=new Map();
 function adjSpot(id){if(!id)return null;if(TROUT_ADJ[id])return id;const key=id+","+(DATA&&DATA.generated);if(ADJ_SPOT.has(key))return ADJ_SPOT.get(key);
  const all=(DATA&&DATA.spots)||[],me=all.find(s=>s.id===id);let best=null,bd=1e9;
  if(me&&me.lat!=null){const b=lacBasin(me);for(const s of all){if(!TROUT_ADJ[s.id]||s.lat==null||lacBasin(s)!==b)continue;const d=milesJS(me.lat,me.lon,s.lat,s.lon);if(d<bd){bd=d;best=s.id}}}
  ADJ_SPOT.set(key,best);return best}
-// Day-level weather from the spot's daily means (wxdays: [date, mean wind mph, mean sea-level pressure hPa], ten days
-// back through the forecast): the day's wind in whole mph, that wind against the mean of the 7 days before
-// (at least 4 of them), and the pressure change since the day before. Null where the days are missing.
+// Day-level weather from the spot's daily means (wxdays: [date, mean wind mph, mean sea-level pressure hPa, highest
+// hourly wind mph], ten days back through the forecast): the day's wind in whole mph, that wind against the mean of
+// the 7 days before (at least 4 of them), the pressure change since the day before, and the highest wind two days
+// before (wmax2; summaries from before v112 have no highest wind). Null where the days are missing.
 const WXD=new WeakMap();
 function wxDayInfo(spot,ts){const L=spot&&spot.wxdays;if(!L||!L.length)return null;let m=WXD.get(L);if(!m){m=new Map(L.map(r=>[r[0],r]));m.memo=new Map();WXD.set(L,m)}
  const[y,mo,d]=ctYMD(ts),mk=y*400+mo*32+d;if(m.memo.has(mk))return m.memo.get(mk);const v=wxDay(m,y,mo,d);m.memo.set(mk,v);return v}
 function wxDay(m,y,mo,d){const day=k=>m.get(new Date(Date.UTC(y,mo-1,d-k)).toISOString().slice(0,10)),r0=day(0);if(!r0)return null;
  const w=r0[1]!=null?rndE(r0[1]):null,prev=[];for(let k=1;k<=7;k++){const r=day(k);if(r&&r[1]!=null)prev.push(rndE(r[1]))}
- const r1=day(1);return{wday:w,wanom7:w!=null&&prev.length>=4?w-prev.reduce((a,b)=>a+b,0)/prev.length:null,presd1:r0[2]!=null&&r1&&r1[2]!=null?r0[2]-r1[2]:null}}
+ const r1=day(1),r2=day(2);return{wday:w,wanom7:w!=null&&prev.length>=4?w-prev.reduce((a,b)=>a+b,0)/prev.length:null,presd1:r0[2]!=null&&r1&&r1[2]!=null?r0[2]-r1[2]:null,
+  wmax2:r2&&r2[3]!=null?r2[3]:null}}
+// Salinity against the week before, from the spot's daily means (saldays: [date, mean ppt], the ingest's last ten
+// days through today): the day's mean minus the mean of the 7 days before it (at least 4 of them), as the tested
+// history did. There is no salinity forecast, so a later day carries the latest day's mean forward, as the outlook
+// holds salinity at today's value. Null where the days are missing.
+const SALD=new WeakMap();
+function salDayInfo(spot,ts){const L=spot&&spot.saldays;if(!L||!L.length)return null;let m=SALD.get(L);
+ if(!m){m=new Map(L.map(r=>[r[0],r[1]]));const last=L[L.length-1];m.last=last[0];m.lastV=last[1];m.memo=new Map();SALD.set(L,m)}
+ const[y,mo,d]=ctYMD(ts),mk=y*400+mo*32+d;if(m.memo.has(mk))return m.memo.get(mk);
+ const val=k=>{const key=new Date(Date.UTC(y,mo-1,d-k)).toISOString().slice(0,10);return m.has(key)?m.get(key):key>m.last?m.lastV:null};
+ const v0=val(0),prev=[];for(let k=1;k<=7;k++){const v=val(k);if(v!=null)prev.push(v)}
+ const r=v0!=null&&prev.length>=4?v0-prev.reduce((a,b)=>a+b,0)/prev.length:null;m.memo.set(mk,r);return r}
 // Whole mph, a half to the even number (12.5 -> 12, 13.5 -> 14): how the tested history rounded the day's wind.
 const rndE=x=>{const r=Math.round(x);return r-x===.5&&r%2?r-1:r};
 // Offshore full-score test (Dec 7 2026, research/experiments-2026-12.md, offshore): every day of 2014-2025 at the 23
@@ -730,7 +759,7 @@ function frunInfo(c){const ph=c.fphase&&c.fphase.ph,post=["passing","post1","pos
  if(post&&pass)return{s:1,txt:"Front just passed: flounder pour out through the passes"};
  if(strong&&!pass)return{s:.5,txt:"Front just passed: back-marsh flounder are moving out"};
  return{s:.7,txt:pass?"Waiting on the next front to push flounder to the passes":"Between fronts"}}
-function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.monb=c.lacb&&c.mon?{m:c.mon,b:c.lacb}:null;{const W=spot.zone==="offshore"?null:wxDayInfo(spot,ts);c.wday=W&&W.wday;c.wanom7=W&&W.wanom7;c.presd1=W&&W.presd1}c.lon=spot.lon;c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
+function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.monb=c.lacb&&c.mon?{m:c.mon,b:c.lacb}:null;{const W=spot.zone==="offshore"?null:wxDayInfo(spot,ts);c.wday=W&&W.wday;c.wanom7=W&&W.wanom7;c.presd1=W&&W.presd1;c.wmax2=W&&W.wmax2;c.salanom7=spot.zone==="offshore"?null:salDayInfo(spot,ts)}c.lon=spot.lon;c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
 
 // Sunrise/sunset from lat/lon (NOAA approximation), good to a few minutes
 // Remembered per place and day: lightNow asks for three days for every forecast hour of every spot.
@@ -905,6 +934,8 @@ function reasonText(R){
   case"wday":return g?`Light wind today (${t})`:b?`${x<4?"Dead calm":"Windy"} today (${t})`:`Breezy today (${t})`;
   case"wanom7":{const m=t.split(" against")[0];return g?(x<-1?`Calmer than the past week (${m})`:"Wind about as usual for the week"):x<0?`Much calmer than the past week (${m})`:`Windier than the past week (${m})`}
   case"presd1":{const m=t.split(" since")[0];return g?`Pressure rising since yesterday (${m})`:x<0?`Pressure falling since yesterday (${m})`:x>=7.5?`Sharp pressure jump since yesterday (${m})`:x>=.3?`Pressure up slightly since yesterday (${m})`:"Pressure steady since yesterday"}
+  case"salanom7":{const m=t.split(" against")[0];return g?`Salinity dropping this week (${m} on the past week)`:x>=0?`Salinity steady or rising this week (${m})`:x<-5.443?`Salinity down sharply this week (${m})`:`Salinity down only a little this week (${m})`}
+  case"wmax2":return g?`A good blow two days ago (${t} at its strongest)`:x<14.8?`No real blow two days ago (${t} at its strongest)`:`Very windy two days ago (${t} at its strongest)`;
   case"wl_anom":return g?`Good water level (${t} vs the tide table)`:x<0?`Water blown out (${t} vs the tide table)`:`High water (${t} vs the tide table)`;
   default:return`${R.l}: ${t}`;
  }

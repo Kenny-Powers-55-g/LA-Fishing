@@ -526,8 +526,8 @@ simpler version (the day's wind alone) do as well; does the front-timing change 
 private boats on their own and for charters on their own; and can the page compute every reading. The version that
 ships passed all of them. It leaves out the front-timing change (x6): the test without it did as well, so the
 simpler set ships. Redfish and sand trout settings from the same round are not shipped: redfish
-needs a week of salinity history that the data feed doesn't keep yet, and sand trout's gain did not hold for
-private boats on their own.
+needed a week of salinity history that the data feed didn't keep yet (added in v112; redfish's settings follow below),
+and sand trout's gain did not hold for private boats on their own.
 
 **What changed for speckled trout** (scoring.js, after the LA Creel weights):
 
@@ -552,3 +552,33 @@ monthly means move by under 1 point; a typical day moves 6 points and about 1 da
 those history readings, the v110 page code gives the tested score on every one of 45,412 history days before the
 monthly level, and after it on all but 76, which differ by 1 point from rounding the level table to 4 decimals.
 The day's wind is rounded to a whole mph with halves going to the even number, as the tested history did.
+
+## Redfish's daily settings (v113, December 21)
+
+Same data, units, measure, rules and re-check as speckled trout's (above; the interview results stay out of this
+repo). Round 2's redfish settings passed the re-check with the monthly level, but they use two readings the page
+could not compute: salinity against the week before and the strongest wind two days before. Without the salinity
+reading they fail the public monthly test's weather match, so they waited for the data feed. v112 adds both to the
+feed: `saldays` (each inshore spot's daily mean salinity by Louisiana date, from history.json's per-run readings, a
+past day needing readings in 18 of its hours) and a fourth `wxdays` column (the day's highest hourly wind). These are
+the same daily values as the test history: USGS and CO-OPS daily means for salinity, the Open-Meteo archive's daily
+highest wind.
+
+**What changed for redfish** (scoring.js, after speckled trout's):
+
+| Reading | Before | v113 |
+|---|---|---|
+| Day's average wind (new) | not in the fish score | weight 6; full credit at 4 mph, falling to the floor by 15 (the rare calmer day also gets the floor) |
+| Salinity against the 7 days before (new) | none | weight 3; full credit when it fell 1.9-5.4 ppt, gone once it fell less than 0.13 ppt |
+| Strongest wind two days before (new) | none | weight 2; full credit 14.8-20.6 mph |
+| Water temperature | live curve, weight 2.5 | rising from 63.9°F to full credit at 83.6-84.8°F, gone by 85.8°F; the live curve stays only as the limit for lethal water |
+| Water clarity, front timing | weights .5 and 1.2 | left out |
+| Monthly level (REDFISH_ADJ) | none | each spot-month's score divided by its 2016-2023 average ratio of new to old, capped at 100 |
+
+As for trout, curves that end at the floor keep .3, not 0, and a missing reading is left out of the score. There is
+no salinity forecast, so a later day carries the latest day's salinity forward, as the outlook holds salinity at
+today's value. On the 2014-2025 history days a typical day moves 3 points and about 1 day in 7 changes label.
+
+**The page reproduces the tested scores.** With the history's daily readings in the new summaries, the v113 page code
+gives the tested day readings on all 65,745 history days and the tested score, monthly level included, on all 64,963
+scored days.

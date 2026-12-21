@@ -106,7 +106,7 @@ const at = d => Date.parse(d + "T18:00:00Z");
   const muddy = { ...coast, clar: "Muddy" };
   {
     // With the month weighted x12 the totals can round alike, so check the weight itself and that the total doesn't drop
-    const est = api.scoreC("redfish", muddy, { estimated: ["clar"] }, d), meas = api.scoreC("redfish", muddy, {}, d), cw = r => r.rows.find(x => x.k === "clar").w;
+    const est = api.scoreC("drum", muddy, { estimated: ["clar"] }, d), meas = api.scoreC("drum", muddy, {}, d), cw = r => r.rows.find(x => x.k === "clar").w;
     if (!(cw(est) < cw(meas) && est.total >= meas.total)) fail("clarity estimated from the wind should count less than measured clarity");
   }
   if (!(api.scoreC("redfish", { ...coast, wl_anom: -1.8 }, {}, d).total < api.scoreC("redfish", { ...coast, wl_anom: -0.4 }, {}, d).total)) fail("a north-wind blowout should lower redfish scores");
@@ -269,8 +269,40 @@ const at = d => Date.parse(d + "T18:00:00Z");
   if (!cold.limit) fail("lethal cold water must still cut the trout score");
   // the monthly level comes from the spot's own row, or the nearest one in its basin
   if (!api.TROUT_ADJ.cocodrie || api.TROUT_ADJ.cocodrie.length !== 12) fail("trout's monthly levels need a row of 12 months per history spot");
-  // other fish don't use trout's day readings
-  if (api.SP.redfish.factors.some(F => ["wday", "wanom7", "presd1"].includes(F.k))) fail("only trout uses the day-level wind and pressure for now");
+  // other fish don't use trout's week-on-week wind or pressure change
+  if (api.SP.redfish.factors.some(F => ["wanom7", "presd1"].includes(F.k))) fail("only trout uses the week-on-week wind and the pressure change");
+}
+
+// ---- Redfish's day-level settings ----
+{
+  const api = loadScoring(["SP", "scoreC", "wxDayInfo", "salDayInfo", "REDFISH_ADJ"], { globals: { setTimeout: () => 0, clearTimeout() {} } });
+  // the strongest wind two days back, from the 4th column of the daily summary; older summaries have none
+  const days = [["2027-03-06", 9, 1015, 14.2], ["2027-03-07", 11, 1014, 21.5], ["2027-03-08", 8, 1016, 12.0]];
+  if (api.wxDayInfo({ wxdays: days }, at("2027-03-08")).wmax2 !== 14.2) fail("redfish's strongest wind two days ago is wrong");
+  if (api.wxDayInfo({ wxdays: days.map(d => d.slice(0, 3)) }, at("2027-03-08")).wmax2 !== null) fail("a summary without the highest wind gives no reading");
+  // salinity against the 7 days before (at least 4 of them); a later day carries the latest day forward
+  const sal = [["2027-03-01", 20], ["2027-03-02", 19], ["2027-03-03", null], ["2027-03-04", 18], ["2027-03-05", 18.5],
+    ["2027-03-06", 17], ["2027-03-07", 16], ["2027-03-08", 14]];
+  const wk = [16, 17, 18.5, 18, 19, 20].reduce((a, b) => a + b, 0) / 6;
+  if (Math.abs(api.salDayInfo({ saldays: sal }, at("2027-03-08")) - (14 - wk)) > 1e-9) fail("redfish's salinity against the past week is wrong");
+  if (api.salDayInfo({ saldays: sal }, at("2027-03-04")) !== null) fail("the week's salinity needs at least 4 earlier days");
+  const wk2 = [14, 16, 17, 18.5, 18, null, 19].filter(v => v != null).reduce((a, b) => a + b, 0) / 6;
+  if (Math.abs(api.salDayInfo({ saldays: sal }, at("2027-03-09")) - (14 - wk2)) > 1e-9) fail("a forecast day should carry the latest salinity forward");
+  if (api.salDayInfo({ saldays: sal }, at("2027-02-20")) !== null) fail("a day before the summary gives no salinity reading");
+  // The redfish score: falling salinity after a blow, on a light-wind day, beats steady salinity on a windy one
+  const c = { zone: "inshore", spot: "lafitte", temp: 80, sal: 12, clar: "Stained", trange: .8, dtemp: .5, mon: 9, tide: "Outgoing" };
+  const good = api.scoreC("redfish", { ...c, wday: 5, salanom7: -3, wmax2: 17 }, { estimated: ["clar"] }, at("2027-09-10"));
+  const bad_ = api.scoreC("redfish", { ...c, wday: 14, salanom7: 1, wmax2: 6 }, { estimated: ["clar"] }, at("2027-09-10"));
+  if (!(good.total > bad_.total + 10)) fail(`redfish should score falling salinity after a blow on a light-wind day well above a windy, steady one (${good.total} vs ${bad_.total})`);
+  if (good.total > 100) fail("redfish's score must stay at or under 100");
+  if (good.rows.filter(R => R.k === "temp").length !== 1) fail("redfish shows its water temperature once (the limit-only grade is hidden)");
+  if (!["wday", "salanom7", "wmax2"].every(k => good.rows.some(R => R.k === k))) fail("redfish's rows should list the day's wind, salinity against the week and the wind two days ago");
+  if (good.rows.some(R => R.k === "clar" || R.k === "fphase")) fail("redfish no longer scores clarity or the front timing");
+  const cold = api.scoreC("redfish", { ...c, temp: 38, mon: 1, wday: 5, salanom7: -3, wmax2: 17 }, { estimated: ["clar"] }, at("2027-01-10"));
+  if (!cold.limit) fail("lethal cold water must still cut the redfish score");
+  const nos = api.scoreC("redfish", c, { estimated: ["clar"] }, at("2027-09-10"));
+  if (nos.gate || !(nos.total > 0)) fail("redfish must still score without the day readings (a spot with no salinity gauge)");
+  if (!api.REDFISH_ADJ.lafitte || api.REDFISH_ADJ.lafitte.length !== 12) fail("redfish's monthly levels need a row of 12 months per history spot");
 }
 
 console.log(bad ? `${bad} problem(s)` : "scoring rules OK");
