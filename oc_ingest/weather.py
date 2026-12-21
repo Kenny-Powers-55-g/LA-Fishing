@@ -42,8 +42,10 @@ def prefetch_open_meteo(spots):
     for kind, url, params, pts in jobs:
         pts = list(dict.fromkeys(pts))
         got, asks = 0, 0
-        for i in range(0, len(pts), OM_BATCH):
-            chunk = pts[i:i + OM_BATCH]
+        # Spread evenly (101 spots: six requests of 17, not five of 20 and one of 1)
+        size = -(-len(pts) // max(1, -(-len(pts) // OM_BATCH))) if pts else OM_BATCH
+        for i in range(0, len(pts), size):
+            chunk = pts[i:i + size]
             asks += 1
             j = get_json(url, dict(latitude=",".join(str(p[0]) for p in chunk),
                                    longitude=",".join(str(p[1]) for p in chunk), **params), timeout=60)

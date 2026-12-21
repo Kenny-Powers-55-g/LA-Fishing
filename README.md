@@ -286,7 +286,7 @@ Tests: `node tests/check_count.js`.
   failure in any of them turns the run red, so GitHub emails you.
 - A data source that fails six calls in a row is skipped for the rest of that run, and after 20 minutes no
   new spots are started, so one slow service can't stop every deploy. Open-Meteo's weather and marine model are
-  fetched for 20 spots per request (7 requests in all, instead of one per spot): connections from GitHub's runners
+  fetched for up to 20 spots per request (8 requests in all, instead of one per spot): connections from GitHub's runners
   to Open-Meteo sometimes time out, and once that cost every spot its forecast and held back the update. A spot whose weather fetch fails keeps
   its last forecast for up to 6 hours, so its hour-by-hour view doesn't go blank.
 - Satellite readings (water color, clarity, sea temperature, current edges, sargassum) older than 10 days are left

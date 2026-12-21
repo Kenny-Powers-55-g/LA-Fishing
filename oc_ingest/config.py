@@ -246,6 +246,17 @@ SPOTS = [
      "water": [], "tide": None, "fresh": True},
     {"id": "bruin", "name": "Lake Bruin", "lat": 31.95, "lon": -91.2,
      "water": [], "tide": None, "fresh": True},
+    # Added Dec 2026: lakes with a USGS level gauge on the lake itself (positions checked on USGS aerial imagery)
+    {"id": "anacoco", "name": "Anacoco Lake", "lat": 31.11, "lon": -93.37,
+     "water": [], "tide": None, "fresh": True},
+    {"id": "bundick", "name": "Bundick Lake", "lat": 30.7402, "lon": -93.0995,
+     "water": [], "tide": None, "fresh": True},
+    {"id": "nantachie", "name": "Nantachie Lake", "lat": 31.6222, "lon": -92.7819,
+     "water": [], "tide": None, "fresh": True},
+    {"id": "salinelake", "name": "Saline Lake (Natchitoches Parish)", "lat": 31.875, "lon": -92.905,
+     "water": [], "tide": None, "fresh": True},
+    {"id": "lakearthur", "name": "Lake Arthur / Mermentau River", "lat": 30.0653, "lon": -92.6818,
+     "water": [], "tide": None, "fresh": True},
     # Freshwater: north
     {"id": "toledo", "name": "Toledo Bend", "lat": 31.4, "lon": -93.7,
      "water": [], "tide": None, "fresh": True},
@@ -266,6 +277,10 @@ SPOTS = [
     {"id": "ouachita", "name": "Ouachita River (Monroe)", "lat": 32.5, "lon": -92.12,
      "water": [], "tide": None, "fresh": True},
     {"id": "povertypoint", "name": "Poverty Point Reservoir", "lat": 32.53, "lon": -91.49,
+     "water": [], "tide": None, "fresh": True},
+    {"id": "grandbayou", "name": "Grand Bayou Reservoir", "lat": 32.004, "lon": -93.254,
+     "water": [], "tide": None, "fresh": True},
+    {"id": "cypressbayou", "name": "Cypress–Black Bayou Lakes (Benton)", "lat": 32.6626, "lon": -93.671,
      "water": [], "tide": None, "fresh": True},
     # Offshore grounds (approximate centers; check your chart)
     {"id": "off_mainpass", "name": "Main Pass rigs (east of the Delta)", "lat": 29.25, "lon": -88.75,
@@ -306,6 +321,13 @@ SPOT_GAUGES = {
     "claiborne": ["07364840"],                # Lake Claiborne near Aycock
     "darbonne": ["07366364"],                 # Bayou D'Arbonne Lake at the dam
     "ouachita": ["07367005"],                 # Ouachita River at West Monroe
+    "anacoco": ["08027700"],                  # Anacoco Lake near Leesville
+    "bundick": ["08014881"],                  # Bundick Lake at the spillway near DeRidder
+    "nantachie": ["07353520"],                # Nantachie Lake near Aloha
+    "salinelake": ["07352150"],               # Saline Lake at the dam near Clarence
+    "lakearthur": ["08012400"],               # Mermentau River at Lake Arthur
+    "grandbayou": ["07352820"],               # Grand Bayou Reservoir at the spillway near Coushatta
+    "cypressbayou": ["07349815"],             # Cypress Bayou Lake near Benton
 }
 for _s in SPOTS:
     _s.setdefault("gauges", SPOT_GAUGES.get(_s["id"], []))
