@@ -733,7 +733,9 @@ select{background-color:var(--s2)!important;color:var(--tx)!important;color-sche
 select option,select optgroup{background-color:var(--card);color:var(--tx)}
 /* ---- Full-screen map on phones and tablets ---- */
 @media(max-width:899px){
- body.mapfull{--maph:calc(100dvh - var(--appbar) - env(safe-area-inset-top,0px));overflow:hidden}
+ /* The page under the full map stays a full screen tall: with the panel hidden it was only as tall as the header, and
+    iPhones then lay fixed things out in a shorter screen, so the bottom bar floated above a strip of empty page. */
+ body.mapfull{--maph:calc(100dvh - var(--appbar) - env(safe-area-inset-top,0px));overflow:hidden;min-height:100vh;min-height:100lvh}
  body.mapfull main,body.mapfull .tropbar,body.mapfull .offline-banner{display:none!important}
  body.mapfull #mapcard{z-index:6}
  body.mapfull #mapcard .legend,body.mapfull #depthinfo{bottom:calc(74px + env(safe-area-inset-bottom,0px))}

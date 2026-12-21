@@ -144,6 +144,10 @@ html[data-theme="dark"] .basetiles.sattiles{filter:brightness(.8)!important}
  #bnav button.on{color:var(--con-hi)!important;box-shadow:inset 0 3px 0 var(--con-hi)}
  body.mapfull #bnav button[data-panel].on{color:var(--con-mu)!important;box-shadow:none}   /* only Map is lit on the full map */
  #bnav button svg{stroke:currentColor}
+ /* iPhones can leave a strip of page below the bottom bar when the page can't scroll (the full map): the bar's colour
+    runs on below its edge, and the page behind the full map is the bar's colour too, so no light band shows there. */
+ #bnav::after{content:"";position:absolute;left:0;right:0;top:100%;height:200px;background:var(--con-bg);pointer-events:none}
+ html:has(body.mapfull),body.mapfull{background:var(--con-bg)}
 }
 
 .bb-row .bb-sc{grid-row:span 2}
