@@ -156,6 +156,22 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
         bump("nhc"); return fake_nhc(url, p)
     if "/query" in url and ("arcgis" in url or "mapping" in url):
         bump("arcgis")
+        if "Oyster_Layers" in url:     # CPRA: 4 = LDWF reefs and cultch, 5 = TNC reefs, 6 = seed grounds
+            bump("oyster")
+            if STATE.get("oyster_down"):
+                return None
+            sq = lambda x, y, d: [[[x, y], [x + d, y], [x + d, y + d], [x + .3 * d, y + 1.2 * d], [x, y + d], [x, y]]]
+            if "/4/" in url:
+                return {"features": [{"type": "Feature", "geometry": {"type": "Polygon", "coordinates": sq(-89.60, 29.80, .01)},
+                                      "properties": {"CULTCH_TYP": "LIMESTONE", "ACRES": 12.4}},
+                                     {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": sq(-89.70, 29.70, .002)},
+                                      "properties": {"CULTCH_TYP": "UNKNOWN", "ACRES": 0.6}},
+                                     {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": sq(-89.75, 29.70, .002)},
+                                      "properties": {"CULTCH_TYP": "POSSIBLE DUPLICATE RECORD", "ACRES": 0.6}}]}
+            if "/5/" in url:
+                return None                                # TNC's layer down: optional
+            return {"features": [{"type": "Feature", "geometry": {"type": "MultiPolygon", "coordinates": [sq(-89.9, 29.5, .5)]},
+                                  "properties": {"Name": "Primary Public Public Oyster Seed Ground (East of MS River)", "Acres": 880594.2}}]}
         if "NMSP/FGB" in url:          # an older server: no GeoJSON, no paging (Esri JSON only)
             if p.get("f") != "json" or "resultOffset" in p:
                 return {"error": {"code": 400, "message": "Invalid or missing input parameters."}}

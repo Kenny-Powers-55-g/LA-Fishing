@@ -244,6 +244,11 @@ Tests: `node tests/check_count.js`.
 - **Boat launches** come from OpenStreetMap (ramps tagged `leisure=slipway`, © OpenStreetMap contributors, ODbL),
   downloaded weekly into `launches.json`. Each inshore spot gets its nearest public launch within 15 miles. Missing
   or wrong ramps can be fixed by anyone at openstreetmap.org and show up within a week.
+- **Oyster reefs and grass beds** (map layers only; no effect on scores). `habitat.json` is downloaded weekly from
+  CPRA's oyster map server: LDWF's oyster reefs and cultch plants, The Nature Conservancy's reefs and LDWF's public
+  seed grounds, simplified to about 10-20 m. If the server doesn't answer, the last copy stays. `grass.json` is
+  built once from NOAA's 2014 Environmental Sensitivity Index atlas by `scripts/esi_grass.py` (instructions inside)
+  and kept in the repository: it covers only east of the Mississippi.
 - **Search pages**: every hour `scripts/pages.js` writes a page per spot (`spots/<id>.html`) and per fish
   (`fish/<id>.html`), a directory (`spots/index.html`) and `sitemap.xml`, so search engines can find "redfish
   Lake Pontchartrain" and the like. They are built on the server only (not kept in the repository). To get them

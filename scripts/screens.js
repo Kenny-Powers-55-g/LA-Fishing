@@ -51,8 +51,14 @@ const pause = (p, ms) => p.waitForTimeout(ms);
 const photo = async p => { await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
   await p.check('[data-sat="photo"]'); await p.waitForFunction(() => document.getElementById("satpass") || /satellite photo/i.test((document.getElementById("satnote") || {}).textContent || ""), null, { timeout: 30000 }); };
 const sat = async p => { await p.click("#layersbtn"); await pause(p, 300); await p.selectOption("#basesel", "sat"); };
+const habitat = async p => { await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
+  await p.check('[data-ov="oysters"]'); await p.check('[data-ov="grass"]'); await p.keyboard.press("Escape"); await pause(p, 300);
+  await p.evaluate(() => { MAP.setView([29.93, -89.62], 11); }); await pause(p, 2500); };
 const STEPS = {
   overview: async () => {},
+  habitat,
+  habitattap: async p => { await habitat(p); await p.evaluate(() => { MAP.setView([30.0621, -89.3736], 14); depthAt(L.latLng(30.0621, -89.3736)); });
+    await pause(p, 2500); },   // on an LDWF cultch plant inside the Primary Public seed ground
   spot: async p => { await row(p); },
   spotfull: async p => { await row(p); await pause(p, 500); await p.click(".nv-ph .nv-sz"); },
   next: async p => { await row(p); await pause(p, 500); await p.click('.nv-pg button[aria-label="Next spot"]'); },

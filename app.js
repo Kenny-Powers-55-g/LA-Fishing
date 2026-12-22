@@ -376,11 +376,13 @@ async function depthAt(ll){
  else if(ok)el.textContent=`${pos} · about ${ft.toLocaleString()} ft deep (${DEPTH_SRC}; check your depth finder)`;
  else if(lake||m<0)el.textContent=`${pos} · depth not known here: NOAA's depth model doesn't map the bottom of ${lake||"lakes and marsh"}. ${near.d<=6&&/^lake average/.test(near.s.depth_src||"")&&near.s.depth_ft?`${lake} averages about ${near.s.depth_ft} ft (published survey). `:""}Check a lake map or your depth finder.`;
  else el.textContent=`${pos} · land, marsh, or a lake the depth model doesn't cover`;
+ const hab=await habitatAt(ll).catch(()=>"");
+ if(hab)el.textContent+=` · ${hab[0].toUpperCase()+hab.slice(1)}.`;
  saveMySpotForm(ll,ft);
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
-const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
-const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",color03:"#1aa5c8",color1:"#3c9a3c",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",launch:"#e8edf2"};
+const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",oysters:"habitat.json",grass:"grass.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
+const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",color03:"#1aa5c8",color1:"#3c9a3c",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a",launch:"#e8edf2"};
 async function ovData(f){if(!(f in OVDATA))OVDATA[f]=fetch(dataPath(f)+"?t="+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null).then(d=>d&&deepClean(d)).catch(()=>null);return OVDATA[f]}
 const ovDate=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleDateString([],{month:"short",day:"numeric"})};
 async function buildOverlay(k){
@@ -405,6 +407,8 @@ async function buildOverlay(k){
   return{layer:L.layerGroup(g.patches.map(([la,lo,n])=>L.circleMarker([la,lo],{renderer:R3,radius:Math.min(9,3+Math.sqrt(n)),color:"#5a4a00",weight:1,fillColor:OVCOL.weed,fillOpacity:.85,bubblingMouseEvents:false})
     .bindTooltip(`Floating sargassum (${n} satellite pixel${n>1?"s":""}), 7 days to ${ovDate(g.time)}`))),
    note:`<span class="legendline" style="border-color:${OVCOL.weed}"></span>sargassum patches, 7 days to ${ovDate(g.time)}${g.age_days>=5?` (${g.age_days} days old: weed drifts, so look nearby)`:""}`}}
+ if(k==="oysters")return oysterOverlay(d);
+ if(k==="grass")return grassOverlay(d);
  if(k==="tropical")return tropOverlay(d);
  if(k==="deadzone")return deadzoneOverlay(d);
  if(k==="launches"){const list=(d.launches||[]).filter(x=>!/\b(coast guard|uscg|navy|naval|military|air force|army|national guard|police|sheriff|fire department)\b/i.test(x[2]||"")),R=L.canvas();   // same as NOT_PUBLIC in ingest.pyif(!list.length)return{layer:null,note:"no launches loaded"};
@@ -416,6 +420,35 @@ async function buildOverlay(k){
  return{layer:L.layerGroup(list.map(([la,lo,n])=>L.circleMarker([la,lo],{renderer:R2,radius:k==="rigs"?3:5,color:"#000",weight:k==="rigs"?.5:1,fillColor:col,fillOpacity:.95,bubblingMouseEvents:false})
    .bindTooltip(`${k==="rigs"?"Platform":"Reef"}${n?": "+esc(n):""}`))),
   note:`<span class="legendline" style="border-color:${col}"></span>${list.length.toLocaleString()} ${k==="rigs"?"active platforms (BOEM)":"artificial reefs"}`};
+}
+// Oyster reefs (LDWF reefs and cultch plants, TNC reefs) and LDWF's public seed grounds, from habitat.json.
+// Polygons are [[ring, ...holes], ...] with [lat, lon] corners. Seed grounds take no taps (they cover whole bays);
+// a map tap names the reef or seed ground under it instead (habitatAt).
+const yr=t=>{const d=new Date(t);return isNaN(d)?"":d.getFullYear()};
+function oysterOverlay(d){
+ const reefs=d.reefs||[],seed=d.seed||[];if(!reefs.length)return{layer:null,note:"no oyster reefs loaded"};
+ const R=L.canvas({padding:.5});
+ const seeds=seed.map(([n,a,polys])=>L.polygon(polys,{renderer:R,color:OVCOL.seed,weight:1.5,dashArray:"5 4",fillOpacity:.05,interactive:false}));
+ const rs=reefs.map(([n,a,polys])=>L.polygon(polys,{renderer:R,color:"#5a3200",weight:1,fillColor:OVCOL.oyster,fillOpacity:.85,smoothFactor:.5,bubblingMouseEvents:true})
+  .bindTooltip(`${esc(n)}${a?` · about ${a.toLocaleString()} acres`:""}`,{sticky:true}));
+ return{layer:L.layerGroup(seeds.concat(rs)),
+  note:`<span class="legendline" style="border-color:${OVCOL.oyster}"></span>${reefs.length.toLocaleString()} oyster reefs (LDWF, incomplete) <span class="legendline" style="border-color:${OVCOL.seed};border-top-style:dashed"></span>seed grounds`};
+}
+function grassOverlay(d){
+ const beds=d.beds||[];if(!beds.length)return{layer:null,note:"no grass beds loaded"};
+ const R=L.canvas({padding:.5}),lay=[];
+ for(const[n,polys]of beds)for(const p of polys)lay.push(L.polygon(p,{renderer:R,color:"#1d5e2a",weight:.8,fillColor:OVCOL.grass,fillOpacity:.55,interactive:false}));
+ return{layer:L.layerGroup(lay),note:`<span class="legendline" style="border-color:${OVCOL.grass}"></span>grass beds (east of the river, about 2008)`};
+}
+// Point in polygon (ray casting) on [lat, lon] rings; holes cut out
+function inRing(la,lo,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[a1,o1]=r[i],[a2,o2]=r[j];
+ if((o1>lo)!==(o2>lo)&&la<(a2-a1)*(lo-o1)/(o2-o1)+a1)c=!c}return c}
+const inPolys=(la,lo,polys)=>polys.some(([outer,...holes])=>inRing(la,lo,outer)&&!holes.some(h=>inRing(la,lo,h)));
+// What the oyster layer has under a tapped point, when that layer is on: "" if nothing
+async function habitatAt(ll){
+ if(!OVLAYER.oysters)return"";const d=await ovData("habitat.json");if(!d)return"";
+ const reef=(d.reefs||[]).find(r=>inPolys(ll.lat,ll.lng,r[2])),sg=(d.seed||[]).find(r=>inPolys(ll.lat,ll.lng,r[2]));
+ return[reef&&`on a mapped reef: ${reef[0]}`,sg&&`inside ${sg[0]}`].filter(Boolean).join("; ");
 }
 // ---- Radar: live NWS reflectivity on the map, and storms near the selected spot ----
 const RADAR="https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer";
@@ -569,7 +602,7 @@ function showTropical(){
 async function setOverlay(k,on){
  if(!MAP)return;
  if(OVLAYER[k]){MAP.removeLayer(OVLAYER[k].layer);delete OVLAYER[k]}
- if(on){const o=await buildOverlay(k);if(o.layer){o.layer.addTo(MAP);OVLAYER[k]=o}else OVLAYER[k]={layer:L.layerGroup(),note:`${{breaks:"Temp breaks",color:"Color lines",ssh:"Loop Current",rigs:"Rigs",reefs:"Reefs",launches:"Boat launches",tropical:"Tropical storms",radar:"Radar",deadzone:"Dead zone",friends:"Friends' spots"}[k]}: ${o.note}`}}
+ if(on){const o=await buildOverlay(k);if(o.layer){o.layer.addTo(MAP);OVLAYER[k]=o}else OVLAYER[k]={layer:L.layerGroup(),note:`${{breaks:"Temp breaks",color:"Color lines",ssh:"Loop Current",rigs:"Rigs",reefs:"Artificial reefs",oysters:"Oyster reefs",grass:"Grass beds",launches:"Boat launches",tropical:"Tropical storms",radar:"Radar",deadzone:"Dead zone",friends:"Friends' spots"}[k]}: ${o.note}`}}
  $("ovnote").innerHTML=Object.values(OVLAYER).map(o=>o.note).join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"");
  try{localStorage.setItem("la-fish-overlays",JSON.stringify(Object.keys(OVLAYER)))}catch(e){}
  if(k==="wind")windMapRefresh();

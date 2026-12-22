@@ -11,7 +11,7 @@ from .gauges import parse_iso
 
 
 # ---------------------------------------------------------------- rigs and reefs (weekly)
-RIGS, REEFS, LAUNCHES = "rigs.json", "reefs.json", "launches.json"
+RIGS, REEFS, LAUNCHES, HABITAT = "rigs.json", "reefs.json", "launches.json", "habitat.json"
 STATIC_DAYS = 7
 # Tried in order until one answers
 # BOEM's own download files come first: its map service (gis.boem.gov) only returns a
@@ -113,7 +113,7 @@ def point_of(geom):
     except (TypeError, IndexError, ZeroDivisionError):
         return None
 
-def static_layers(now, rigs_path=RIGS, reefs_path=REEFS, launches_path=LAUNCHES, cache=None):
+def static_layers(now, rigs_path=RIGS, reefs_path=REEFS, launches_path=LAUNCHES, cache=None, habitat_path=HABITAT):
     """Refresh rigs.json and reefs.json about once a week (the workflow downloads the
     current copies from the live site first)."""
     def stale(path):
@@ -135,6 +135,113 @@ def static_layers(now, rigs_path=RIGS, reefs_path=REEFS, launches_path=LAUNCHES,
         _launches(now, launches_path, stale, cache if cache is not None else {})
     except Exception:
         log.exception("launches.json update failed")
+    try:
+        _habitat(now, habitat_path, stale)
+    except Exception:
+        log.exception("habitat.json update failed")
+
+# ---------------------------------------------------------------- oyster reefs and seed grounds (weekly)
+# CPRA's oyster map server republishes LDWF's layers (see research/SOURCES.md, "Depth and habitat layers").
+# Map only: nothing here feeds the scores.
+OYSTER_MS = "https://cimsgeo3.coastal.louisiana.gov/arcgis/rest/services/Oyster/Oyster_Layers/MapServer"
+OYSTER_REEFS, TNC_REEFS, SEED_GROUNDS = 4, 5, 6      # layer numbers on that server
+CULTCH = {"LIMESTONE": "LDWF cultch plant (limestone)", "CONCRETE": "LDWF cultch plant (concrete)",
+          "SHELL (CLAM OR OYSTER)": "LDWF cultch plant (shell)",
+          "MIXED (LIMESTONE, CONCRETE, AND/OR SHELL)": "LDWF cultch plant (limestone, concrete or shell)",
+          "FORMER ARTIFICIAL REEF": "Former artificial reef (LDWF)"}
+
+def simplify(pts, tol):
+    """Douglas-Peucker on a list of (x, y) points: drops points closer than tol to the line between
+    the ones kept. Closed rings are split at the point farthest from the start, so both halves survive."""
+    if len(pts) < 4 or tol <= 0:
+        return list(pts)
+    def dist(p, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        if dx == dy == 0:
+            return ((p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2) ** .5
+        t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)))
+        return ((p[0] - a[0] - t * dx) ** 2 + (p[1] - a[1] - t * dy) ** 2) ** .5
+    def dp(lo, hi, keep):
+        stack = [(lo, hi)]
+        while stack:
+            i, j = stack.pop()
+            best, k = 0.0, None
+            for m in range(i + 1, j):
+                d = dist(pts[m], pts[i], pts[j])
+                if d > best:
+                    best, k = d, m
+            if k is not None and best > tol:
+                keep.add(k)
+                stack += [(i, k), (k, j)]
+    keep = {0, len(pts) - 1}
+    if pts[0] == pts[-1]:
+        far = max(range(len(pts)), key=lambda m: (pts[m][0] - pts[0][0]) ** 2 + (pts[m][1] - pts[0][1]) ** 2)
+        keep.add(far)
+        dp(0, far, keep); dp(far, len(pts) - 1, keep)
+    else:
+        dp(0, len(pts) - 1, keep)
+    return [pts[m] for m in sorted(keep)]
+
+def polygons_latlon(geom, tol, places=5):
+    """A GeoJSON Polygon or MultiPolygon as [[[ [lat, lon], ...ring ], ...holes], ...polygons],
+    simplified and rounded (5 decimals is about 1 m). A ring too small to survive simplifying keeps
+    its original points, so a small reef still shows; rings with under 3 corners are dropped."""
+    t, c = (geom or {}).get("type"), (geom or {}).get("coordinates")
+    polys = [c] if t == "Polygon" else c if t == "MultiPolygon" else []
+    out = []
+    for poly in polys or []:
+        rings = []
+        for ring in poly or []:
+            pts = [tuple(p[:2]) for p in ring or []]
+            s = simplify(pts, tol)
+            if len(s) < 4:
+                s = pts
+            r = [[round(y, places), round(x, places)] for x, y in s]
+            if len(r) >= 4:
+                rings.append(r)
+        if rings:
+            out.append(rings)
+    return out
+
+def _habitat(now, habitat_path, stale):
+    if not stale(habitat_path):
+        return
+    reefs, seed = [], []
+    for layer, fallback in ((OYSTER_REEFS, "LDWF oyster reef"), (TNC_REEFS, "Oyster reef (The Nature Conservancy)")):
+        feats = arcgis_geojson(f"{OYSTER_MS}/{layer}")
+        if feats is None:
+            if layer == OYSTER_REEFS:
+                log.warning("habitat.json: oyster reef layer didn't answer; keeping the last copy")
+                return
+            continue                                      # TNC's few reefs are optional
+        for f in feats:
+            p = f.get("properties") or {}
+            kind = str(p.get("CULTCH_TYP") or "").strip().upper()
+            if kind == "POSSIBLE DUPLICATE RECORD":
+                continue
+            polys = polygons_latlon(f.get("geometry"), 0.0001)
+            if polys:
+                acres = fnum(p.get("ACRES"))
+                reefs.append([CULTCH.get(kind, fallback), round(acres) if acres else None, polys])
+    feats = arcgis_geojson(f"{OYSTER_MS}/{SEED_GROUNDS}")
+    if not feats:
+        log.warning("habitat.json: seed ground layer didn't answer; keeping the last copy")
+        return
+    for f in feats:
+        p = f.get("properties") or {}
+        polys = polygons_latlon(f.get("geometry"), 0.0002, 4)
+        if polys:
+            acres = fnum(p.get("Acres"))
+            seed.append([str(p.get("Name") or "Public oyster seed ground").replace("Public Public", "Public"),
+                         round(acres) if acres else None, polys])
+    if not reefs:
+        log.warning("habitat.json: no oyster reefs returned; keeping the last copy")
+        return
+    with open(habitat_path, "w") as fh:
+        json.dump({"generated": now.isoformat(),
+                   "source": "CPRA oyster map server: LDWF oyster reefs, cultch plants and public seed grounds; TNC oyster reefs",
+                   "reefs": reefs, "seed": seed}, fh, separators=(",", ":"))
+    log.info("habitat.json: %d oyster reefs, %d seed grounds", len(reefs), len(seed))
 
 # ---------------------------------------------------------------- boat launches (OpenStreetMap)
 # Boat ramps mapped in OpenStreetMap as leisure=slipway (© OpenStreetMap contributors, ODbL). No state

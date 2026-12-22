@@ -958,6 +958,40 @@ class FullRun(unittest.TestCase):
         with open("reefs.json") as f:
             self.assertEqual(json.load(f)["reefs"][0][2], "South Timbalier 128")
 
+    def test_oyster_habitat(self):
+        with open("habitat.json") as f:
+            h = json.load(f)
+        self.assertEqual([r[0] for r in h["reefs"]], ["LDWF cultch plant (limestone)", "LDWF oyster reef"])   # duplicate dropped
+        self.assertEqual(h["reefs"][0][1], 12)
+        ring = h["reefs"][0][2][0][0]
+        self.assertEqual(ring[0], [29.8, -89.6])                 # [lat, lon]
+        self.assertEqual(ring[0], ring[-1])
+        self.assertEqual(len(h["reefs"][1][2][0][0]), 6)         # too small to simplify: kept whole
+        self.assertEqual(h["seed"][0][0], "Primary Public Oyster Seed Ground (East of MS River)")
+
+    def test_oyster_habitat_kept_when_server_down(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "habitat.json")
+            with open(path, "w") as f:
+                json.dump({"generated": "2020-01-01T00:00:00+00:00", "reefs": [["old", 1, []]], "seed": []}, f)
+            fakes.STATE["oyster_down"] = True
+            try:
+                ingest.static_layers(ingest.datetime.now(ingest.UTC), rigs_path=os.path.join(d, "r.json"),
+                                     reefs_path=os.path.join(d, "f.json"), launches_path=os.path.join(d, "l.json"),
+                                     habitat_path=path)
+            finally:
+                fakes.STATE["oyster_down"] = False
+            with open(path) as f:
+                self.assertEqual(json.load(f)["reefs"][0][0], "old")
+
+    def test_simplify(self):
+        from oc_ingest.places import simplify
+        line = [(0, 0), (1, 0.001), (2, 0), (3, 0.5), (4, 0)]
+        self.assertEqual(simplify(line, 0.01), [(0, 0), (2, 0), (3, 0.5), (4, 0)])
+        ring = [(0, 0), (1, 0), (1, 1), (0.5, 1.0001), (0, 1), (0, 0)]
+        self.assertEqual(simplify(ring, 0.01), [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)])
+
     def test_boem_platform_files(self):
         fakes.STATE["boem_files"] = True
         try:

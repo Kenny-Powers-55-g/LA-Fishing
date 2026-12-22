@@ -18,8 +18,8 @@ from .photo import photo_passes
 from .satellite import chl_cmems, chl_near, sat_chlorophyll, sat_kd490, sat_kd490_cmems, sat_ssh_edge, sat_sst
 from .depth import depth_m
 from .marine import buoy_obs, river_gauge, rivers
-from .places import (arcgis_geojson, boem_platforms, nearest_launches, REEF_SOURCES, RIG_SOURCES,
-    static_layers)
+from .places import (arcgis_geojson, boem_platforms, nearest_launches, OYSTER_MS, OYSTER_REEFS, REEF_SOURCES,
+    RIG_SOURCES, static_layers)
 from .tropical import NHC_MS, NHC_SLOTS, previous_tropical, TROPICAL, tropical
 from .coastal import (_layer_year, _lumcon, current_stations, deadzone, diversions, HYPOXIA_SERVICES,
     LUMCON_PAGE, lumcon_posted, marine_forecast, RADAR_MS)
@@ -497,6 +497,7 @@ def health(out_md="health.md"):
         return layer(RIG_SOURCES, (-90.5, 28.5, -90.0, 29.0))()
     check("Offshore platforms", rigs)
     check("Artificial reefs", layer([u for u, _, _ in REEF_SOURCES], (-90.5, 28.5, -89.5, 29.2)))
+    check("Oyster reefs (LDWF via CPRA)", layer([f"{OYSTER_MS}/{OYSTER_REEFS}"], (-89.9, 29.5, -89.3, 30.0)))
     check("NHC tropical storms", nhc)
     check("NWS marine forecast text", marine)
     def cur():
