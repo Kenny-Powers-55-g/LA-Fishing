@@ -323,7 +323,7 @@ const NceiShade=HAS_L&&L.TileLayer.extend({getTileUrl(c){
  const n=2**c.z,w=2*MERC/n,x0=-MERC+c.x*w,y1=MERC-c.y*w;
  return`https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic_hillshade/ImageServer/exportImage?bbox=${x0},${y1-w},${x0+w},${y1}&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image`}});
 const BASES={
- street:{mk:()=>L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:12,className:"basetiles",attribution:"© OpenStreetMap contributors"}),max:12,note:""},
+ street:{mk:()=>L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxNativeZoom:12,maxZoom:14,className:"basetiles",attribution:"© OpenStreetMap contributors"}),max:14,note:""},
  chart:{mk:()=>new NoaaChart("",{minZoom:2,maxZoom:16,maxNativeZoom:16,className:"basetiles",attribution:"NOAA Office of Coast Survey"}),max:16,
    note:"NOAA nautical chart with soundings and depth contours. Zoom in to read the soundings. Not for navigation."},
  shade:{mk:()=>new NceiShade("",{maxZoom:14,className:"basetiles",attribution:"NOAA NCEI DEM Global Mosaic"}),max:14,
@@ -370,9 +370,11 @@ async function depthMeters(lat,lon){
 // and reads the depth on tap. The older single-folder layout (sources.json at the top) still reads as one region.
 const DEPTH_DIR="/LA-Fishing-depth/",DEPTH_TILES=new Map(),DEPTH_REG={};let DEPTH_IDX=null;
 const depthPath=id=>DEPTH_DIR+(id?id+"/":"");
-function depthRegion(id){if(!(id in DEPTH_REG))DEPTH_REG[id]=fetch(depthPath(id)+"sources.json").then(r=>r.ok?r.json():null).then(m=>{
+// no signal: the copy "Save this area for offline" put in the tile cache
+const depthJSON=u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>caches.open(TILE_CACHE).then(c=>c.match(u)).then(r=>r?r.json():null)).catch(()=>null);
+function depthRegion(id){if(!(id in DEPTH_REG))DEPTH_REG[id]=depthJSON(depthPath(id)+"sources.json").then(m=>{
   if(m){m.have={};for(const[z,l]of Object.entries(m.tiles||{}))m.have[z]=new Set(l.map(([x,y])=>x+"/"+y))}return m}).catch(()=>null);return DEPTH_REG[id]}
-function depthIndex(){if(!DEPTH_IDX)DEPTH_IDX=fetch(DEPTH_DIR+"index.json").then(r=>r.ok?r.json():null).catch(()=>null)
+function depthIndex(){if(!DEPTH_IDX)DEPTH_IDX=depthJSON(DEPTH_DIR+"index.json")
   .then(i=>i&&i.regions&&i.regions.length?i.regions:depthRegion("").then(m=>m?[{id:"",box:m.box,zmin:m.zmin,zmax:m.zmax}]:null));return DEPTH_IDX}
 function depthTile(id,z,x,y){const k=depthPath(id)+z+"/"+x+"/"+y;let p=DEPTH_TILES.get(k);
  if(!p){p=new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=256;
@@ -397,24 +399,27 @@ const depthLayerClass=()=>DepthLayer||(DepthLayer=L.GridLayer.extend({createTile
  drawDepth(t,c,this.options.region).then(()=>done(null,t),()=>done(null,t));return t}}));
 async function depthOverlay(){
  const regs=await depthIndex();if(!regs)return{layer:null,note:"Depth at low tide isn't available right now."};
- const sw=DEPTH_STOPS.map(([v,h],i)=>`<span class="dsw" style="background:${h}" title="${i?DEPTH_STOPS[i-1][0]:0}${v<1e9?"–"+v:"+"} ft"></span>`).join("");
+ const sw=DEPTH_STOPS.map(([v,h],i)=>`<span class="dsc"><span class="dsw" style="background:${h}"></span><i>${v<1e9?v:"+"}</i></span>`).join("");
  const layer=L.layerGroup(regs.map(r=>{const[w,s,e,n]=r.box;
   return new(depthLayerClass())({bounds:L.latLngBounds([s,w],[n,e]),minZoom:r.zmin,zIndex:30,region:r.id})}));
- return{layer,note:`Depth at low tide: <span class="dsws">${sw}</span> 0 → 40+ ft · hatched = estimated · ${regs.length===1?"Barataria Bay &amp; Grand Isle only for now":"surveyed coastal waters"} (zoom in) · not for navigation`}}
+ return{layer,note:`Depth at average low tide, ft: <span class="dsws" aria-label="scale from under 1 foot, pale, to over 40 feet, dark navy">${sw}</span> · hatched = estimated · ${regs.length===1?"Barataria Bay &amp; Grand Isle only for now":"surveyed coastal waters"} (zoom in) · not for navigation`}}
 async function depthPilotAt(ll){
  const regs=await depthIndex();if(!regs)return null;
- const r=regs.find(({box:[w,s,e,n]})=>ll.lng>=w&&ll.lng<e&&ll.lat>s&&ll.lat<=n);if(!r)return null;   // the edges the build masks with
- const m=await depthRegion(r.id);if(!m)return null;
- const z=m.zmax,K=2**z*256,gx=Math.floor((ll.lng+180)/360*K),rad=ll.lat*Math.PI/180,
+ const z=regs[0].zmax,K=2**z*256,gx=Math.floor((ll.lng+180)/360*K),rad=ll.lat*Math.PI/180,
   gy=Math.floor((1-Math.log(Math.tan(rad)+1/Math.cos(rad))/Math.PI)/2*K),tx=Math.floor(gx/256),ty=Math.floor(gy/256);
+ // the region holding this pixel's centre, as the build assigns them (near an edge the tapped point can be across it)
+ const clon=(gx+.5)/K*360-180,clat=Math.atan(Math.sinh(Math.PI*(1-2*(gy+.5)/K)))*180/Math.PI;
+ const r=regs.find(({box:[w,s,e,n]})=>clon>=w&&clon<e&&clat>s&&clat<=n);if(!r)return null;
+ const m=await depthRegion(r.id);if(!m||m.zmax!==z)return null;
  if(!m.have[z]||!m.have[z].has(tx+"/"+ty))return{none:true};
  const px=await depthTile(r.id,z,tx,ty);if(!px)return null;const q=((gy-ty*256)*256+(gx-tx*256))*4;
  if(!px[q+3])return{none:true};
  const ft=(px[q]*256+px[q+1])/10,src=m.sources[px[q+2]]||{};return{ft,src}}
-const depthFt=ft=>ft<10?ft.toFixed(1):Math.round(ft).toLocaleString();
-function depthPilotText(d){const s=d.src,yr=s.y?`, ${s.y}`:"";
- return s.k==="survey"?`about ${depthFt(d.ft)} ft at low tide (${s.n}${yr}${s.via?"; via "+s.via:""}${s.y&&s.y<1990?"; an old survey, bottoms move":""}). Check your depth finder.`
-  :`about ${depthFt(d.ft)} ft at low tide, estimated: no survey right here (${s.n}${yr}${s.via&&!s.n.includes("BlueTopo")?"; via "+s.via:""}). Check your depth finder.`}
+// Whole feet: most inshore values are survey grids interpolated between survey lines, not single soundings
+const depthFt=ft=>ft<1?"under 1":Math.round(ft).toLocaleString();
+function depthPilotText(d){const s=d.src,yr=s.y?`, ${s.y}`:"",old=s.y&&s.y<1990?"; an old survey: depths may have changed":"";
+ return s.k==="survey"?`about ${depthFt(d.ft)} ft at average low tide (${s.n}${yr}${s.via?"; via "+s.via:""}${old}). Check your depth finder.`
+  :`about ${depthFt(d.ft)} ft at average low tide, estimated: no survey right here (${s.n}${yr}${s.via&&!s.n.includes("BlueTopo")?"; via "+s.via:""}${old}). Check your depth finder.`}
 async function depthAt(ll){
  $("depthinfo").classList.remove("hint");
  const el=$("depthinfo"),pos=`${dm(ll.lat,"N","S")}, ${dm(ll.lng,"E","W")} (${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)})`;
@@ -624,12 +629,22 @@ async function saveMapOffline(){
  const t=(lat,lon,z)=>[Math.floor((lon+180)/360*2**z),Math.floor((1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*2**z)];
  for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)urls.push(BASELAYER.getTileUrl({x,y,z}))}
+ if(OVLAYER.depth)urls.push(...await depthOfflineUrls(b,t));
  if(urls.length>1500)return msg(`That's ${urls.length.toLocaleString()} map tiles. Zoom in closer to the area you fish, then try again.`);
  const c=await caches.open(TILE_CACHE);let done=0,ok=0;
  const work=urls.slice(),run=async()=>{while(work.length){const u=work.pop();try{const r=await fetch(u,{mode:"no-cors"});await c.put(u,r);ok++}catch(e){}msg(`Saving map… ${++done} of ${urls.length}`)}};
  await Promise.all([run(),run(),run(),run()]);
  msg(`Saved ${ok} of ${urls.length} map tiles for this area (zoom ${z0}–${z1}). They'll show with no signal.`);
 }
+// Depth tiles for "Save this area for offline": every listed tile of the regions in view, down to zoom 14, plus
+// index.json and the regions' sources.json (read back by depthJSON with no signal)
+async function depthOfflineUrls(b,t){
+ const regs=await depthIndex();if(!regs)return[];const out=[DEPTH_DIR+"index.json"],z0=Math.max(10,MAP.getZoom());
+ for(const r of regs){const[w,s,e,n]=r.box;if(e<b.getWest()||w>b.getEast()||n<b.getSouth()||s>b.getNorth())continue;
+  const m=await depthRegion(r.id);if(!m)continue;out.push(depthPath(r.id)+"sources.json");
+  for(let z=Math.min(z0,m.zmax);z<=m.zmax;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z),h=m.have[z]||new Set();
+   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)if(h.has(x+"/"+y))out.push(depthPath(r.id)+z+"/"+x+"/"+y+".png")}}
+ return out.map(u=>new URL(u,location.href).href)}
 // ---- Tropical storms (NHC): banner, map layer, and effect on offshore go / no-go ----
 const WWCOL={HWR:"#e0161b",HWA:"#ff6ec7",TWR:"#2563eb",TWA:"#f2c200"},WWTXT={HWR:"Hurricane warning",HWA:"Hurricane watch",TWR:"Tropical storm warning",TWA:"Tropical storm watch"};
 function tropOverlay(d){
@@ -662,6 +677,7 @@ async function setOverlay(k,on){
  if(!MAP)return;
  if(OVLAYER[k]){MAP.removeLayer(OVLAYER[k].layer);delete OVLAYER[k]}
  if(on){const o=await buildOverlay(k);if(o.layer){o.layer.addTo(MAP);OVLAYER[k]=o}else OVLAYER[k]={layer:L.layerGroup(),note:`${{breaks:"Temp breaks",color:"Color lines",ssh:"Loop Current",rigs:"Rigs",reefs:"Artificial reefs",oysters:"Oyster reefs",depth:"Depth at low tide",grass:"Grass beds",launches:"Boat launches",tropical:"Tropical storms",radar:"Radar",deadzone:"Dead zone",friends:"Friends' spots"}[k]}: ${o.note}`}}
+ if(matchMedia("(max-width:899px)").matches)$("depthinfo").classList.add("hint");   // phone: the legend comes back
  $("ovnote").innerHTML=Object.values(OVLAYER).map(o=>o.note).join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"");
  try{localStorage.setItem("la-fish-overlays",JSON.stringify(Object.keys(OVLAYER)))}catch(e){}
  if(k==="wind")windMapRefresh();

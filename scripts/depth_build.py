@@ -29,7 +29,7 @@ Usage:
   python scripts/depth_build.py index --out DIR
 
 The BlueTopo tile scheme (GPKG) is listed at https://noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com/?prefix=BlueTopo/_BlueTopo_Tile_Scheme/
-(take the newest). CoNED: a VRT of the COGs under
+(take the newest: NOAA republishes it as tiles are updated, and the older tile links then answer 404). CoNED: a VRT of the COGs under
 https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com/dem/CoNED_NGOM2_DEM_2022_9562/ with every source made an
 absolute /vsicurl/ path; its footprints are NGOM2_CoNED_TBDEM_Spatial_Metadata.gdb (ScienceBase
 61df2301d34ed79294021f13). VDatum answers only in the east (to about 91.5 W): elsewhere add points to the --vdatum
@@ -160,8 +160,10 @@ class Sources:
         return self.ix[key]
 
 def year_of(s):
-    m = re.findall(r"(1[89]\d\d|20\d\d)", str(s or ""))
-    return int(m[0]) if len(m) == 1 else None          # a range ("1851 - 2019") is no single survey year
+    """The one year in a text, or None. Whole numbers only (survey H02072 is no year 2072), none after this year."""
+    import datetime
+    m = [int(y) for y in re.findall(r"(?<!\d)(1[89]\d\d|20\d\d)(?!\d)", str(s or "")) if int(y) <= datetime.date.today().year]
+    return m[0] if len(m) == 1 else None               # a range ("1851 - 2019") is no single survey year
 
 def bt_rat(aux):
     """BlueTopo contributor value -> (survey id, institution, year, interpolated)."""
@@ -180,20 +182,21 @@ def bt_rat(aux):
     return out
 
 def survey_name(sid, org):
-    """A plain name for a BlueTopo contributor (its survey ids are codes)."""
+    """A plain name for a BlueTopo contributor (its survey ids are codes, often with _ and , for spaces)."""
+    sid = re.sub(r"[_,]+", " ", sid).strip()
     m = re.match(r"^([HFWD]\d{5})", sid)
     if m:
         return f"NOAA hydrographic survey {m.group(1)}"
     m = re.search(r"Chart (\d+) (\d{4})", sid)
     if m:
         return f"NOAA nautical chart {m.group(1)}"
-    if re.search(r",DD-\d+", sid):
+    if re.search(r"\bDD-\d+", sid):
         return "NOAA chart update report"
     if "ida dem" in sid.lower():
         return "NOAA post-Hurricane Ida lidar"
     if "USACE" in org or "Army" in org:
         return "US Army Corps of Engineers survey"
-    return re.sub(r"[_,]+", " ", sid).strip()[:60]
+    return sid[:60]
 
 def coned_name(t):
     """A plain name for a CoNED source area."""
@@ -209,6 +212,14 @@ def coned_name(t):
         return f"NOAA hydrographic survey {t}"
     if t.startswith("USACE"):
         return "US Army Corps of Engineers survey"
+    if "CUDEM" in t:                                    # the models, in plain words
+        return "NOAA coastal elevation model (CUDEM)"
+    if "Southern Louisiana" in t and "Elevation" in t:
+        return "NOAA coastal elevation model, 2010"
+    if t == "Void Fill":
+        return "USGS fill between surveys"
+    if "channel filter" in t:
+        return "NOAA channel model"
     return t[:70]
 
 # ---------------------------------------------------------------- build
@@ -310,6 +321,12 @@ def build(a):
     use_bt = bt_meas & (~cn_meas | (bt_year >= yr_of[cn_c]))
     use_cn = cn_meas & ~use_bt
     est_cn = ~use_bt & ~use_cn & (cn_c > 0) & (kind[cn_c] == "estimated") & ~np.isnan(cn_z)
+    # CoNED's models (CUDEM above all) hold a flat water surface, about -0.1 m NAVD88, over open water they have no
+    # bottom for (Black Bay, Lake Eloi, Bay Gardene read 0.2 ft everywhere). That's no depth: use BlueTopo's estimate
+    # there if it has one, else leave it unknown (the tap then falls back to the other depth lookups).
+    surface = est_cn & (cn_z > -0.2)
+    est_cn &= ~surface
+    print(f"  CoNED model water surface (not a bottom): {int(surface.sum())} px")
     est_bt = ~use_bt & ~use_cn & ~est_cn & (bt_c > 0) & ~np.isnan(bt_z)
     z = np.full((H, W), np.nan, "float32"); c = np.zeros((H, W), "int32")
     for m, zz, cc in ((use_bt, bt_z, bt_c), (use_cn, cn_z, cn_c), (est_cn, cn_z, cn_c), (est_bt, bt_z, bt_c)):
@@ -321,11 +338,16 @@ def build(a):
     off = np.kron(offset_grid(pts, xs, ys), np.ones((32, 32)))[:H, :W].astype("float32")
     depth = -(z + off) * FT                                             # feet below MLLW
     has = ~np.isnan(depth) & (depth >= 0.1)
-    bx0, by0 = mercator(w, s); bx1, by1 = mercator(e, n)              # only pixels inside the region's own box
-    cx = left + res * (np.arange(W) + 0.5); cy = top - res * (np.arange(H) + 0.5)
-    has &= ((cy > by0) & (cy <= by1))[:, None] & ((cx >= bx0) & (cx < bx1))[None, :]
+    # Only pixels inside the region's own box are written, judged by pixel centre at every zoom (so neighbours
+    # share edge tiles and each pixel is drawn by exactly one region). The halving below works on the whole grid
+    # and the box is cut afterwards, so a block across the edge goes to the region holding its centre.
+    bx0, by0 = mercator(w, s); bx1, by1 = mercator(e, n)
+    def inbox(k, h, wd):
+        cx = left + res * k * (np.arange(wd) + 0.5); cy = top - res * k * (np.arange(h) + 0.5)
+        return ((cy > by0) & (cy <= by1))[:, None] & ((cx >= bx0) & (cx < bx1))[None, :]
     d10 = np.where(has, np.clip(np.round(depth * 10), 1, 65535), 0).astype("uint16")
     c = np.where(has, c, 0)
+    has = has & inbox(1, H, W)                                         # for the counts below
     for label, m in (("survey (BlueTopo)", use_bt), ("survey (CoNED)", use_cn), ("estimate (CoNED)", est_cn), ("estimate (BlueTopo)", est_bt)):
         print(f"  {label}: {int((m & has).sum())} px")
 
@@ -340,8 +362,9 @@ def build(a):
             shutil.rmtree(os.path.join(a.out, d))
     total, count, have = 0, 0, {}
     D, C = d10, c.astype("uint8")
+    surv = np.array([False] + [it["k"] == "survey" for it in src.items[1:]] + [False] * (256 - len(src.items)))
     for zoom in range(ZMAX, ZMIN - 1, -1):
-        if zoom < ZMAX:                                                  # halve: mean depth, the first source found
+        if zoom < ZMAX:                                     # halve: mean depth; a survey's source over an estimate's
             h2, w2 = D.shape[0] // 2, D.shape[1] // 2
             blk = D[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2).astype("float32")
             cb = C[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2)
@@ -349,12 +372,15 @@ def build(a):
             nvalid = valid.sum(axis=(1, 3))
             mean = np.where(nvalid >= 2, (blk * valid).sum(axis=(1, 3)) / np.maximum(nvalid, 1), 0)
             D = np.round(mean).astype("uint16")
-            C = np.where(nvalid >= 2, cb.max(axis=(1, 3)), 0).astype("uint8")
+            key = cb.astype("int32") + 256 * surv[cb]
+            C = np.where(nvalid >= 2, key.max(axis=(1, 3)) % 256, 0).astype("uint8")
         k = 2 ** (ZMAX - zoom)
+        cut = inbox(k, D.shape[0], D.shape[1])
+        Dz, Cz = np.where(cut, D, 0).astype("uint16"), np.where(cut, C, 0).astype("uint8")
         tx0, ty0 = x0 // k, y0 // k
         offx, offy = (x0 - tx0 * k) * TILE // k, (y0 - ty0 * k) * TILE // k     # the grid starts on a z-max tile edge
-        pad = np.zeros((D.shape[0] + offy + TILE, D.shape[1] + offx + TILE), "uint16"); pad[offy:offy + D.shape[0], offx:offx + D.shape[1]] = D
-        padc = np.zeros(pad.shape, "uint8"); padc[offy:offy + D.shape[0], offx:offx + D.shape[1]] = C
+        pad = np.zeros((D.shape[0] + offy + TILE, D.shape[1] + offx + TILE), "uint16"); pad[offy:offy + D.shape[0], offx:offx + D.shape[1]] = Dz
+        padc = np.zeros(pad.shape, "uint8"); padc[offy:offy + D.shape[0], offx:offx + D.shape[1]] = Cz
         for ty in range(0, pad.shape[0] - TILE + 1, TILE):
             for tx in range(0, pad.shape[1] - TILE + 1, TILE):
                 dd = pad[ty:ty + TILE, tx:tx + TILE]
