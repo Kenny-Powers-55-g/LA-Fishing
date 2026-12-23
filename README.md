@@ -311,6 +311,10 @@ Tests: `node tests/check_count.js`.
   reading made from that same image is used for up to 24 hours (`SAT_SAME_IMAGE_H`), so the spots are asked again
   only when there's a new image. When NOAA's servers don't answer (often from 12 Dec 2026, when they kept
   restarting) the last kept reading stands in, still subject to the 10-day limit. The health check doesn't use them.
+- NOAA's old per-spot VIIRS chlorophyll composites (stopped 19 Nov 2026; from Dec 2026 their requests hang) are
+  asked for their newest image date once a day and skipped while it's over 10 days old or they don't answer
+  (`CHL_RECHECK_H`, kept as "chlold"). Asking at every spot had cost about a minute of each run and made the run stop
+  asking coastwatch.noaa.gov for sea temperature and sea height after six timeouts in a row.
 - Requests are kept down: every JSON and text request asks for gzip (a weather.gov forecast grid is 231 kB plain,
   11 kB compressed); weather alerts for all spots come from one weather.gov request over the spots' NWS zones
   (looked up once and kept as "azones"; a warning with its own shape counts only at spots inside it), instead of

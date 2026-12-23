@@ -1857,3 +1857,44 @@ class FewerRequests(unittest.TestCase):
         f = lambda e, sv: {"properties": {"event": e, "severity": sv}}
         got = marine._alert_list([f("Small Craft Advisory", "Minor"), f("Gale Warning", "Moderate"), f("Hurricane Warning", "Extreme")])
         self.assertEqual([a["event"] for a in got], ["Hurricane Warning", "Gale Warning", "Small Craft Advisory"])
+
+
+class DeadChlorophyllSets(unittest.TestCase):
+    """The old per-spot VIIRS chlorophyll sets are asked for their newest image once a day and skipped when too old
+    or silent, so their timeouts don't cost a minute of each run or knock out the sea temperature server."""
+    def setUp(self):
+        from oc_ingest import satellite
+        self.sat, self.calls, self.newest = satellite, [], {}
+        def fake(url, *a, **k):
+            self.calls.append(url)
+            ds = url.split("/griddap/")[1].split(".json")[0]
+            base = url.split("/griddap/")[0]
+            if url.endswith("?time[(last)]"):
+                t = self.newest.get(base)
+                return {"table": {"rows": [[t]]}} if t else None
+            return {"table": {"rows": [[self.newest[base], 0.0, 31.0, -92.0, 1.5]]}} if self.newest.get(base) else None
+        satellite.get_json = fake
+        satellite._SAT_DISABLED, satellite._SAT_FAILS = False, 0
+
+    def tearDown(self):
+        self.sat._SAT_DISABLED, self.sat._SAT_FAILS = False, 0
+        fakes.install(ingest)
+
+    def test_old_and_silent_sets_are_skipped_for_a_day(self):
+        sat, now = self.sat, datetime.now(timezone.utc)
+        old = (now - timedelta(days=30)).strftime("%Y-%m-%dT12:00:00Z")
+        self.newest = {sat.CHL_SETS[0][0]: old, sat.CHL_SETS[1][0]: old}      # the third doesn't answer at all
+        cache = {}
+        self.assertIsNone(sat.sat_chlorophyll(31.0, -92.0, cache, now))      # an inland spot, outside the shelf box
+        self.assertIsNone(sat.sat_chlorophyll(32.0, -93.0, cache, now))
+        self.assertEqual(len(self.calls), 3)                                 # one date question per set, no spot requests
+        self.assertTrue(all(u.endswith("?time[(last)]") for u in self.calls))
+        nxt = {"chlold": json.loads(json.dumps(cache["chlold"]))}            # the next run, as saved and loaded
+        sat.sat_chlorophyll(31.0, -92.0, nxt, now + timedelta(hours=5))
+        self.assertEqual(len(self.calls), 3)                                 # not asked again within the day
+        fresh = (now - timedelta(days=1)).strftime("%Y-%m-%dT12:00:00Z")
+        self.newest = {sat.CHL_SETS[0][0]: fresh}                            # NOAA restarted the first set
+        later = now + timedelta(hours=sat.CHL_RECHECK_H + 1)
+        got = sat.sat_chlorophyll(31.0, -92.0, {"chlold": nxt["chlold"]}, later)
+        self.assertEqual(got[0], 1.5)                                        # checked again a day later, and used
+

@@ -306,9 +306,10 @@ def sat_chlorophyll(lat, lon, cache, now=None, cm_ok=False):
     key = ("chl", round(lat * 4) / 4, round(lon * 4) / 4)
     if key in cache:
         return cache[key]
-    out, j = None, None
+    sets = [(b, d) for b, d in CHL_SETS if _chl_set_live(cache, b, d, now or datetime.now(UTC))]
+    out, j, ds = None, None, None
     # [last] = newest composite available — avoids 404s for missing calendar days
-    for base, ds in CHL_SETS:
+    for base, ds in sets:
         j = get_json(f"{base}/griddap/{ds}.json?chlor_a[(last)][(0.0)][({key[1]})][({key[2]})]", tries=1)
         if j is not None:
             break
@@ -330,6 +331,35 @@ def sat_chlorophyll(lat, lon, cache, now=None, cm_ok=False):
         log.warning("satellite chlorophyll disabled for this run after repeated failures")
     cache[key] = out
     return out
+
+# The VIIRS daily composites in CHL_SETS stopped on 19 Nov 2026 and from Dec 2026 their requests hang until the
+# 12 s timeout. Asked at every spot outside the shelf box, they cost about a minute of each run, and the timeouts
+# counted against coastwatch.noaa.gov and PolarWatch, so after six in a row the run stopped asking those servers
+# for sea temperature and sea height too. Now each set's newest image date is asked once a day (kept across runs in
+# cache["chlold"]: "server|dataset" -> {"t", "at", "ok"}), and a set whose newest image is older than
+# SAT_MAX_AGE_D, or that doesn't answer, is skipped until CHL_RECHECK_H have passed.
+CHL_RECHECK_H = 24
+_CHL_CHECK_LOCK = threading.Lock()
+
+def _chl_set_live(cache, base, ds, now):
+    k = f"{base}|{ds}"
+    with _CHL_CHECK_LOCK:                   # one check per set, even with several spots asking at once
+        e = (cache.get("chlold") or {}).get(k)
+        try:
+            if e and timedelta(0) <= now - parse_iso(e["at"]) < timedelta(hours=CHL_RECHECK_H):
+                return bool(e["ok"])
+        except (TypeError, KeyError, ValueError):
+            pass
+        t = newest_image(base, ds, cache)
+        try:
+            ok = bool(t) and now - parse_iso(t) <= timedelta(days=SAT_MAX_AGE_D)
+        except (TypeError, ValueError):
+            ok = False
+        cache.setdefault("chlold", {})[k] = {"t": t, "at": now.isoformat(), "ok": ok}
+        if not ok:
+            log.info("satellite chlorophyll %s on %s: %s; skipped for %d h", ds, urlparse(base).netloc,
+                     f"newest image {t[:10]}" if t else "no answer", CHL_RECHECK_H)
+        return ok
 
 # Satellite sea temperature, tried in order: NOAA's Geo-polar Blended analysis (daily, ~3 mi cells) on the
 # CoastWatch server GitHub can reach, then MUR on the West Coast node (which refuses GitHub's runners and has
