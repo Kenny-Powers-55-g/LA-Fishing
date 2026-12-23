@@ -5,19 +5,38 @@ from datetime import timedelta
 
 from .config import APP
 from .net import fnum, get_json, parse_gmt
-from .gauges import COOPS
+from .gauges import COOPS, tide_keep, tide_kept
 from .satellite import clarity_hold, clarity_label
 from .coastal import current_at
 
 
 # ---------------------------------------------------------------- 7-day outlook
-def tide_pts(station, now):
+def tide_pts(station, now, cache=None):
+    """Predicted highs and lows from yesterday to 9 days ahead: [(time, ft, "H" or "L")]. Predictions don't change,
+    so with the run's cache they're fetched once a UTC day per station and kept in the station cache
+    ("tidepred"), not every hour."""
+    day = now.date().isoformat()
+    kept = tide_kept(cache, "hilo", station) if cache is not None else None
+    if kept and kept.get("day") == day:
+        try:
+            return [(parse_gmt(t), v, k) for t, v, k in kept["pts"]]
+        except (TypeError, ValueError, KeyError):
+            pass
     j = get_json(COOPS, dict(station=station, product="predictions", datum="MLLW", interval="hilo",
                              begin_date=(now - timedelta(days=1)).strftime("%Y%m%d"),
                              end_date=(now + timedelta(days=9)).strftime("%Y%m%d"),
                              units="english", time_zone="gmt", format="json", application=APP))
-    pts = [(parse_gmt(p["t"]), fnum(p.get("v")), p["type"]) for p in (j or {}).get("predictions", [])]
-    return [p for p in pts if p[1] is not None]
+    raw = [(p.get("t"), fnum(p.get("v")), p.get("type")) for p in (j or {}).get("predictions", [])]
+    raw = [p for p in raw if p[1] is not None and p[0] and p[2]]
+    pts = [(parse_gmt(t), v, k) for t, v, k in raw]
+    if pts and cache is not None:
+        tide_keep(cache, "hilo", station, {"day": day, "pts": [list(p) for p in raw]})
+    elif not pts and kept:                         # CO-OPS didn't answer: yesterday's list still covers today
+        try:
+            pts = [(parse_gmt(t), v, k) for t, v, k in kept["pts"]]
+        except (TypeError, ValueError, KeyError):
+            pts = []
+    return pts
 
 def stage_at(pts, t):
     prev = [p for p in pts if p[0] <= t]

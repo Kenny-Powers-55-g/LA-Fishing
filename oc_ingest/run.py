@@ -17,7 +17,7 @@ from .weather import prefetch_open_meteo, weather
 from .photo import photo_passes
 from .satellite import chl_cmems, chl_near, sat_chlorophyll, sat_kd490, sat_kd490_cmems, sat_ssh_edge, sat_sst
 from .depth import depth_m
-from .marine import buoy_obs, river_gauge, rivers
+from .marine import buoy_obs, prefetch_alerts, river_gauge, rivers
 from .places import (arcgis_geojson, boem_platforms, nearby_structure, nearest_launches, OYSTER_MS, OYSTER_REEFS, REEF_SOURCES,
     RIG_SOURCES, static_layers)
 from .tropical import NHC_MS, NHC_SLOTS, previous_tropical, TROPICAL, tropical
@@ -241,6 +241,10 @@ def run_once():
         except Exception:                       # extras must never stop the run
             log.exception("%s failed", key)
             cache[key] = None
+    try:
+        prefetch_alerts(SPOTS, cache)
+    except Exception:                           # each spot then asks for its own alerts, as before
+        log.exception("NWS alerts batch fetch failed")
     try:
         prefetch_open_meteo(SPOTS)
     except Exception:                           # each spot then asks for its own weather, as before

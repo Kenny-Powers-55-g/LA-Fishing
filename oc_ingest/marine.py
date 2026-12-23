@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from .config import APP, log, STALE_MIN, UTC
 from .net import _NOT_FOUND, f_from_c, fnum, get_json, get_text, miles, parse_gmt
-from .gauges import COOPS, nearest, parse_iso, wd_items
+from .gauges import COOPS, nearest, parse_iso, tide_keep, tide_kept, wd_items
 from .weather import _om_prefetched, MAR_PARAMS, OM_MARINE
 
 
@@ -231,6 +231,35 @@ def river_index(g):
     return {"pct": pct, "trend": g.get("trend") or "Steady",
             "txt": f'{g["stage"]} ft ({pct}% of flood stage), {(g.get("trend") or "steady").lower()}'}
 
+SIX = timedelta(minutes=6)
+
+def six_minute_tide(station, t, cache):
+    """Predicted tide (ft) at a station at time t, from the day's 6-minute predictions. They're fetched once a UTC
+    day per station (00:00 to 01:00 the next day) and kept in the station cache ("tidepred"), instead of a
+    two-hour window every hour."""
+    day = t.date().isoformat()
+    e = tide_kept(cache, "six", station)
+    if not (e and e.get("day") == day):
+        d0 = datetime(t.year, t.month, t.day)
+        pr = get_json(COOPS, dict(station=station, product="predictions", datum="MLLW", interval="6",
+                                  begin_date=d0.strftime("%Y%m%d %H:%M"), end_date=(d0 + timedelta(hours=25)).strftime("%Y%m%d %H:%M"),
+                                  units="english", time_zone="gmt", format="json", application=APP))
+        try:
+            pts = [(parse_gmt(p["t"]), fnum(p["v"])) for p in (pr or {}).get("predictions", [])]
+        except (TypeError, KeyError, ValueError):
+            pts = []
+        if len(pts) < 2 or any(b[0] - a[0] != SIX for a, b in zip(pts, pts[1:])):
+            return None                                  # nothing, or not an even 6-minute series: no reading
+        e = {"day": day, "t0": pts[0][0].strftime("%Y-%m-%d %H:%M"), "v": [p[1] for p in pts]}
+        tide_keep(cache, "six", station, e)
+    try:
+        i = round((t - parse_gmt(e["t0"])) / SIX)
+        if 0 <= i < len(e["v"]) and abs(t - parse_gmt(e["t0"]) - i * SIX) <= timedelta(minutes=10):
+            return e["v"][i]
+    except (TypeError, KeyError, ValueError):
+        pass
+    return None
+
 def water_level_anomaly(station, now, cache):
     """Observed water level minus the predicted tide (ft) at a CO-OPS station: what wind and
     river are doing to the water right now. Positive = higher than the tide tables."""
@@ -244,12 +273,7 @@ def water_level_anomaly(station, now, cache):
         d = obs["data"][-1]
         t, v = parse_gmt(d["t"]), fnum(d["v"])
         if v is not None and now - t <= timedelta(minutes=STALE_MIN):
-            pr = get_json(COOPS, dict(station=station, product="predictions", datum="MLLW", interval="6",
-                                      begin_date=(t - timedelta(hours=1)).strftime("%Y%m%d %H:%M"),
-                                      end_date=(t + timedelta(hours=1)).strftime("%Y%m%d %H:%M"),
-                                      units="english", time_zone="gmt", format="json", application=APP))
-            pts = [(parse_gmt(p["t"]), fnum(p["v"])) for p in (pr or {}).get("predictions", [])]
-            p = nearest([x for x in pts if x[1] is not None], t, timedelta(minutes=10))
+            p = six_minute_tide(station, t, cache)
             if p is not None:
                 out = (round(v - p, 2), t)
     except (TypeError, KeyError, IndexError, ValueError):
@@ -257,15 +281,98 @@ def water_level_anomaly(station, now, cache):
     cache[key] = out
     return out
 
-def get_alerts(lat, lon):
-    """Active National Weather Service alerts at a point (land or marine zone). None = unknown."""
-    j = get_json("https://api.weather.gov/alerts/active", dict(point=f"{lat:.4f},{lon:.4f}"), tries=2)
+# All spots' alerts in one request. Asking weather.gov once per spot cost 114 requests an hour. Instead each spot's
+# NWS zones (land, county, fire weather, coastal or offshore marine) are looked up once and kept in the station
+# cache ("azones"), and one request (ALERT_CHUNK zones at a time) asks for every active alert in those zones. An
+# alert with its own shape (a warning polygon) counts at a spot only if the spot is inside it, as weather.gov's
+# point search does; one without counts in every zone it lists.
+ALERT_CHUNK = 80
+ALERTS_URL = "https://api.weather.gov/alerts/active"
+
+def alert_zones(spot, cache):
+    """NWS zone ids at a spot (looked up once, cached), [] if none, None if weather.gov didn't answer."""
+    key = ("azones", spot["id"])
+    if key in cache:
+        return cache[key]
+    j = get_json("https://api.weather.gov/zones", dict(point=f"{spot['lat']:.4f},{spot['lon']:.4f}"), tries=2,
+                 headers={"Accept": "application/geo+json"})
     if j is None:
         return None
+    ids = sorted({(f.get("properties") or {}).get("id") for f in j.get("features") or []} - {None})
+    cache[key] = ids
+    return ids
+
+def _in_ring(x, y, ring):
+    c = False
+    for i in range(len(ring)):
+        (x1, y1), (x2, y2) = ring[i][:2], ring[i - 1][:2]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            c = not c
+    return c
+
+def in_geometry(lat, lon, g):
+    """True when (lat, lon) is inside a GeoJSON Polygon or MultiPolygon."""
+    try:
+        polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"] if g["type"] == "MultiPolygon" else []
+        return any(_in_ring(lon, lat, p[0]) and not any(_in_ring(lon, lat, h) for h in p[1:]) for p in polys if p)
+    except (KeyError, TypeError, IndexError, ZeroDivisionError):
+        return False
+
+SEVERITY = {"Extreme": 0, "Severe": 1, "Moderate": 2, "Minor": 3}
+
+def _alert_list(features):
+    """Each event once, most severe first (NWS severity; weather.gov's order within a level), at most 5."""
+    features = sorted(features, key=lambda f: SEVERITY.get((f.get("properties") or {}).get("severity"), 4))
     out, seen = [], set()
-    for f in j.get("features", []):
+    for f in features:
         pr = f.get("properties", {})
         if pr.get("event") and pr["event"] not in seen:
             seen.add(pr["event"])
             out.append({"event": pr["event"], "severity": pr.get("severity"), "ends": pr.get("ends") or pr.get("expires")})
     return out[:5]
+
+def prefetch_alerts(spots, cache):
+    """Fill cache[("alerts", spot id)] for every spot from one request (per ALERT_CHUNK zones). Spots whose zones
+    couldn't be looked up are left out; collect then asks weather.gov for that spot alone, as before."""
+    from concurrent.futures import ThreadPoolExecutor
+    todo = [s for s in spots if s.get("lat") is not None]
+    with ThreadPoolExecutor(max_workers=4) as ex:             # only slow the first time: zones are kept
+        zones = dict(zip([s["id"] for s in todo], ex.map(lambda s: alert_zones(s, cache), todo)))
+    allz = sorted({z for v in zones.values() if v for z in v})
+    feats = []
+    for i in range(0, len(allz), ALERT_CHUNK):
+        j = get_json(ALERTS_URL, dict(zone=",".join(allz[i:i + ALERT_CHUNK])), tries=2)
+        if j is None:
+            return                               # unknown this run: collect asks per spot (or reports None)
+        feats += j.get("features") or []
+    uniq, ids = [], set()
+    for f in feats:                              # an alert can come back in two chunks
+        k = f.get("id") or (f.get("properties") or {}).get("id")
+        if k not in ids:
+            ids.add(k)
+            uniq.append(f)
+    for s in spots:
+        zs = zones.get(s["id"])
+        if zs is None:
+            continue
+        mine = []
+        for f in uniq:
+            g = f.get("geometry")
+            if g:
+                if in_geometry(s["lat"], s["lon"], g):
+                    mine.append(f)
+            elif set(zs) & {str(z).rsplit("/", 1)[-1] for z in (f.get("properties") or {}).get("affectedZones") or []}:
+                mine.append(f)
+        cache[("alerts", s["id"])] = _alert_list(mine)
+
+def spot_alerts(spot, cache):
+    """The spot's alerts from prefetch_alerts, or weather.gov's point search when the prefetch couldn't cover it."""
+    key = ("alerts", spot["id"])
+    return cache[key] if key in cache else get_alerts(spot["lat"], spot["lon"])
+
+def get_alerts(lat, lon):
+    """Active National Weather Service alerts at a point (land or marine zone). None = unknown."""
+    j = get_json("https://api.weather.gov/alerts/active", dict(point=f"{lat:.4f},{lon:.4f}"), tries=2)
+    if j is None:
+        return None
+    return _alert_list(j.get("features", []))

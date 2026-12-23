@@ -307,8 +307,16 @@ Tests: `node tests/check_count.js`.
   water-color dataset stopped on 17 Nov 2026; its last image had been used for 12 days.)
 - Each spot's satellite sea temperature, sea height (current edges) and clarity reading is kept between runs in
   `stations_cache.json`. One fetched in the last 3 hours is used without asking NOAA again (`SAT_REFRESH_H`; the
-  images change about once a day), and when NOAA's servers don't answer (often from 12 Dec 2026, when they kept
+  images change about once a day). After that the run asks each dataset once for its newest image date, and a
+  reading made from that same image is used for up to 24 hours (`SAT_SAME_IMAGE_H`), so the spots are asked again
+  only when there's a new image. When NOAA's servers don't answer (often from 12 Dec 2026, when they kept
   restarting) the last kept reading stands in, still subject to the 10-day limit. The health check doesn't use them.
+- Requests are kept down: every JSON and text request asks for gzip (a weather.gov forecast grid is 231 kB plain,
+  11 kB compressed); weather alerts for all spots come from one weather.gov request over the spots' NWS zones
+  (looked up once and kept as "azones"; a warning with its own shape counts only at spots inside it), instead of
+  one per spot; and tide highs and lows and the 6-minute predictions behind "water vs tide table" are fetched once a
+  UTC day per station and kept as "tidepred", since predictions don't change. Live tide gauge readings are still
+  read every hour.
 - NOAA's satellite clarity (Kd490) sets stopped updating in Nov-Dec 2026. Offshore spots now fall back to
   Copernicus Marine's gap-free daily 4 km Kd490 (about two days behind, no clouds), read from its public Zarr store
   with a small standard-library Blosc/LZ4 decoder (`oc_ingest/blosc.py`). It isn't used inshore: checked against

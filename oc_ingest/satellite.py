@@ -368,6 +368,38 @@ def _keep_recent(cache, key, now):
         return True, v
     return False, None
 
+# One cheap question per dataset and run ("time of your newest image?", 160 bytes) saves asking at every spot: a
+# kept reading made from that same image is still current, so it's used for up to SAT_SAME_IMAGE_H. Only when the
+# server has a newer image (or doesn't answer the question) are the spots asked again, on SAT_REFRESH_H as before.
+SAT_SAME_IMAGE_H = 24
+
+def newest_image(base, ds, cache):
+    """ISO time of a griddap dataset's newest image, asked once per run (kept in the run's cache), or None."""
+    k = ("newest", base, ds)
+    if k not in cache:
+        j = get_json(f"{base}/griddap/{ds}.json?time[(last)]", tries=1, timeout=12)
+        try:
+            cache[k] = str(j["table"]["rows"][0][0])
+        except (TypeError, KeyError, IndexError):
+            cache[k] = None
+    return cache[k]
+
+def _keep_same_image(cache, key, now, base, ds, image_time):
+    """(True, value) when the kept reading was made from the dataset's newest image and is under
+    SAT_SAME_IMAGE_H old, else the SAT_REFRESH_H rule (_keep_recent)."""
+    ok, v, at = _keep_get(cache, key)
+    if ok and timedelta(0) <= now - at < timedelta(hours=SAT_REFRESH_H):
+        return True, v                             # fetched in the last few hours: no need to ask anything
+    if ok and v is not None and timedelta(0) <= now - at < timedelta(hours=SAT_SAME_IMAGE_H):
+        t = image_time(v)
+        newest = newest_image(base, ds, cache) if t else None
+        try:
+            if newest and parse_iso(newest) <= parse_iso(t):
+                return True, v
+        except (TypeError, ValueError):
+            pass
+    return _keep_recent(cache, key, now)
+
 def _keep_fallback(cache, key, kind):
     """The kept reading for a key when no server answered (None if there is none)."""
     ok, v, _ = _keep_get(cache, key)
@@ -387,7 +419,8 @@ def sat_sst(lat, lon, cache, keep=False):
         return cache[key]
     now = datetime.now(UTC)
     if keep:
-        ok, v = _keep_recent(cache, key, now)
+        base, ds, _, label = SST_SETS[0]
+        ok, v = _keep_same_image(cache, key, now, base, ds, lambda v: v.get("time") if v.get("src") == label else None)
         if ok:
             cache[key] = v
             return v
@@ -466,7 +499,8 @@ def sat_ssh_edge(lat, lon, cache, keep=False):
         return cache[key]
     now = datetime.now(UTC)
     if keep:
-        ok, v = _keep_recent(cache, key, now)
+        ok, v = _keep_same_image(cache, key, now, "https://coastwatch.noaa.gov/erddap", "noaacwBLENDEDsshDaily",
+                                 lambda v: v.get("time"))
         if ok:
             cache[key] = v
             return v
@@ -550,7 +584,10 @@ def sat_kd490(lat, lon, cache, now, keep=False):
     if key in cache:
         return cache[key]
     if keep:                                   # kept as [kd, image time, dataset]
-        ok, v = _keep_recent(cache, key, now)
+        ok, v, _ = _keep_get(cache, key)
+        base = next((b for b, d in KD_SETS if ok and v and d == v[2]), None)
+        ok, v = (_keep_same_image(cache, key, now, base, v[2], lambda v: v[1]) if base
+                 else _keep_recent(cache, key, now))
         if ok:
             cache[key] = _kd_back(v)
             return cache[key]

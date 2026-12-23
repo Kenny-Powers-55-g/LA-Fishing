@@ -31,10 +31,10 @@ def save_station_cache(cache):
     # only persist the discovery keys (sites / buoys), not live readings
     out = {}
     for k, v in cache.items():
-        if isinstance(k, tuple) and k and k[0] in ("sites", "sitesd", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid", "wtemp", "storm"):
+        if isinstance(k, tuple) and k and k[0] in ("sites", "sitesd", "nosites", "buoys", "depth", "mzone", "cstn", "ngrid", "wtemp", "storm", "azones"):
             # JSON keys must be strings
             out["|".join(str(x) for x in k)] = v
-        elif k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open", "satkept", "photo", "kdold") and v:
+        elif k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open", "satkept", "photo", "kdold", "tidepred") and v:
             out[k] = v
     try:
         with open(STATION_CACHE + ".tmp", "w") as f:
@@ -45,7 +45,7 @@ def save_station_cache(cache):
 
 def hydrate_station_cache(cache, disk):
     for k, v in (disk or {}).items():
-        if k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open", "satkept", "photo", "kdold"):
+        if k in ("buoys", "deadbuoys", "deadbuoys_t", "cstations", "launches_tried", "div_open", "satkept", "photo", "kdold", "tidepred"):
             cache.setdefault(k, v)
             continue
         if "|" in k:

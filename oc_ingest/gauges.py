@@ -1,7 +1,7 @@
 """NOAA CO-OPS and USGS gauge readings.
 
 Part of the ingestion worker; see ingest.py for usage."""
-import zlib
+import threading, zlib
 from datetime import date, datetime, timedelta
 
 from .config import APP, log, USGS_KEY, UTC
@@ -11,6 +11,17 @@ from .net import f_from_c, fnum, get_json, get_text, miles, parse_gmt
 # ---------------------------------------------------------------- CO-OPS
 COOPS = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"
 MDAPI = "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/%s/products.json"
+
+# Tide predictions kept between runs in the station cache: cache["tidepred"]["kind|station"] = {"day", ...}
+_TIDE_LOCK = threading.Lock()
+
+def tide_kept(cache, kind, station):
+    with _TIDE_LOCK:
+        return (cache.get("tidepred") or {}).get(f"{kind}|{station}")
+
+def tide_keep(cache, kind, station, entry):
+    with _TIDE_LOCK:
+        cache.setdefault("tidepred", {})[f"{kind}|{station}"] = entry
 
 def coops_latest(station, product):
     j = get_json(COOPS, dict(station=station, product=product, date="latest",

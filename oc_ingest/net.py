@@ -1,7 +1,7 @@
 """HTTP helpers (retries, mirrors, host-down tracking) and unit conversions.
 
 Part of the ingestion worker; see ingest.py for usage."""
-import json, math, threading, time
+import gzip, json, math, threading, time
 from datetime import datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
@@ -45,6 +45,15 @@ def host_result(url, ok):
         if _HOST_FAILS[host] == HOST_GIVE_UP:
             log.warning("%s failed %d times in a row; skipping it for the rest of this run", host, HOST_GIVE_UP)
 
+def _body(r):
+    """A response's bytes, unzipped when the server sent them gzip-compressed (asked for with GZIP below: a
+    weather.gov forecast grid is 231 kB plain and 11 kB compressed)."""
+    body = r.read()
+    enc = (getattr(r, "headers", None) or {}).get("Content-Encoding", "")
+    return gzip.decompress(body) if "gzip" in str(enc).lower() else body
+
+GZIP = {"Accept-Encoding": "gzip"}
+
 def get_json(url, params=None, tries=3, timeout=None, headers=None):
     if params:
         url += "?" + urlencode(params)
@@ -55,7 +64,7 @@ def get_json(url, params=None, tries=3, timeout=None, headers=None):
     if timeout is None and ("erddap" in url or "coastwatch" in url):
         timeout, tries = 12, min(tries, 1)
     timeout = timeout or 15
-    hdr = {"User-Agent": f"{APP} ({CONTACT})", **(headers or {})}
+    hdr = {"User-Agent": f"{APP} ({CONTACT})", **GZIP, **(headers or {})}
     gate = next((g for host, g in _HOST_GATES.items() if host in url), None)
     for i in range(tries):
         try:
@@ -64,7 +73,7 @@ def get_json(url, params=None, tries=3, timeout=None, headers=None):
                 gate.acquire()
             try:
                 with urlopen(req, timeout=timeout) as r:
-                    body = r.read()
+                    body = _body(r)
                 host_result(url, True)
                 try:
                     return json.loads(body)
@@ -78,7 +87,7 @@ def get_json(url, params=None, tries=3, timeout=None, headers=None):
             if e.code < 500:
                 host_result(url, True)                    # the server answered; the request was the problem
                 return None
-        except (URLError, TimeoutError, OSError, ValueError) as e:      # ValueError: not JSON / bad bytes
+        except (URLError, TimeoutError, OSError, ValueError, EOFError) as e:   # ValueError: not JSON; EOFError: cut-off gzip
             log.warning("fetch failed (%s): %s", str(e)[:120], url)
         if i + 1 < tries:
             time.sleep(2 ** i)
@@ -103,8 +112,8 @@ def get_text(url, params=None, quiet_404=False):
     if host_down(url):
         return None
     try:
-        with urlopen(Request(url, headers={"User-Agent": f"{APP} ({CONTACT})"}), timeout=20) as r:
-            txt = r.read().decode("utf-8", "replace")
+        with urlopen(Request(url, headers={"User-Agent": f"{APP} ({CONTACT})", **GZIP}), timeout=20) as r:
+            txt = _body(r).decode("utf-8", "replace")
         host_result(url, True)
         return txt
     except HTTPError as e:
@@ -113,7 +122,7 @@ def get_text(url, params=None, quiet_404=False):
             _NOT_FOUND.add(url)
         if not (quiet_404 and e.code == 404):
             log.warning("fetch failed (HTTP %s): %s", e.code, url)
-    except (URLError, TimeoutError, OSError) as e:
+    except (URLError, TimeoutError, OSError, EOFError) as e:
         host_result(url, False)
         log.warning("fetch failed (%s): %s", e, url)
         return None

@@ -150,7 +150,7 @@ class SatelliteKept(unittest.TestCase):
         ingest._KD_FAILS.clear(); ingest._CM.clear(); ingest._GULF_SLA.clear(); ingest._KEPT_SEEN.clear()
 
     def tearDown(self):
-        for k in ("sstssh", "sat_down"):
+        for k in ("sstssh", "sat_down", "newest"):
             fakes.STATE.pop(k, None)
         ingest._GULF_SLA.clear(); ingest._KD_FAILS.clear(); ingest._CM.clear()
         ingest.STATION_CACHE = self.saved_cache
@@ -172,8 +172,27 @@ class SatelliteKept(unittest.TestCase):
         again = ingest.sat_sst(28.5, -90.0, self.next_run(c1, 1), keep=True)
         self.assertEqual(again, first)
         self.assertEqual(fakes.CALLS.get("sst"), 1)                  # an hour later: not asked again
+        fakes.STATE["newest"] = fakes.now.strftime("%Y-%m-%dT12:00:00Z")
         ingest.sat_sst(28.5, -90.0, self.next_run(c1, ingest.SAT_REFRESH_H + 1), keep=True)
-        self.assertEqual(fakes.CALLS.get("sst"), 2)                  # older: asked again
+        self.assertEqual(fakes.CALLS.get("sst"), 2)                  # older, and a newer image out: asked again
+
+    def test_same_image_is_not_asked_for_again(self):
+        c1 = {}
+        first = ingest.sat_sst(28.5, -90.0, c1, keep=True)
+        ingest.sat_ssh_edge(28.5, -90.0, c1, keep=True)
+        self.assertEqual((fakes.CALLS.get("sst"), fakes.CALLS.get("sla")), (1, 1))
+        c2 = self.next_run(c1, ingest.SAT_REFRESH_H + 2)              # past the 3 hours, same image on the server
+        self.assertEqual(ingest.sat_sst(28.5, -90.0, c2, keep=True), first)
+        ingest.sat_sst(28.6, -90.1, c2, keep=True)                    # another spot in the same cell
+        ingest.sat_ssh_edge(28.5, -90.0, c2, keep=True)
+        self.assertEqual((fakes.CALLS.get("sst"), fakes.CALLS.get("sla")), (1, 1))   # not asked again
+        self.assertEqual(fakes.CALLS.get("newest"), 2)                # one question per dataset
+        fakes.STATE["newest"] = fakes.now.strftime("%Y-%m-%dT12:00:00Z")
+        ingest.sat_sst(28.5, -90.0, self.next_run(c1, ingest.SAT_REFRESH_H + 2), keep=True)
+        self.assertEqual(fakes.CALLS.get("sst"), 2)                   # a newer image: asked again
+        fakes.STATE.pop("newest")
+        ingest.sat_sst(28.5, -90.0, self.next_run(c1, ingest.SAT_SAME_IMAGE_H + 1), keep=True)
+        self.assertEqual(fakes.CALLS.get("sst"), 3)                   # a day old: asked again whatever the server says
 
     def test_servers_down_use_the_kept_readings(self):
         c1, now = {}, datetime.now(timezone.utc)
@@ -856,6 +875,19 @@ class FullRun(unittest.TestCase):
         self.assertEqual(self.spots["pont"]["conditions"]["riv"]["trend"], "Rising")
         self.assertIsNone(self.spots["barat"]["conditions"]["riv"])
 
+    def test_alerts_come_from_one_request(self):
+        self.assertEqual(fakes.CALLS.get("alerts-batch"), 1)
+        self.assertFalse(fakes.CALLS.get("nws-point"), "no spot should need its own alerts request")
+        ev = lambda i: [a["event"] for a in self.spots[i]["alerts"]]
+        self.assertEqual(ev("barat"), ["Small Craft Advisory"])           # listed zone, no shape
+        self.assertEqual(ev("off40"), ["Special Marine Warning"])         # inside the warning's shape
+        self.assertNotIn("Tornado Warning", [a["event"] for s in self.spots.values() for a in s["alerts"] or []])
+
+    def test_tide_predictions_kept(self):
+        disk = ingest.load_station_cache()
+        self.assertTrue(any(k.startswith("hilo|") for k in disk.get("tidepred", {})))
+        self.assertTrue(any(k.startswith("six|") for k in disk.get("tidepred", {})))
+
     def test_water_level_vs_tide_table(self):
         self.assertAlmostEqual(self.spots["barat"]["conditions"]["wl_anom"], 0.65, places=2)
         self.assertIn("wl_anom", self.spots["atch"]["quality"]["not_applicable"])
@@ -1417,6 +1449,22 @@ class NetworkTrouble(unittest.TestCase):
                 del sys.modules[k]
             sys.modules.update(shared)
 
+    def test_gzip_answers_are_unzipped(self):
+        import gzip as gz, io
+        ing = self.ing
+        class R(io.BytesIO):
+            headers = {"Content-Encoding": "gzip"}
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        seen = {}
+        def fake(req, timeout=None):
+            seen["enc"] = req.get_header("Accept-encoding")
+            return R(gz.compress(b'{"ok": 1}'))
+        ing.urlopen = fake
+        self.assertEqual(ing.get_json("https://zip.example/a"), {"ok": 1})
+        self.assertEqual(seen["enc"], "gzip")
+        self.assertEqual(ing.get_text("https://zip.example/b"), '{"ok": 1}')
+
     def test_failing_host_is_skipped_after_a_few_calls(self):
         ing = self.ing
         calls = []
@@ -1765,3 +1813,47 @@ class StormPasses(unittest.TestCase):
         self.assertNotIn("storm", r[0]["conditions"]); self.assertNotIn(("storm", "maurepas"), cache)
         shutil.rmtree(d)
 
+
+class FewerRequests(unittest.TestCase):
+    """Tide predictions kept for the day; one alerts request for every spot, with a per-spot fallback."""
+    def tearDown(self):
+        fakes.install(ingest)
+
+    def test_tides_kept_for_the_day(self):
+        from oc_ingest import outlook, marine
+        fakes.install(ingest)
+        now, cache = fakes.now, {}
+        a = outlook.tide_pts("8761724", now, cache)
+        self.assertEqual(outlook.tide_pts("8761724", now, cache), a)
+        self.assertEqual(fakes.CALLS.get("tides"), 1)                       # asked once
+        disk = json.loads(json.dumps(cache["tidepred"]))                   # as saved and loaded
+        self.assertEqual(outlook.tide_pts("8761724", now + timedelta(minutes=30), {"tidepred": disk}), a)
+        self.assertEqual(fakes.CALLS.get("tides"), 1)
+        outlook.tide_pts("8761724", now + timedelta(days=1), {"tidepred": disk})
+        self.assertEqual(fakes.CALLS.get("tides"), 2)                       # a new day: asked again
+        t = now - timedelta(minutes=6)
+        self.assertEqual(marine.six_minute_tide("8761724", t, cache), 0.8)
+        self.assertEqual(marine.six_minute_tide("8761724", t + timedelta(minutes=3), cache), 0.8)
+        self.assertEqual(fakes.CALLS.get("tides6"), 1)
+
+    def test_alerts_fall_back_to_each_spot(self):
+        from oc_ingest import marine
+        fakes.install(ingest)
+        fakes.STATE["alerts_batch_down"] = True
+        try:
+            cache, spot = {}, {"id": "x", "lat": 29.3, "lon": -90.0}
+            marine.prefetch_alerts([spot], cache)
+            self.assertNotIn(("alerts", "x"), cache)
+            self.assertEqual([a["event"] for a in marine.spot_alerts(spot, cache)], ["Small Craft Advisory"])
+            self.assertEqual(fakes.CALLS.get("nws-point"), 1)
+        finally:
+            fakes.STATE.pop("alerts_batch_down", None)
+        sq = [[[-91, 28], [-90, 28], [-90, 29], [-91, 29], [-91, 28]]]
+        self.assertTrue(marine.in_geometry(28.5, -90.6, {"type": "MultiPolygon", "coordinates": [sq]}))
+        self.assertFalse(marine.in_geometry(28.5, -89.6, {"type": "Polygon", "coordinates": sq}))
+
+    def test_severe_alerts_listed_first(self):
+        from oc_ingest import marine
+        f = lambda e, sv: {"properties": {"event": e, "severity": sv}}
+        got = marine._alert_list([f("Small Craft Advisory", "Minor"), f("Gale Warning", "Moderate"), f("Hurricane Warning", "Extreme")])
+        self.assertEqual([a["event"] for a in got], ["Hurricane Warning", "Gale Warning", "Small Craft Advisory"])

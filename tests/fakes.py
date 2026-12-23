@@ -101,8 +101,10 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
         if pr=="water_level": return {"data":[{"t":f(now-timedelta(minutes=6)),"v":"1.45"}]}
         if pr=="wind": return {"data":[{"t":f(now-timedelta(minutes=12)),"s":"9.7"}]}
         if pr=="predictions" and p.get("interval")=="6":
+            bump("tides6")
             t0=datetime.strptime(p["begin_date"],"%Y%m%d %H:%M").replace(tzinfo=UTC)
-            return {"predictions":[{"t":f(t0+timedelta(minutes=6*k)),"v":"0.80"} for k in range(21)]}
+            t1=datetime.strptime(p["end_date"],"%Y%m%d %H:%M").replace(tzinfo=UTC)
+            return {"predictions":[{"t":f(t0+timedelta(minutes=6*k)),"v":"0.80"} for k in range(int((t1-t0)/timedelta(minutes=6))+1)]}
         if pr=="predictions":
             bump("tides"); start=now-timedelta(days=1); out=[]
             for k in range(22):
@@ -134,6 +136,24 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
             "waveHeight": {"uom": "wmoUnit:m", "values": [{"validTime": f"{iso(0)}/PT12H", "value": 0.6096},
                                                          {"validTime": f"{iso(24)}/P3D", "value": 1.2192}]},   # gap from h12 to h24
             "wavePeriod": {"uom": "wmoUnit:s", "values": [{"validTime": f"{iso(0)}/P4D", "value": 4}]}}}
+    if "api.weather.gov/zones" in url and "type" not in p:          # every zone at a point, for the alerts
+        bump("azones"); lat = float(p["point"].split(",")[0])
+        return {"features": [{"properties": {"id": "LAZ069"}}, {"properties": {"id": "GMZ550"}}] if lat > 28.6 else
+                            [{"properties": {"id": "GMZ570"}}]}
+    if "api.weather.gov/alerts/active" in url and "zone" in p:     # the one request for all spots
+        bump("alerts-batch")
+        if STATE.get("alerts_batch_down"):
+            return None
+        box = lambda w, s_, e, n: {"type": "Polygon", "coordinates": [[[w, s_], [e, s_], [e, n], [w, n], [w, s_]]]}
+        return {"features": [
+            {"id": "a1", "geometry": None, "properties": {"event": "Small Craft Advisory", "severity": "Minor", "ends": None,
+                                                         "affectedZones": ["https://api.weather.gov/zones/coastal/GMZ550"]}},
+            {"id": "a2", "geometry": box(-90.7, 28.4, -90.5, 28.6),        # around off40 only
+             "properties": {"event": "Special Marine Warning", "severity": "Severe", "ends": None,
+                            "affectedZones": ["https://api.weather.gov/zones/coastal/GMZ570"]}},
+            {"id": "a3", "geometry": box(-89.0, 28.0, -88.8, 28.2),        # GMZ570 too, but no spot inside it
+             "properties": {"event": "Tornado Warning", "severity": "Extreme", "ends": None,
+                            "affectedZones": ["https://api.weather.gov/zones/coastal/GMZ570"]}}]}
     if "api.weather.gov/zones" in url:
         bump("zones"); lat = float(p["point"].split(",")[0])
         if p["type"] == "coastal" and lat > 28.6:
@@ -180,7 +200,7 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
         return {"features": [{"geometry": {"type": "Point", "coordinates": [-90.2 + k * 0.01, 28.4]},
                               "properties": {"STRUCTURE_NAME": f"A-{k}", "REMOVAL_DATE": None if k % 5 else 1600000000000}}
                              for k in range(20)]}
-    if "weather.gov" in url: bump("nws"); return {"features":[{"properties":{"event":"Small Craft Advisory","severity":"Minor","ends":None}}]}
+    if "weather.gov" in url: bump("nws-point" if "alerts/active" in url else "nws"); return {"features":[{"properties":{"event":"Small Craft Advisory","severity":"Minor","ends":None}}]}
     if "api.waterdata.usgs.gov" in url and STATE.get("usgs_down"):
         bump("wd-down"); return None                       # the service didn't answer this run
     if "api.waterdata.usgs.gov" in url:
@@ -216,6 +236,11 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
         bump("ncei"); return {"value":"-128.4","name":"Pixel"}
     if "etopo180" in url:
         bump("etopo"); return {"table":{"rows":[[28.0,-90.0,-412]]}}
+    if "erddap" in url and url.endswith("?time[(last)]"):          # a dataset's newest image time
+        bump("newest")
+        if STATE.get("sat_down"):
+            return None
+        return {"table": {"rows": [[STATE.get("newest") or (now - timedelta(days=1)).strftime("%Y-%m-%dT12:00:00Z")]]}}
     if "erddap" in url and STATE.get("sat_down") and ("kd_490" in url or "analysed_sst" in url or "sla[" in url):
         bump("sat-down"); return None
     if STATE.get("sstssh") and ("analysed_sst" in url or "sla[" in url):

@@ -12,7 +12,7 @@ from .satellite import (clarity_label, find_fronts, gulf_mean_sla, sat_chlorophy
     SAT_MAX_AGE_D, sat_ssh_edge, sat_sst)
 from .depth import (bottom_depth, clarity_from_vis, color_label, depth_extra, kd490_from_chl,
     vis_from_kd490, vis_from_turbidity)
-from .marine import (_BUOY_LOCK, buoy_obs, get_alerts, marine, near_buoys, river_index, SAL_RADIUS_MI,
+from .marine import (_BUOY_LOCK, buoy_obs, get_alerts, marine, spot_alerts, near_buoys, river_index, SAL_RADIUS_MI,
     TEMP_RADIUS_MI, water_level_anomaly)
 from .coastal import hypoxia_flag, marine_zone, tidal_current
 from .outlook import build_forecast, stage_at, surf_waves, tide_pts
@@ -207,7 +207,7 @@ def collect(spot, now, cache):
     if spot["tide"]:                          # several spots share a station: fetch it once
         tkey = ("tidepts", spot["tide"])
         if tkey not in cache:
-            cache[tkey] = tide_pts(spot["tide"], now)
+            cache[tkey] = tide_pts(spot["tide"], now, cache)
         pts = cache[tkey]
     tide, trange = stage_at(pts, now) if pts else (None, None)
     # highs and lows for the page: the whole 7-day forecast, so the hour-by-hour view can draw the tide any day
@@ -362,7 +362,7 @@ def collect(spot, now, cache):
             "depth_ft": depth_ft, "depth_src": depth_src, "depth_range": depth_range, "depth_note": depth_note, "note": spot.get("note"), "river": spot.get("river"), "mzone": mzone,
             "updated": now.isoformat(),
             "zone": "offshore" if spot.get("marine") else "inshore",
-            "alerts": get_alerts(spot["lat"], spot["lon"]),
+            "alerts": spot_alerts(spot, cache),
             "tides": tides,
             "current": {k: v for k, v in tcur.items() if k != "_ev"} if tcur else None,
             "fronts": find_fronts(wx["series"], now) if wx and wx.get("series") else [],
