@@ -1822,7 +1822,8 @@ class FewerRequests(unittest.TestCase):
     def test_tides_kept_for_the_day(self):
         from oc_ingest import outlook, marine
         fakes.install(ingest)
-        now, cache = fakes.now, {}
+        # early in the UTC day, so "30 minutes later" is still the same day whenever the tests run
+        now, cache = fakes.now.replace(hour=1, minute=0, second=0, microsecond=0), {}
         a = outlook.tide_pts("8761724", now, cache)
         self.assertEqual(outlook.tide_pts("8761724", now, cache), a)
         self.assertEqual(fakes.CALLS.get("tides"), 1)                       # asked once

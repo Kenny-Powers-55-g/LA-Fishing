@@ -361,25 +361,31 @@ async function depthMeters(lat,lon){
  for(const[name,fn]of tries){try{const v=await Promise.race([fn(),new Promise((_,rej)=>setTimeout(rej,8000))]);DEPTH_SRC=name;return v}catch(e){}}
  return null;
 }
-// ---- Depth at low tide from survey data (pilot: Barataria Bay and Grand Isle). Tiles built by scripts/depth_build.py
-// and kept in their own repository, Kenny-Powers-55-g/LA-Fishing-depth, whose Pages site is on this site's address
-// (same origin, so the page can read the pixels and the CSP's 'self' covers it). Each pixel's R*256+G is tenths of a foot below MLLW (low tide), B indexes depth/sources.json (the survey or model it
-// came from), A is 255 where there's a depth. The page colours them here and reads the depth on tap.
-const DEPTH_DIR="/LA-Fishing-depth/",DEPTH_TILES=new Map();let DEPTH_META=null;
-function depthMeta(){if(!DEPTH_META)DEPTH_META=fetch(DEPTH_DIR+"sources.json").then(r=>r.ok?r.json():null).then(m=>{
-  if(m){m.have={};for(const[z,l]of Object.entries(m.tiles||{}))m.have[z]=new Set(l.map(([x,y])=>x+"/"+y))}return m}).catch(()=>null);return DEPTH_META}
-function depthTile(z,x,y){const k=z+"/"+x+"/"+y;let p=DEPTH_TILES.get(k);
+// ---- Depth at low tide from survey data. Tiles built by scripts/depth_build.py and kept in their own repository,
+// Kenny-Powers-55-g/LA-Fishing-depth, whose Pages site is on this site's address (same origin, so the page can read
+// the pixels and the CSP's 'self' covers it). index.json lists the regions (fixed 0.45 x 0.40 degree boxes); each
+// region folder has its tiles and sources.json. Each pixel's R*256+G is tenths of a foot below MLLW (low tide), B
+// indexes that region's sources (the survey or model it came from), A is 255 where there's a depth. A region holds
+// only the pixels inside its box, so neighbours share edge tiles without drawing twice. The page colours them here
+// and reads the depth on tap. The older single-folder layout (sources.json at the top) still reads as one region.
+const DEPTH_DIR="/LA-Fishing-depth/",DEPTH_TILES=new Map(),DEPTH_REG={};let DEPTH_IDX=null;
+const depthPath=id=>DEPTH_DIR+(id?id+"/":"");
+function depthRegion(id){if(!(id in DEPTH_REG))DEPTH_REG[id]=fetch(depthPath(id)+"sources.json").then(r=>r.ok?r.json():null).then(m=>{
+  if(m){m.have={};for(const[z,l]of Object.entries(m.tiles||{}))m.have[z]=new Set(l.map(([x,y])=>x+"/"+y))}return m}).catch(()=>null);return DEPTH_REG[id]}
+function depthIndex(){if(!DEPTH_IDX)DEPTH_IDX=fetch(DEPTH_DIR+"index.json").then(r=>r.ok?r.json():null).catch(()=>null)
+  .then(i=>i&&i.regions&&i.regions.length?i.regions:depthRegion("").then(m=>m?[{id:"",box:m.box,zmin:m.zmin,zmax:m.zmax}]:null));return DEPTH_IDX}
+function depthTile(id,z,x,y){const k=depthPath(id)+z+"/"+x+"/"+y;let p=DEPTH_TILES.get(k);
  if(!p){p=new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=256;
-   const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0);res(g.getImageData(0,0,256,256).data)};im.onerror=()=>res(null);im.src=DEPTH_DIR+k+".png"});
+   const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0);res(g.getImageData(0,0,256,256).data)};im.onerror=()=>res(null);im.src=k+".png"});
   DEPTH_TILES.set(k,p);if(DEPTH_TILES.size>48)DEPTH_TILES.delete(DEPTH_TILES.keys().next().value)}   // keep about 12 MB at most
  return p}
 const DEPTH_STOPS=[[1,"#d6f0fb"],[2,"#b2e0f6"],[3,"#8acbee"],[4,"#63b2e3"],[6,"#4297d5"],[10,"#2a7bc3"],[20,"#1b5ea8"],[40,"#0f4288"],[1e9,"#082b63"]];
 const DEPTH_RGB=DEPTH_STOPS.map(([,h])=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
 const depthIx=ft=>{let i=0;while(ft>DEPTH_STOPS[i][0])i++;return i};
-async function drawDepth(cv,{x,y,z}){
- const m=await depthMeta();if(!m)return;const zz=Math.min(z,m.zmax);if(zz<m.zmin)return;
+async function drawDepth(cv,{x,y,z},id){
+ const m=await depthRegion(id);if(!m)return;const zz=Math.min(z,m.zmax);if(zz<m.zmin)return;
  const k=2**(z-zz),tx=Math.floor(x/k),ty=Math.floor(y/k);if(!m.have[zz]||!m.have[zz].has(tx+"/"+ty))return;
- const px=await depthTile(zz,tx,ty);if(!px)return;
+ const px=await depthTile(id,zz,tx,ty);if(!px)return;
  const g=cv.getContext("2d"),out=g.createImageData(256,256),o=out.data,ox=(x-tx*k)*256/k,oy=(y-ty*k)*256/k,src=m.sources;
  for(let j=0;j<256;j++){const sy=Math.floor(oy+j/k);for(let i=0;i<256;i++){const s=(sy*256+Math.floor(ox+i/k))*4;if(!px[s+3])continue;
   const c=DEPTH_RGB[depthIx((px[s]*256+px[s+1])/10)],e=(src[px[s+2]]||{}).k!=="survey",q=(j*256+i)*4,
@@ -388,18 +394,21 @@ async function drawDepth(cv,{x,y,z}){
  g.putImageData(out,0,0)}
 let DepthLayer=null;                 // made on first use: Leaflet may not be loaded yet (or at all, in the tests)
 const depthLayerClass=()=>DepthLayer||(DepthLayer=L.GridLayer.extend({createTile(c,done){const t=document.createElement("canvas");t.width=t.height=256;
- drawDepth(t,c).then(()=>done(null,t),()=>done(null,t));return t}}));
+ drawDepth(t,c,this.options.region).then(()=>done(null,t),()=>done(null,t));return t}}));
 async function depthOverlay(){
- const m=await depthMeta();if(!m)return{layer:null,note:"Depth at low tide isn't available right now."};
- const[w,s,e,n]=m.box,sw=DEPTH_STOPS.map(([v,h],i)=>`<span class="dsw" style="background:${h}" title="${i?DEPTH_STOPS[i-1][0]:0}${v<1e9?"–"+v:"+"} ft"></span>`).join("");
- return{layer:new(depthLayerClass())({bounds:L.latLngBounds([s,w],[n,e]),minZoom:m.zmin,zIndex:30}),
-  note:`Depth at low tide: <span class="dsws">${sw}</span> 0 → 40+ ft · hatched = estimated · Barataria Bay &amp; Grand Isle only for now (zoom in) · not for navigation`}}
+ const regs=await depthIndex();if(!regs)return{layer:null,note:"Depth at low tide isn't available right now."};
+ const sw=DEPTH_STOPS.map(([v,h],i)=>`<span class="dsw" style="background:${h}" title="${i?DEPTH_STOPS[i-1][0]:0}${v<1e9?"–"+v:"+"} ft"></span>`).join("");
+ const layer=L.layerGroup(regs.map(r=>{const[w,s,e,n]=r.box;
+  return new(depthLayerClass())({bounds:L.latLngBounds([s,w],[n,e]),minZoom:r.zmin,zIndex:30,region:r.id})}));
+ return{layer,note:`Depth at low tide: <span class="dsws">${sw}</span> 0 → 40+ ft · hatched = estimated · ${regs.length===1?"Barataria Bay &amp; Grand Isle only for now":"surveyed coastal waters"} (zoom in) · not for navigation`}}
 async function depthPilotAt(ll){
- const m=await depthMeta();if(!m)return null;const[w,s,e,n]=m.box;if(ll.lat<s||ll.lat>n||ll.lng<w||ll.lng>e)return null;
- const z=m.zmax,K=2**z*256,gx=Math.floor((ll.lng+180)/360*K),r=ll.lat*Math.PI/180,
-  gy=Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*K),tx=Math.floor(gx/256),ty=Math.floor(gy/256);
+ const regs=await depthIndex();if(!regs)return null;
+ const r=regs.find(({box:[w,s,e,n]})=>ll.lng>=w&&ll.lng<e&&ll.lat>s&&ll.lat<=n);if(!r)return null;   // the edges the build masks with
+ const m=await depthRegion(r.id);if(!m)return null;
+ const z=m.zmax,K=2**z*256,gx=Math.floor((ll.lng+180)/360*K),rad=ll.lat*Math.PI/180,
+  gy=Math.floor((1-Math.log(Math.tan(rad)+1/Math.cos(rad))/Math.PI)/2*K),tx=Math.floor(gx/256),ty=Math.floor(gy/256);
  if(!m.have[z]||!m.have[z].has(tx+"/"+ty))return{none:true};
- const px=await depthTile(z,tx,ty);if(!px)return null;const q=((gy-ty*256)*256+(gx-tx*256))*4;
+ const px=await depthTile(r.id,z,tx,ty);if(!px)return null;const q=((gy-ty*256)*256+(gx-tx*256))*4;
  if(!px[q+3])return{none:true};
  const ft=(px[q]*256+px[q+1])/10,src=m.sources[px[q+2]]||{};return{ft,src}}
 const depthFt=ft=>ft<10?ft.toFixed(1):Math.round(ft).toLocaleString();
