@@ -34,6 +34,7 @@ async function serve(route) {
   if (u.origin !== "https://oc.test")   // map tiles and libraries only; outside data calls would fail CORS from this test origin
     return TILES.test(u.href) && ["image", "script", "stylesheet", "font"].includes(route.request().resourceType()) ? route.continue() : route.abort();
   const p = decodeURIComponent(u.pathname.slice(1)) || "index.html";
+  if (p.startsWith("LA-Fishing-depth/")) return serveDepth(route, p);
   const f = [process.env.DATA && path.join(process.env.DATA, p), path.join(REPO, p)]
     .find(f => f && fs.existsSync(f) && fs.statSync(f).isFile());
   let body = f ? fs.readFileSync(f) : null;
@@ -41,6 +42,16 @@ async function serve(route) {
     if (!liveCache.has(p)) liveCache.set(p, fetch(LIVE + p).then(r => r.ok ? r.arrayBuffer().then(Buffer.from) : null).catch(() => null));
     body = await liveCache.get(p);
   }
+  if (!body) return route.fulfill({ status: 404, body: "" });
+  route.fulfill({ status: 200, contentType: TYPES[p.split(".").pop()] || "application/octet-stream", body });
+}
+
+// Depth tiles live in their own repository: a clone beside this one (or DEPTH=dir), else the live copy
+const DEPTH = process.env.DEPTH || path.join(REPO, "..", "la-fishing-depth");
+async function serveDepth(route, p) {
+  const f = path.join(DEPTH, p.slice("LA-Fishing-depth/".length));
+  let body = fs.existsSync(f) && fs.statSync(f).isFile() ? fs.readFileSync(f) : null;
+  if (!body) body = await fetch("https://kenny-powers-55-g.github.io/" + p).then(r => r.ok ? r.arrayBuffer().then(Buffer.from) : null).catch(() => null);
   if (!body) return route.fulfill({ status: 404, body: "" });
   route.fulfill({ status: 200, contentType: TYPES[p.split(".").pop()] || "application/octet-stream", body });
 }
@@ -64,6 +75,11 @@ const STEPS = {
     await p.check('[data-ov="reefs"]'); await p.keyboard.press("Escape"); await pause(p, 300);
     await p.evaluate(() => { MAP.setView([30.13, -90.05], 10); }); await pause(p, 2500);
     await p.locator(".leaflet-interactive").first().hover({ force: true }).catch(() => {}); await pause(p, 500); },
+  depthmap: async p => { await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
+    await p.check('[data-ov="depth"]'); await p.keyboard.press("Escape"); await pause(p, 300);
+    await p.evaluate(() => { MAP.setView([29.30, -89.98], 12); }); await pause(p, 3000); },
+  depthtap: async p => { await STEPS.depthmap(p); await p.evaluate(() => { MAP.setView([29.3600, -89.9400], 14); depthAt(L.latLng(29.3600, -89.9400)); });
+    await pause(p, 3000); },   // Barataria Bay, inside the depth pilot
   habitattap: async p => { await habitat(p); await p.evaluate(() => { MAP.setView([30.0621, -89.3736], 14); depthAt(L.latLng(30.0621, -89.3736)); });
     await pause(p, 2500); },   // on an LDWF cultch plant inside the Primary Public seed ground
   spot: async p => { await row(p); },

@@ -257,6 +257,16 @@ Tests: `node tests/check_count.js`.
   seed grounds, simplified to about 10-20 m. If the server doesn't answer, the last copy stays. `grass.json` is
   built once from NOAA's 2014 Environmental Sensitivity Index atlas by `scripts/esi_grass.py` (instructions inside)
   and kept in the repository: it covers only east of the Mississippi.
+- **Depth at low tide (pilot)** (map layer and tap-for-depth; no effect on scores): Barataria Bay and Grand Isle only
+  (89.80-90.25 W, 29.15-29.55 N). `scripts/depth_build.py` (run by hand, instructions inside) merges NOAA BlueTopo
+  (measured channels, passes and Gulf), USGS CoNED (CPRA, Corps and NOAA surveys inshore) and NOAA VDatum (NAVD88 to
+  MLLW) into 256 px tiles (zooms 10-14, about 10 m pixels, 8.4 MB). They're kept in their own repository,
+  [LA-Fishing-depth](https://github.com/Kenny-Powers-55-g/LA-Fishing-depth), so this one stays small; its Pages site
+  is `/LA-Fishing-depth/` on this site's address, so the page can read the pixels. Each pixel holds the depth in
+  tenths of a foot below MLLW and the survey it came from (`sources.json`): a measured survey wins, then a newer
+  CoNED survey, then a model estimate (hatched on the map). The page colours the tiles itself; a tap inside the box
+  reads the depth, survey and year from them instead of asking NCEI. `scripts/screens.js` and
+  `tests/check_depth.js` use a clone beside this one (`../la-fishing-depth`) or `DEPTH=dir`.
 - **Search pages**: every hour `scripts/pages.js` writes a page per spot (`spots/<id>.html`) and per fish
   (`fish/<id>.html`), a directory (`spots/index.html`) and `sitemap.xml`, so search engines can find "redfish
   Lake Pontchartrain" and the like. They are built on the server only (not kept in the repository). To get them
@@ -311,7 +321,7 @@ Tests: `node tests/check_count.js`.
   reading made from that same image is used for up to 24 hours (`SAT_SAME_IMAGE_H`), so the spots are asked again
   only when there's a new image. When NOAA's servers don't answer (often from 12 Dec 2026, when they kept
   restarting) the last kept reading stands in, still subject to the 10-day limit. The health check doesn't use them.
-- NOAA's old per-spot VIIRS chlorophyll composites (stopped 19 Nov 2026; from Dec 2026 their requests hang) are
+- NOAA's old per-spot VIIRS chlorophyll composites (stopped 19 Nov 2026 and restarted 20 Dec 2026; during the gap their requests hung) are
   asked for their newest image date once a day and skipped while it's over 10 days old or they don't answer
   (`CHL_RECHECK_H`, kept as "chlold"). Asking at every spot had cost about a minute of each run and made the run stop
   asking coastwatch.noaa.gov for sea temperature and sea height after six timeouts in a row.

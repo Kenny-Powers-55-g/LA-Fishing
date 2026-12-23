@@ -7,7 +7,7 @@ const TILE_CACHE = "la-fishing-tiles";          // map areas saved for offline (
 const TILE_RE = /^https:\/\/(gis\.charttools\.noaa\.gov|gis\.ngdc\.noaa\.gov)\/.*(\/tile\/|exportImage)/;
 // Saved at install. Only the smallest home-page photo: the larger ones (about 0.5 MB) are saved when first shown.
 const ASSETS = ["./", "index.html", "map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "about.html", "contact.html", "terms.html", "privacy.html", "site.css", "site.js", "count.js", "forward.js", "board.js", "track.js", "hero-800.webp", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon.svg", "apple-touch-icon.png"];
-const DATA_RE = /\/(latest|forecast|status|history|scores-daily|board|ocean|rigs|reefs|habitat|grass|launches|tropical|deadzone|community)\.json$/;
+const DATA_RE = /\/(latest|forecast|status|history|scores-daily|board|ocean|rigs|reefs|habitat|grass|sources|launches|tropical|deadzone|community)\.json$/;
 const CDN_RE = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm\/@supabase)\//;
 const SLOW_MS = 4000;                            // give up waiting on the network after this
 // Saved at install too, so a phone that opened the map once has scores, the forecast (wind, waves and the boat
@@ -99,6 +99,12 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (u.origin !== location.origin) return;
+  // Our depth tiles (the LA-Fishing-depth repository's Pages site, z/x/y.png): a saved copy first, else the network, like the chart tiles; not kept in
+  // the app's cache, so moving around the map doesn't fill it
+  if (/^\/LA-Fishing-depth\/\d+\/\d+\/\d+\.png$/.test(u.pathname)) {
+    e.respondWith(caches.open(TILE_CACHE).then(c => c.match(req.url)).then(m => m || fetch(req)));
+    return;
+  }
 
   // Data JSON: keyed by pathname so the ?t= cache-buster still finds the saved copy.
   // With nothing saved, answer 503 so the page shows its own "could not load" message.

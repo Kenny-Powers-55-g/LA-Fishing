@@ -1,0 +1,306 @@
+"""Build the map's depth tiles (pilot: Barataria Bay and Grand Isle) from NOAA BlueTopo and USGS CoNED.
+
+Not part of the hourly update: run by hand (or a one-off workflow) when the sources change. Needs numpy, rasterio,
+pyogrio, shapely and pillow (pip install numpy rasterio pyogrio shapely pillow), unlike ingest.py.
+
+Sources, per pixel, in this order:
+  1. a measured survey: BlueTopo's (NOAA Office of Coast Survey; public domain) or CoNED's (USGS Coastal National
+     Elevation Database, Northern Gulf of Mexico topobathy 2022), whichever survey is newer (BlueTopo on a tie);
+  2. otherwise an estimate: CoNED's gap-filled model there (Void Fill, CUDEM, the 2010 coastal DEM, its channel
+     filter), else BlueTopo's own interpolation ("NBS Generalization");
+  3. CoNED areas from land lidar only (water surface, not bottom) get no depth.
+Heights are NAVD88; they're moved to MLLW (low tide, the datum charts use) with NOAA VDatum offsets sampled over
+the box (--vdatum, from scripts/depth_build.py vdatum), then written as feet below MLLW.
+
+Tiles: {z}/{x}/{y}.png under --out, 256 px Web Mercator, zooms ZMIN..ZMAX. Each pixel is RGBA: R*256+G = depth in tenths
+of a foot below MLLW, B = index into sources.json (the survey or model it came from), A = 255 where there's a
+depth (0 for land, dry at low tide, or no data). The page colours them itself and reads the depth on tap.
+
+Usage:
+  python scripts/depth_build.py vdatum W S E N grid.json        # sample VDatum every 0.05 deg (water points only)
+  python scripts/depth_build.py build  W S E N --bt DIR --coned VRT --meta GDB --vdatum grid.json --out DIR
+
+The tiles are published from their own repository, Kenny-Powers-55-g/LA-Fishing-depth (its Pages site is
+/LA-Fishing-depth/ on the site's address). Build with --out set to a clone of it (it replaces the zoom folders and
+sources.json there), check with `DEPTH=<clone> node tests/check_depth.js`, then commit and push that repository.
+"""
+import argparse, json, math, os, re, sys
+from concurrent.futures import ThreadPoolExecutor
+
+ZMIN, ZMAX = 10, 14
+R = 6378137.0
+FT = 3.28084
+TILE = 256
+
+def mercator(lon, lat):
+    return R * math.radians(lon), R * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+
+def tile_range(w, s, e, n, z):
+    k = 2 ** z
+    x0 = int((w + 180) / 360 * k)
+    x1 = int((e + 180) / 360 * k)
+    ty = lambda lat: int((1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * k)
+    return x0, x1, ty(n), ty(s)
+
+def tile_bounds_m(x, y, z):
+    size = 2 * math.pi * R / 2 ** z
+    left, top = -math.pi * R + x * size, math.pi * R - y * size
+    return left, top - size, left + size, top
+
+# ---------------------------------------------------------------- VDatum
+def vdatum(w, s, e, n, path, step=0.05):
+    import urllib.request
+    def q(p):
+        la, lo = p
+        u = (f"https://vdatum.noaa.gov/vdatumweb/api/convert?s_x={lo}&s_y={la}&s_h_frame=NAD83_2011&s_v_frame=NAVD88"
+             f"&s_v_unit=m&t_h_frame=NAD83_2011&t_v_frame=MLLW&t_v_unit=m&s_z=0&region=contiguous")
+        try:
+            j = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "oceancast-depth-build"}), timeout=30))
+            v = float(j["t_z"])
+            return [la, lo, v if v > -999 else None]
+        except Exception:                       # noqa: BLE001 - a point VDatum can't convert is just left out
+            return [la, lo, None]
+    pts = [(round(s + step * i, 3), round(w + step * k, 3))
+           for i in range(int((n - s) / step) + 1) for k in range(int((e - w) / step) + 1)]
+    with ThreadPoolExecutor(4) as ex:
+        out = [p for p in ex.map(q, pts) if p[2] is not None]
+    json.dump({"source": "NOAA VDatum (NAVD88 to MLLW, metres; MLLW height of NAVD88 0)", "points": out}, open(path, "w"))
+    print(f"vdatum: {len(out)} of {len(pts)} points converted")
+
+def offset_grid(points, xs, ys):
+    """MLLW offset (m) over the target grid by inverse-distance weighting of the VDatum points (lat/lon degrees)."""
+    import numpy as np
+    lat = np.degrees(2 * np.arctan(np.exp(ys / R)) - math.pi / 2)
+    lon = np.degrees(xs / R)
+    LO, LA = np.meshgrid(lon, lat)
+    num = np.zeros_like(LO); den = np.zeros_like(LO)
+    for la, lo, v in points:
+        d2 = (LA - la) ** 2 + ((LO - lo) * math.cos(math.radians(la))) ** 2 + 1e-6
+        wgt = 1 / d2
+        num += wgt * v; den += wgt
+    return num / den
+
+# ---------------------------------------------------------------- sources
+class Sources:
+    """The list written to sources.json; index 0 is unused (B = 0 never means a source)."""
+    def __init__(self):
+        self.items, self.ix = [None], {}
+    def add(self, key, item):
+        if key not in self.ix:
+            if len(self.items) >= 256:
+                raise SystemExit("more than 255 sources: split the area")
+            self.ix[key] = len(self.items)
+            self.items.append(item)
+        return self.ix[key]
+
+def year_of(s):
+    m = re.findall(r"(1[89]\d\d|20\d\d)", str(s or ""))
+    return int(m[0]) if len(m) == 1 else None          # a range ("1851 - 2019") is no single survey year
+
+def bt_rat(aux):
+    """BlueTopo contributor value -> (survey id, institution, year, interpolated)."""
+    import xml.etree.ElementTree as ET
+    out = {}
+    for b in ET.parse(aux).getroot().iter("PAMRasterBand"):
+        rat = b.find("GDALRasterAttributeTable")
+        if rat is None:
+            continue
+        names = [f.find("Name").text for f in rat.findall("FieldDefn")]
+        for row in rat.findall("Row"):
+            v = dict(zip(names, [f.text for f in row.findall("F")]))
+            sid = v.get("source_survey_id") or ""
+            out[int(float(v["value"]))] = (sid, v.get("source_institution") or "", year_of(v.get("survey_date_end")),
+                                           sid.startswith("NBS Generalization"))
+    return out
+
+def survey_name(sid, org):
+    """A plain name for a BlueTopo contributor (its survey ids are codes)."""
+    m = re.match(r"^([HFWD]\d{5})", sid)
+    if m:
+        return f"NOAA hydrographic survey {m.group(1)}"
+    m = re.search(r"Chart (\d+) (\d{4})", sid)
+    if m:
+        return f"NOAA nautical chart {m.group(1)}"
+    if re.search(r",DD-\d+", sid):
+        return "NOAA chart update report"
+    if "ida dem" in sid.lower():
+        return "NOAA post-Hurricane Ida lidar"
+    if "USACE" in org or "Army" in org:
+        return "US Army Corps of Engineers survey"
+    return re.sub(r"[_,]+", " ", sid).strip()[:60]
+
+def coned_name(t):
+    """A plain name for a CoNED source area."""
+    t = re.sub(r"\s+", " ", t).strip()
+    m = re.match(r"^((?:BA|LA|TE|PO|MR)-\d+)", t)
+    if m:
+        return f"CPRA {'monitoring' if 'Monitoring' in t else 'project'} survey {m.group(1)}"
+    if t.startswith("eHydro"):
+        return "US Army Corps of Engineers channel survey"
+    if "BICM" in t:
+        return "CPRA barrier island monitoring survey"
+    if re.match(r"^[HFWD]\d{5}$", t):
+        return f"NOAA hydrographic survey {t}"
+    if t.startswith("USACE"):
+        return "US Army Corps of Engineers survey"
+    return t[:70]
+
+# ---------------------------------------------------------------- build
+def build(a):
+    import numpy as np
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.features import rasterize
+    from rasterio.warp import reproject, transform_bounds
+    from rasterio.windows import from_bounds
+    import pyogrio, shapely
+    from PIL import Image
+
+    os.environ.setdefault("OGR_ORGANIZE_POLYGONS", "SKIP")      # CoNED's footprints have thousands of parts
+    w, s, e, n = a.box
+    x0, x1, y0, y1 = tile_range(w, s, e, n, ZMAX)
+    left, _, _, top = tile_bounds_m(x0, y0, ZMAX)
+    _, bottom, right, _ = tile_bounds_m(x1, y1, ZMAX)
+    W, H = (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE
+    res = (right - left) / W
+    dst_t = rasterio.transform.from_origin(left, top, res, res)
+    print(f"grid {W} x {H} px at {res:.2f} m, z{ZMAX} tiles x {x0}-{x1}, y {y0}-{y1}")
+    src = Sources()
+
+    # BlueTopo: coarser tiles first, so a finer one (4 m inside 8 m) overwrites them
+    bt_z = np.full((H, W), np.nan, "float32"); bt_c = np.zeros((H, W), "int32"); bt_year = np.zeros((H, W), "int16")
+    tifs = sorted((f for f in os.listdir(a.bt) if f.endswith(".tif")), key=lambda f: -rasterio.open(os.path.join(a.bt, f)).res[0])
+    for f in tifs:
+        p = os.path.join(a.bt, f)
+        rat = bt_rat(p + ".aux.xml")
+        with rasterio.open(p) as d:
+            z = np.full((H, W), np.nan, "float32"); c = np.zeros((H, W), "float32")
+            reproject(rasterio.band(d, 1), z, dst_transform=dst_t, dst_crs="EPSG:3857", dst_nodata=np.nan, resampling=Resampling.bilinear)
+            reproject(rasterio.band(d, 3), c, dst_transform=dst_t, dst_crs="EPSG:3857", dst_nodata=0, resampling=Resampling.nearest)
+        ok = ~np.isnan(z)
+        cid = np.zeros((H, W), "int32"); yr = np.zeros((H, W), "int16")
+        for v in np.unique(c[ok]).astype(int):
+            sid, org, year, interp = rat.get(v, ("", "", None, True))
+            name = survey_name(sid, org)
+            if interp:
+                ix = src.add("bt-gen", {"n": "NOAA BlueTopo estimate between surveys", "k": "estimated", "via": "NOAA BlueTopo"})
+            elif ".interpolated" in sid:                 # filled in between a survey's own soundings
+                ix = src.add(f"bti:{name}:{year}", {"n": f"filled in from {name}", "y": year, "k": "estimated", "via": "NOAA BlueTopo"})
+                interp = True
+            else:
+                ix = src.add(f"bt:{name}:{year}", {"n": name, "y": year, "k": "survey", "via": "NOAA BlueTopo"})
+            m = ok & (c == v)
+            cid[m] = ix; yr[m] = (year or 0) if not interp else -1
+        bt_z[ok] = z[ok]; bt_c[ok] = cid[ok]; bt_year[ok] = yr[ok]
+        print(f"BlueTopo {f}: {int(ok.sum())} px")
+
+    # CoNED: read at about 8 m from the cloud-optimised copy, with its source footprints on the same grid
+    cn_z = np.full((H, W), np.nan, "float32"); cn_c = np.zeros((H, W), "int32")
+    with rasterio.open(a.coned) as d:
+        b = transform_bounds("EPSG:3857", d.crs, left, bottom, right, top)
+        win = from_bounds(*b, d.transform).round_offsets().round_lengths()
+        f = max(1, int(round(8 / d.res[0])))
+        shape = (int(win.height // f), int(win.width // f))
+        z = d.read(1, window=win, out_shape=shape, masked=True, resampling=Resampling.average).filled(np.nan).astype("float32")
+        wt = d.window_transform(win) * rasterio.Affine.scale(win.width / shape[1], win.height / shape[0])
+        crs = d.crs
+    meta, _, geom, vals = pyogrio.raw.read(a.meta, bbox=b, columns=["Title", "Date_Acquired", "Data_Type"])
+    names = list(meta["fields"])
+    rows = []
+    for i in range(len(geom)):
+        t, dt, ty = (vals[names.index(k)][i] for k in ("Title", "Date_Acquired", "Data_Type"))
+        kind = "survey" if "Bathymetry" in str(ty) else "land" if "Topographic" in str(ty) else "model"
+        # a year in the title wins: some rows carry an older project date ("BICM: 2015 Bathymetric Survey", dated 2002)
+        rows.append((kind, year_of(t) or year_of(dt), str(t), shapely.from_wkb(geom[i])))
+    order = {"model": 0, "land": 1, "survey": 2}
+    rows.sort(key=lambda r: (order[r[0]], r[1] or 0))                  # newer surveys drawn last: they win overlaps
+    shapes = []
+    for kind, yr, t, g in rows:
+        if kind == "survey":
+            ix = src.add(f"cn:{coned_name(t)}:{yr}", {"n": coned_name(t), "y": yr, "k": "survey", "via": "USGS CoNED"})
+        elif kind == "model":
+            ix = src.add("cn-model:" + t, {"n": coned_name(t), "k": "estimated", "via": "USGS CoNED"})
+        else:
+            ix = src.add("cn-land", {"n": "land lidar (water surface, not the bottom)", "k": "none", "via": "USGS CoNED"})
+        shapes.append((g, ix))
+    cidx = rasterize(shapes, out_shape=shape, transform=wt, fill=0, dtype="int32") if shapes else np.zeros(shape, "int32")
+    reproject(z, cn_z, src_transform=wt, src_crs=crs, src_nodata=np.nan, dst_transform=dst_t, dst_crs="EPSG:3857",
+              dst_nodata=np.nan, resampling=Resampling.bilinear)
+    reproject(cidx, cn_c, src_transform=wt, src_crs=crs, src_nodata=0, dst_transform=dst_t, dst_crs="EPSG:3857",
+              dst_nodata=0, resampling=Resampling.nearest)
+    print(f"CoNED: {int((~np.isnan(cn_z)).sum())} px from {len(rows)} source areas")
+
+    # merge
+    kind = np.array([""] + [it["k"] for it in src.items[1:]])
+    yr_of = np.array([0] + [it.get("y") or 0 for it in src.items[1:]], "int16")
+    bt_meas = (bt_c > 0) & (kind[bt_c] == "survey")
+    cn_meas = (cn_c > 0) & (kind[cn_c] == "survey") & ~np.isnan(cn_z)
+    use_bt = bt_meas & (~cn_meas | (bt_year >= yr_of[cn_c]))
+    use_cn = cn_meas & ~use_bt
+    est_cn = ~use_bt & ~use_cn & (cn_c > 0) & (kind[cn_c] == "estimated") & ~np.isnan(cn_z)
+    est_bt = ~use_bt & ~use_cn & ~est_cn & (bt_c > 0) & ~np.isnan(bt_z)
+    z = np.full((H, W), np.nan, "float32"); c = np.zeros((H, W), "int32")
+    for m, zz, cc in ((use_bt, bt_z, bt_c), (use_cn, cn_z, cn_c), (est_cn, cn_z, cn_c), (est_bt, bt_z, bt_c)):
+        z[m] = zz[m]; c[m] = cc[m]
+    pts = json.load(open(a.vdatum))["points"]
+    xs = left + res * (np.arange(0, W, 32) + 16); ys = top - res * (np.arange(0, H, 32) + 16)
+    off = np.kron(offset_grid(pts, xs, ys), np.ones((32, 32)))[:H, :W].astype("float32")
+    depth = -(z + off) * FT                                             # feet below MLLW
+    has = ~np.isnan(depth) & (depth >= 0.1)
+    d10 = np.where(has, np.clip(np.round(depth * 10), 1, 65535), 0).astype("uint16")
+    c = np.where(has, c, 0)
+    for label, m in (("survey (BlueTopo)", use_bt), ("survey (CoNED)", use_cn), ("estimate (CoNED)", est_cn), ("estimate (BlueTopo)", est_bt)):
+        print(f"  {label}: {int((m & has).sum())} px")
+
+    # tiles
+    os.makedirs(a.out, exist_ok=True)
+    import shutil                                   # old tiles go: a smaller box must not leave stale ones behind
+    for d in os.listdir(a.out):
+        if d.isdigit() and os.path.isdir(os.path.join(a.out, d)):
+            shutil.rmtree(os.path.join(a.out, d))
+    total, count, have = 0, 0, {}
+    D, C = d10, c.astype("uint8")
+    for zoom in range(ZMAX, ZMIN - 1, -1):
+        if zoom < ZMAX:                                                  # halve: mean depth, the first source found
+            h2, w2 = D.shape[0] // 2, D.shape[1] // 2
+            blk = D[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2).astype("float32")
+            cb = C[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2)
+            valid = blk > 0
+            nvalid = valid.sum(axis=(1, 3))
+            mean = np.where(nvalid >= 2, (blk * valid).sum(axis=(1, 3)) / np.maximum(nvalid, 1), 0)
+            D = np.round(mean).astype("uint16")
+            C = np.where(nvalid >= 2, cb.max(axis=(1, 3)), 0).astype("uint8")
+        k = 2 ** (ZMAX - zoom)
+        tx0, ty0 = x0 // k, y0 // k
+        offx, offy = (x0 - tx0 * k) * TILE // k, (y0 - ty0 * k) * TILE // k     # the grid starts on a z-max tile edge
+        pad = np.zeros((D.shape[0] + offy + TILE, D.shape[1] + offx + TILE), "uint16"); pad[offy:offy + D.shape[0], offx:offx + D.shape[1]] = D
+        padc = np.zeros(pad.shape, "uint8"); padc[offy:offy + D.shape[0], offx:offx + D.shape[1]] = C
+        for ty in range(0, pad.shape[0] - TILE + 1, TILE):
+            for tx in range(0, pad.shape[1] - TILE + 1, TILE):
+                dd = pad[ty:ty + TILE, tx:tx + TILE]
+                if not dd.any():
+                    continue
+                cc = padc[ty:ty + TILE, tx:tx + TILE]
+                rgba = np.dstack([(dd >> 8).astype("uint8"), (dd & 255).astype("uint8"), cc, np.where(dd > 0, 255, 0).astype("uint8")])
+                p = os.path.join(a.out, str(zoom), str(tx0 + tx // TILE), f"{ty0 + ty // TILE}.png")
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                Image.fromarray(rgba, "RGBA").save(p, optimize=True)
+                total += os.path.getsize(p); count += 1
+                have.setdefault(str(zoom), []).append([tx0 + tx // TILE, ty0 + ty // TILE])
+        print(f"z{zoom}: tiles so far {count}, {total / 1e6:.1f} MB")
+    json.dump({"generated": a.date, "box": [w, s, e, n], "zmin": ZMIN, "zmax": ZMAX, "datum": "MLLW", "units": "0.1 ft",
+               "sources": src.items, "tiles": have}, open(os.path.join(a.out, "sources.json"), "w"), separators=(",", ":"))
+    print(f"{count} tiles, {total / 1e6:.1f} MB, {len(src.items) - 1} sources")
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["vdatum", "build"])
+    ap.add_argument("box", nargs=4, type=float, metavar=("W", "S", "E", "N"))
+    ap.add_argument("path", nargs="?")
+    ap.add_argument("--bt"); ap.add_argument("--coned"); ap.add_argument("--meta"); ap.add_argument("--vdatum")
+    ap.add_argument("--out", default="../la-fishing-depth"); ap.add_argument("--date", default="")
+    a = ap.parse_args()
+    if a.cmd == "vdatum":
+        vdatum(*a.box, a.path)
+    else:
+        build(a)

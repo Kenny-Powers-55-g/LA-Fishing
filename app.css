@@ -96,6 +96,9 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .overlays label{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
 #ovnote{flex-basis:100%}
 .legendline{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin:0 4px 0 8px}
+.dsws{display:inline-flex;vertical-align:middle;margin:0 4px;border-radius:2px;overflow:hidden}
+.dsw{display:inline-block;width:9px;height:9px}
+.lyr-new{font-size:var(--fs-caption);color:var(--mu);margin-left:4px;text-transform:uppercase;letter-spacing:.04em}
 .marinefc{padding:10px 14px;margin:12px 0;font-size:var(--fs-label);display:grid;gap:6px}
 .marinefc .head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .rules{margin:10px 0}
