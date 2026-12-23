@@ -244,6 +244,11 @@ Tests: `node tests/check_count.js`.
 - **Boat launches** come from OpenStreetMap (ramps tagged `leisure=slipway`, © OpenStreetMap contributors, ODbL),
   downloaded weekly into `launches.json`. Each inshore spot gets its nearest public launch within 15 miles. Missing
   or wrong ramps can be fixed by anyone at openstreetmap.org and show up within a week.
+- **Artificial reefs** (map layer only): LDWF's reef coordinate lists (`ldwf_reefs.json`, built from LDWF's
+  "Material Summary" PDFs by `scripts/ldwf_reefs.py`; instructions inside) come first in `reefs.json`, then NOAA's
+  older copy for reefs LDWF doesn't list (Mississippi, Alabama, a few deepwater sites). When LDWF posts new lists,
+  download them in a browser (wlf.louisiana.gov blocks scripts), rebuild `ldwf_reefs.json` with the new date, and the
+  next update rebuilds `reefs.json`.
 - **Oyster reefs and grass beds** (map layers only; no effect on scores). `habitat.json` is downloaded weekly from
   CPRA's oyster map server: LDWF's oyster reefs and cultch plants, The Nature Conservancy's reefs and LDWF's public
   seed grounds, simplified to about 10-20 m. If the server doesn't answer, the last copy stays. `grass.json` is

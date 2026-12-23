@@ -956,7 +956,40 @@ class FullRun(unittest.TestCase):
             rigs = json.load(f)["rigs"]
         self.assertEqual(len(rigs), 16)                    # 4 of 20 have a removal date
         with open("reefs.json") as f:
-            self.assertEqual(json.load(f)["reefs"][0][2], "South Timbalier 128")
+            r = json.load(f)
+        names = [x[2] for x in r["reefs"]]
+        self.assertTrue(names[0].endswith("· LDWF inshore reef"))          # LDWF's lists come first
+        self.assertIn("South Timbalier 128", names)                        # then the older NOAA copy
+        self.assertEqual(r["ldwf"], "2025-02-19")
+
+    def test_ldwf_reef_merge(self):
+        import tempfile
+        from oc_ingest import places
+        with tempfile.TemporaryDirectory() as d:
+            lp, rp = os.path.join(d, "ldwf.json"), os.path.join(d, "reefs.json")
+            with open(lp, "w") as f:   # one structure on top of the fake NOAA reef, one named like it far off
+                json.dump({"generated": "2025-02-19", "reefs": [
+                    {"name": "Ship Shoal 26", "kind": "nearshore", "water": "Cocodrie", "structure": "SS-26-LS-4", "lat": 28.525, "lon": -90.05},
+                    {"name": "West Cameron 586", "kind": "offshore", "port": "98 nm - Cameron", "depth_ft": 236,
+                     "structure": 'WC-556 "A"', "lat": 28.17, "lon": -93.29}]}, f)
+            places._reefs(ingest.datetime.now(ingest.UTC), rp, lambda p: True, ldwf_path=lp)
+            with open(rp) as f:
+                r = json.load(f)
+            self.assertEqual([x[2] for x in r["reefs"]], ["Ship Shoal 26, Cocodrie: SS-26-LS-4 · LDWF nearshore reef",
+                                                         'West Cameron 586: WC-556 "A" (236 ft) · LDWF offshore reef'])
+            # A newer LDWF list rebuilds reefs.json even when it isn't a week old
+            with open(lp) as f:
+                j = json.load(f)
+            j["generated"] = "2026-03-01"; j["reefs"] = j["reefs"][1:]
+            with open(lp, "w") as f:
+                json.dump(j, f)
+            places._reefs(ingest.datetime.now(ingest.UTC), rp, lambda p: False, ldwf_path=lp)
+            with open(rp) as f:
+                r = json.load(f)
+            self.assertEqual(r["ldwf"], "2026-03-01")
+            self.assertIn("South Timbalier 128", [x[2] for x in r["reefs"]])   # no longer hidden by an LDWF structure
+        self.assertEqual(places.reef_key("St. Tammany Pier, Lake Pontchartrain: Bridge Rubble · LDWF inshore reef"),
+                         places.reef_key("Saint Tammany Pier (7 ft)"))
 
     def test_oyster_habitat(self):
         with open("habitat.json") as f:

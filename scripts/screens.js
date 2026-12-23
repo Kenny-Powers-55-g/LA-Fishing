@@ -57,6 +57,10 @@ const habitat = async p => { await p.click("#layersbtn"); await pause(p, 300); i
 const STEPS = {
   overview: async () => {},
   habitat,
+  reefmap: async p => { await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
+    await p.check('[data-ov="reefs"]'); await p.keyboard.press("Escape"); await pause(p, 300);
+    await p.evaluate(() => { MAP.setView([30.13, -90.05], 10); }); await pause(p, 2500);
+    await p.locator(".leaflet-interactive").first().hover({ force: true }).catch(() => {}); await pause(p, 500); },
   habitattap: async p => { await habitat(p); await p.evaluate(() => { MAP.setView([30.0621, -89.3736], 14); depthAt(L.latLng(30.0621, -89.3736)); });
     await pause(p, 2500); },   // on an LDWF cultch plant inside the Primary Public seed ground
   spot: async p => { await row(p); },

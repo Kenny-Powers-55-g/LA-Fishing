@@ -1,7 +1,7 @@
 """Rigs, reefs and boat launches (weekly static layers).
 
 Part of the ingestion worker; see ingest.py for usage."""
-import io, json, re, zipfile
+import io, json, os, re, zipfile
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
@@ -360,9 +360,48 @@ def _rigs(now, rigs_path, bbox, stale):
     else:
         log.warning("rigs.json: no platform source answered; will retry next run")
 
-def _reefs(now, reefs_path, stale, bbox=(-94.5, 26.4, -87.5, 30.6)):
-    if not stale(reefs_path):
+# LDWF's own reef coordinate lists (Feb 2025), built from their PDFs by scripts/ldwf_reefs.py and kept in the
+# repository. They come first; a reef from the sources above is added only if no LDWF structure is within REEF_SAME_MI.
+LDWF_REEFS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ldwf_reefs.json")
+REEF_SAME_MI, REEF_SAME_NAME_MI = 0.3, 10     # same reef: this close, or the same name this close (an older position)
+
+def reef_key(label):
+    """A reef's name for matching across lists: no depth, structure, place or punctuation; "Saint" as "st"."""
+    n = re.sub(r"\(.*?\)", "", label.split(",")[0].split(":")[0].split(" · ")[0]).lower()
+    n = re.sub(r"\bsaint\b|\bst\.", "st", n)
+    return re.sub(r"[^a-z0-9 ]", "", n).strip()
+
+def ldwf_reefs(path=LDWF_REEFS):
+    """LDWF reefs as ([[lat, lon, label], ...], list date), or ([], None) if the file is missing."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return [], None
+    out = []
+    for r in d.get("reefs") or []:
+        where = r.get("water") or re.sub(r"^\d+\s*nm\s*-\s*", "", r.get("port") or "")
+        label = f"{r['name']}" + (f", {where}" if where and where not in r["name"] else "")
+        if r.get("structure") and r["structure"] not in ("buoy",) and r["structure"] != r["name"]:
+            label += f": {r['structure']}"
+        if r.get("depth_ft"):
+            label += f" ({r['depth_ft']} ft)"
+        label += f" · LDWF {r.get('kind') or 'artificial'} reef"
+        out.append([round(r["lat"], 4), round(r["lon"], 4), label])
+    return out, d.get("generated")
+
+def _reefs(now, reefs_path, stale, bbox=(-94.5, 26.4, -87.5, 30.6), ldwf_path=LDWF_REEFS):
+    ldwf, ldwf_date = ldwf_reefs(ldwf_path)
+    try:
+        with open(reefs_path) as f:
+            same_list = json.load(f).get("ldwf") == ldwf_date
+    except (OSError, ValueError, AttributeError):
+        same_list = False
+    if not stale(reefs_path) and same_list:
         return
+    by_name = {}
+    for r in ldwf:
+        by_name.setdefault(reef_key(r[2]), []).append(r)
     for url, label, use_bbox in REEF_SOURCES:
         feats = arcgis_geojson(url, bbox=bbox if use_bbox else None)
         if not feats:
@@ -376,9 +415,22 @@ def _reefs(now, reefs_path, stale, bbox=(-94.5, 26.4, -87.5, 30.6)):
             d = p.get("waterdepthfeet")
             if isinstance(d, (int, float)) and d > 0:
                 name += f" ({round(d)} ft)"
+            if any(miles(ll[0], ll[1], a, b) < REEF_SAME_MI for a, b, _ in ldwf
+                   if abs(a - ll[0]) < .01 and abs(b - ll[1]) < .01):
+                continue
+            if any(miles(ll[0], ll[1], a, b) < REEF_SAME_NAME_MI for a, b, _ in by_name.get(reef_key(name), ())):
+                continue
             reefs.append([round(ll[0], 4), round(ll[1], 4), name])
         with open(reefs_path, "w") as fh:
-            json.dump({"generated": now.isoformat(), "source": label, "reefs": reefs}, fh, separators=(",", ":"))
-        log.info("reefs.json: %d reefs from %s", len(reefs), label)
+            json.dump({"generated": now.isoformat(), "ldwf": ldwf_date,
+                       "source": (f"LDWF reef lists ({ldwf_date}) and " if ldwf else "") + label,
+                       "reefs": ldwf + reefs}, fh, separators=(",", ":"))
+        log.info("reefs.json: %d LDWF structures, %d more from %s", len(ldwf), len(reefs), label)
+        return
+    if ldwf and not os.path.exists(reefs_path):
+        with open(reefs_path, "w") as fh:
+            json.dump({"generated": now.isoformat(), "ldwf": ldwf_date, "source": f"LDWF reef lists ({ldwf_date})",
+                       "reefs": ldwf}, fh, separators=(",", ":"))
+        log.warning("reefs.json: only LDWF's lists (no other reef source answered)")
         return
     log.warning("reefs.json: no reef source answered; will retry next run")

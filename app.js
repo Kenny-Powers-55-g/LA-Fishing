@@ -418,8 +418,8 @@ async function buildOverlay(k){
  const list=k==="rigs"?d.rigs:d.reefs,col=k==="rigs"?OVCOL.rig:OVCOL.reef,R2=L.canvas();
  if(!list||!list.length)return{layer:null,note:"no locations loaded"};
  return{layer:L.layerGroup(list.map(([la,lo,n])=>L.circleMarker([la,lo],{renderer:R2,radius:k==="rigs"?3:5,color:"#000",weight:k==="rigs"?.5:1,fillColor:col,fillOpacity:.95,bubblingMouseEvents:false})
-   .bindTooltip(`${k==="rigs"?"Platform":"Reef"}${n?": "+esc(n):""}`))),
-  note:`<span class="legendline" style="border-color:${col}"></span>${list.length.toLocaleString()} ${k==="rigs"?"active platforms (BOEM)":"artificial reefs"}`};
+   .bindTooltip(k==="rigs"?`Platform${n?": "+esc(n):""}`:/ · LDWF /.test(n||"")?esc(n):`Artificial reef${n?": "+esc(n):""}`))),
+  note:`<span class="legendline" style="border-color:${col}"></span>${list.length.toLocaleString()} ${k==="rigs"?"active platforms (BOEM)":`artificial reefs and reef structures (${d.ldwf?"LDWF's lists, then ":""}NOAA)`}`};
 }
 // Oyster reefs (LDWF reefs and cultch plants, TNC reefs) and LDWF's public seed grounds, from habitat.json.
 // Polygons are [[ring, ...holes], ...] with [lat, lon] corners. Seed grounds take no taps (they cover whole bays);
