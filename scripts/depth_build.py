@@ -229,7 +229,7 @@ def build(a):
     from rasterio.enums import Resampling
     from rasterio.features import rasterize
     from rasterio.warp import reproject, transform_bounds
-    from rasterio.windows import from_bounds
+    from rasterio.windows import Window, from_bounds
     import pyogrio, shapely
     from PIL import Image
 
@@ -279,6 +279,9 @@ def build(a):
             b = None                                                # box outside CoNED (south of about 29.05 N)
         if b is not None:
             win = from_bounds(*b, d.transform).round_offsets().round_lengths()
+            # clip to the model: rasterio clips the read itself but the transform below would still be the unclipped
+            # window's, stretching and shifting the data (the w9430 column and the n2875 row overrun its edges)
+            win = win.intersection(Window(0, 0, d.width, d.height))
             f = max(1, int(round(8 / d.res[0])))
             shape = (int(win.height // f), int(win.width // f))
             z = d.read(1, window=win, out_shape=shape, masked=True, resampling=Resampling.average).filled(np.nan).astype("float32")
