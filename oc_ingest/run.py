@@ -18,7 +18,7 @@ from .photo import photo_passes
 from .satellite import chl_cmems, chl_near, sat_chlorophyll, sat_kd490, sat_kd490_cmems, sat_ssh_edge, sat_sst
 from .depth import depth_m
 from .marine import buoy_obs, river_gauge, rivers
-from .places import (arcgis_geojson, boem_platforms, nearest_launches, OYSTER_MS, OYSTER_REEFS, REEF_SOURCES,
+from .places import (arcgis_geojson, boem_platforms, nearby_structure, nearest_launches, OYSTER_MS, OYSTER_REEFS, REEF_SOURCES,
     RIG_SOURCES, static_layers)
 from .tropical import NHC_MS, NHC_SLOTS, previous_tropical, TROPICAL, tropical
 from .coastal import (_layer_year, _lumcon, current_stations, deadzone, diversions, HYPOXIA_SERVICES,
@@ -292,6 +292,10 @@ def run_once():
     for r in results:
         r.pop("forecast", None)
     nearest_launches(results)
+    try:
+        nearby_structure(results)
+    except Exception:                          # a nice-to-have for the spot card; never fail the run
+        log.exception("structure near spots failed")
     try:
         add_cold_days(results, now)
     except Exception:                          # a nice-to-have reading; never fail the run

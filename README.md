@@ -249,6 +249,9 @@ Tests: `node tests/check_count.js`.
   older copy for reefs LDWF doesn't list (Mississippi, Alabama, a few deepwater sites). When LDWF posts new lists,
   download them in a browser (wlf.louisiana.gov blocks scripts), rebuild `ldwf_reefs.json` with the new date, and the
   next update rebuilds `reefs.json`.
+- **Structure nearby** (spot card and spot pages; no effect on scores): `nearby_structure` in `oc_ingest/places.py`
+  gives each saltwater spot its nearest mapped oyster reef, the seed ground it sits in, the nearest artificial reef
+  and nearby platforms, from `habitat.json`, `reefs.json` and `rigs.json`. Measured from the spot's pin.
 - **Oyster reefs and grass beds** (map layers only; no effect on scores). `habitat.json` is downloaded weekly from
   CPRA's oyster map server: LDWF's oyster reefs and cultch plants, The Nature Conservancy's reefs and LDWF's public
   seed grounds, simplified to about 10-20 m. If the server doesn't answer, the last copy stays. `grass.json` is

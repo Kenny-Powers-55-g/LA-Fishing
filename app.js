@@ -869,6 +869,26 @@ function secState(){try{return JSON.parse(localStorage.getItem("oc-secs")||"{}")
  d.addEventListener("toggle",()=>{const s2=secState();s2["f-"+d.dataset.fold]=d.open;try{localStorage.setItem("oc-secs",JSON.stringify(s2))}catch(e){}})})});
 function sec(k,title,body,open){if(!body)return"";const st=secState()[k];
  return`<details class="dsec" data-sec="${k}"${(st==null?open:st)?" open":""}><summary>${title}</summary><div class="dsec-b">${body}</div></details>`}
+// Oyster reefs, seed ground, artificial reefs and platforms near the spot (worked out by the hourly update from
+// the map layers' files; map data only, it doesn't change the score)
+function structHTML(spot){
+ const S=spot.structure;if(!S)return"";
+ const at=o=>o.mi<0.1?"at the spot":`${o.mi} mi ${o.dir}`,rows=[],layers=[];
+ if(S.oyster){rows.push(`<b>Oyster reef</b> ${at(S.oyster)} <span class="note">(${esc(S.oyster.name)}${S.oyster.n>1?`; ${S.oyster.n} mapped within 3 mi`:""})</span>`);layers.push("oysters")}
+ if(S.seed){rows.push(`<b>Inside</b> ${esc(S.seed)} <span class="note">(oyster harvest follows LDWF's seed ground seasons)</span>`);if(!layers.includes("oysters"))layers.push("oysters")}
+ if(S.reef){rows.push(`<b>Artificial reef</b> ${esc(S.reef.name)}, ${at(S.reef)}${S.reef.n>1?` <span class="note">(${S.reef.n} reef sites within 5 mi)</span>`:""}`);layers.push("reefs")}
+ if(S.rigs){rows.push(S.rigs.n>1?`<b>${S.rigs.n} platforms</b> within 5 mi <span class="note">(nearest ${S.rigs.mi} mi ${S.rigs.dir})</span>`:`<b>Nearest platform</b> ${at(S.rigs)}`);layers.push("rigs")}
+ if(!rows.length)return"";
+ return`<ul class="struct">${rows.map(x=>`<li>${x}</li>`).join("")}</ul>
+  <p class="note">Measured from the spot's pin, from LDWF, NOAA and BOEM maps. Reefs get buried or moved and many oyster reefs were never mapped, so check your depth finder. Not for navigation.</p>
+  <button type="button" class="t" data-structmap="${layers.join(",")}" data-lat="${spot.lat}" data-lon="${spot.lon}">Show on map</button>`;
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-structmap]");if(!b)return;
+ for(const k of b.dataset.structmap.split(",")){const cb=document.querySelector(`#overlays [data-ov="${k}"]`);if(cb&&!cb.checked){cb.checked=true;setOverlay(k,true)}}
+ moreCount();
+ if(document.body.classList.contains("nomap"))setMapHidden(false);
+ if(isPhoneLayout())setMapFull(true);else{const m=$("mapcard");if(m&&m.scrollIntoView)m.scrollIntoView({behavior:"smooth",block:"start"})}
+ if(MAP)MAP.setView([+b.dataset.lat,+b.dataset.lon],Math.max(MAP.getZoom(),12))});
 let RANK_ALL=false,NA_OPEN=false;
 // ---- Full-screen map (phones and tablets) ----
 const isPhoneLayout=()=>innerWidth<900;
@@ -1430,6 +1450,7 @@ function render(){
     nap("clar")?null:["Clarity",c.vis!==undefined&&c.vis!=null?visText(c,q):clarTxt,""],nap("sal")?null:["Salinity",c.sal," ppt"],["Pressure",c.pres,""]];
  h+=`<h3 class="dh">Right now</h3><div class="grid key">${key.filter(Boolean).filter(x=>x[1]!=null).slice(0,6).map(x=>cell(x[0],x[1],x[2])).join("")}</div>`;
  h+=sec("cond","All conditions",fullGrid,false);
+ h+=sec("struct","Structure nearby",structHTML(spot),false);
  // ---- 4. One tip up front, the rest folded
  const tips=tipsFor(spot,c);
  if(p.tip&&!r.gate)tips.push(`${p.name}: ${p.tip}`);

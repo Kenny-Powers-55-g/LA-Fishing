@@ -1018,6 +1018,37 @@ class FullRun(unittest.TestCase):
             with open(path) as f:
                 self.assertEqual(json.load(f)["reefs"][0][0], "old")
 
+    def test_nearby_structure(self):
+        import tempfile
+        from oc_ingest import places
+        sq = lambda la, lo, d: [[[la, lo], [la, lo + d], [la + d, lo + d], [la + d, lo], [la, lo]]]
+        with tempfile.TemporaryDirectory() as d:
+            hp, rp, gp = (os.path.join(d, n) for n in ("h.json", "r.json", "g.json"))
+            with open(hp, "w") as f:
+                json.dump({"reefs": [["LDWF cultch plant (limestone)", 12, [sq(30.01, -89.60, .005)]],
+                                     ["LDWF oyster reef", 1, [sq(29.98, -89.60, .002)]],
+                                     ["LDWF oyster reef", 1, [sq(30.30, -89.60, .002)]]],          # 20 mi away
+                           "seed": [["Lake Borgne Public Oyster Seed Ground", 76848, [sq(29.9, -89.7, .3)]]]}, f)
+            with open(rp, "w") as f:
+                json.dump({"reefs": [[30.05, -89.60, "Lake Borgne Shell Pad, Rigolets: LB-RB-1 · LDWF inshore reef"],
+                                     [30.051, -89.601, "Lake Borgne Shell Pad, Rigolets: LB-RB-2 · LDWF inshore reef"],
+                                     [30.02, -89.55, "Old Reef (7 ft)"]]}, f)
+            with open(gp, "w") as f:
+                json.dump({"rigs": [[30.0, -89.55, "MP 1"], [30.0, -89.56, "MP 2"], [31.5, -89.5, "far"]]}, f)
+            res = [{"id": "a", "lat": 30.0, "lon": -89.6}, {"id": "b", "lat": 30.0, "lon": -89.6, "fresh": True},
+                   {"id": "c", "lat": 32.0, "lon": -92.0}]
+            places.nearby_structure(res, rp, hp, gp)
+        st = res[0]["structure"]
+        self.assertEqual((st["oyster"]["name"], st["oyster"]["dir"], st["oyster"]["n"]), ("LDWF cultch plant (limestone)", "N", 2))
+        self.assertAlmostEqual(st["oyster"]["mi"], 0.7, delta=0.1)
+        self.assertEqual(st["seed"], "Lake Borgne Public Oyster Seed Ground")
+        self.assertEqual(st["reef"]["name"], "Old Reef")
+        self.assertEqual(st["reef"]["n"], 2)                       # two sites: the shell pad's two structures count once
+        self.assertEqual((st["rigs"]["n"], st["rigs"]["dir"]), (2, "E"))
+        self.assertNotIn("structure", res[1])                    # freshwater spots get none
+        self.assertNotIn("structure", res[2])                    # nothing near
+        self.assertEqual(places.poly_distance(30.0, -89.6, [sq(29.99, -89.61, .02)]), (0.0, ""))
+
     def test_simplify(self):
         from oc_ingest.places import simplify
         line = [(0, 0), (1, 0.001), (2, 0), (3, 0.5), (4, 0)]

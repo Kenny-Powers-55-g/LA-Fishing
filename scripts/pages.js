@@ -124,6 +124,17 @@ function main() {
   const written = [];
   const write = (rel, html) => { fs.writeFileSync(path.join(DIR, rel), html); written.push(rel); };
 
+  // Plain-text summary of spot.structure (see nearby_structure in oc_ingest/places.py)
+  const structLine = S => {
+    if (!S) return "";
+    const at = o => (o.mi < 0.1 ? "at the spot" : `${o.mi} miles ${o.dir}`), parts = [];
+    if (S.oyster) parts.push(`oyster reef ${at(S.oyster)}${S.oyster.n > 1 ? ` (${S.oyster.n} mapped within 3 miles)` : ""}`);
+    if (S.seed) parts.push(`inside ${S.seed}`);
+    if (S.reef) parts.push(`artificial reef ${S.reef.name}, ${at(S.reef)}`);
+    if (S.rigs) parts.push(S.rigs.n > 1 ? `${S.rigs.n} oil and gas platforms within 5 miles` : `nearest platform ${at(S.rigs)}`);
+    const t = parts.join("; ");
+    return t && t[0].toUpperCase() + t.slice(1);
+  };
   // ---- One page per spot
   for (const s of spots) {
     const list = Object.entries(S[s.id]).sort((a, b) => b[1].v - a[1].v);
@@ -148,6 +159,7 @@ ${wk.length ? `<h2>Next 7 days for ${esc(api.SP[top[0]].name.toLowerCase())}</h2
 ${reading.length ? `<h2>Conditions now</h2><table>${reading.map(([l, v]) => `<tr><td>${esc(l)}</td><td>${esc(v)}</td></tr>`).join("")}</table>` : ""}
 ${list.length ? `<h2>Scores by fish</h2><table><tr><th>Fish</th><th>Score</th><th>Why</th></tr>${list.slice(0, 14).map(([k, r]) => `<tr><td><a href="../fish/${k}.html">${esc(api.SP[k].name)}</a></td><td>${tile(r.v)}</td><td>${esc(r.why)}</td></tr>`).join("")}</table>` : ""}
 ${near.length ? `<h2>Nearby spots</h2><ul class="near">${near.map(({ x, mi, t }) => `<li><a href="${x.id}.html">${esc(x.name)}</a>, about ${Math.round(mi)} miles${t ? `: ${esc(api.SP[t[0]].name.toLowerCase())} ${t[1].v} (${band(t[1].v)})` : ""}</li>`).join("")}</ul>` : ""}
+${structLine(s.structure) ? `<h2>Structure nearby</h2><p>${esc(structLine(s.structure))}. From LDWF, NOAA and BOEM maps, measured from the spot's pin; not for navigation.</p>` : ""}
 ${L && L.name ? `<h2>Nearest boat launch</h2><p>${esc(L.name)}, about ${esc(L.mi)} miles away${L.note ? ` (${esc(L.note)})` : ""}. From OpenStreetMap; check it's open before you tow.</p>` : ""}
 <p><a href="index.html">All spots and fish</a></p>`;
     write(`spots/${s.id}.html`, page(T, `spots/${s.id}.html`, title, desc, body));

@@ -57,6 +57,9 @@ const habitat = async p => { await p.click("#layersbtn"); await pause(p, 300); i
 const STEPS = {
   overview: async () => {},
   habitat,
+  structure: async p => { await p.evaluate(() => { MK.calc.fire("click"); }); await pause(p, 800);   // Calcasieu: oyster reef, seed ground, reef
+    await p.evaluate(() => { const d = document.querySelector('details[data-sec="struct"]'); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } }); await pause(p, 600); },
+  structmap: async p => { await STEPS.structure(p); await p.click('[data-structmap]'); await pause(p, 1200); },
   reefmap: async p => { await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
     await p.check('[data-ov="reefs"]'); await p.keyboard.press("Escape"); await pause(p, 300);
     await p.evaluate(() => { MAP.setView([30.13, -90.05], 10); }); await pause(p, 2500);

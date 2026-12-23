@@ -326,6 +326,118 @@ def nearest_launches(results, path=LAUNCHES, max_mi=15):
         if best and best[0] <= max_mi:
             r["launch"] = {"name": best[3], "lat": best[1], "lon": best[2], "mi": round(best[0], 1), "note": best[4]}
 
+# ---------------------------------------------------------------- structure near each spot (spot card only)
+STRUCT_OYSTER_MI, STRUCT_REEF_MI, STRUCT_RIG_MI = 5, 10, 10     # nearest one shown if within this far
+STRUCT_COUNT_MI = {"oyster": 3, "reef": 5, "rigs": 5}           # "N within X mi"
+COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+def _xy(lat0, lon0, lat, lon):
+    """Miles east and north of (lat0, lon0): flat-earth, fine for a few miles."""
+    import math
+    return (lon - lon0) * 69.17 * math.cos(math.radians(lat0)), (lat - lat0) * 69.05
+
+def _compass(dx, dy):
+    import math
+    return COMPASS[round(math.degrees(math.atan2(dx, dy)) % 360 / 45) % 8]
+
+def _seg_near(px, py, ax, ay, bx, by):
+    """Nearest point to (px, py) on segment a-b."""
+    dx, dy = bx - ax, by - ay
+    t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+    return ax + t * dx, ay + t * dy
+
+def _in_ring(x, y, ring):
+    c = False
+    for i in range(len(ring)):
+        (x1, y1), (x2, y2) = ring[i], ring[i - 1]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            c = not c
+    return c
+
+def poly_distance(lat0, lon0, polys):
+    """(miles, compass) from a point to the nearest edge of [[ring, ...holes], ...] polygons with [lat, lon]
+    corners; (0, "") when the point is inside."""
+    best = None
+    for poly in polys:
+        rings = [[_xy(lat0, lon0, a, b) for a, b in r] for r in poly]
+        if rings and _in_ring(0, 0, rings[0]) and not any(_in_ring(0, 0, h) for h in rings[1:]):
+            return 0.0, ""
+        for r in rings:
+            for i in range(1, len(r)):
+                qx, qy = _seg_near(0, 0, *r[i - 1], *r[i])
+                d = (qx * qx + qy * qy) ** .5
+                if best is None or d < best[0]:
+                    best = (d, qx, qy)
+    return (best[0], _compass(best[1], best[2])) if best else (None, "")
+
+def _bbox_far(lat0, lon0, polys, mi):
+    """True when the polygons' box is more than mi from the point (a cheap skip before poly_distance)."""
+    lats = [p[0] for poly in polys for r in poly for p in r]
+    lons = [p[1] for poly in polys for r in poly for p in r]
+    if not lats:
+        return True
+    dlat = max(min(lats) - lat0, lat0 - max(lats), 0) * 69.05
+    dlon = max(min(lons) - lon0, lon0 - max(lons), 0) * 69.17 * .87
+    return (dlat * dlat + dlon * dlon) ** .5 > mi
+
+def _load(path, key):
+    try:
+        with open(path) as f:
+            return json.load(f).get(key) or []
+    except (OSError, ValueError, AttributeError):
+        return []
+
+def reef_site(label):
+    """A reef's site name for the spot card: no structure, depth or source."""
+    return re.sub(r"\s*\(\d+ ft\)$", "", label.split(" · ")[0].split(": ")[0]).strip() or "Artificial reef"
+
+def nearby_structure(results, reefs_path=REEFS, habitat_path=HABITAT, rigs_path=RIGS):
+    """Give each saltwater spot the oyster reefs, seed ground, artificial reefs and platforms near it, from the
+    weekly map files: {"oyster": {mi, dir, name, n}, "seed": name, "reef": {mi, dir, name, n}, "rigs": {mi, dir, n}}.
+    Map data only: nothing here feeds the scores."""
+    oysters, seeds = _load(habitat_path, "reefs"), _load(habitat_path, "seed")
+    reefs, rigs = _load(reefs_path, "reefs"), _load(rigs_path, "rigs")
+    for r in results:
+        if r.get("fresh") or r.get("lat") is None:
+            continue
+        la, lo, out = r["lat"], r["lon"], {}
+        near = []
+        for name, _acres, polys in oysters:
+            if _bbox_far(la, lo, polys, STRUCT_OYSTER_MI):
+                continue
+            d, cdir = poly_distance(la, lo, polys)
+            if d is not None and d <= STRUCT_OYSTER_MI:
+                near.append((d, cdir, name))
+        if near:
+            d, cdir, name = min(near)
+            out["oyster"] = {"mi": round(d, 1), "dir": cdir, "name": name,
+                             "n": sum(1 for x in near if x[0] <= STRUCT_COUNT_MI["oyster"])}
+        for name, _acres, polys in seeds:
+            if not _bbox_far(la, lo, polys, 0.01) and poly_distance(la, lo, polys)[0] == 0:
+                out["seed"] = name
+                break
+        for key, pts, cap in (("reef", reefs, STRUCT_REEF_MI), ("rigs", rigs, STRUCT_RIG_MI)):
+            hits = []
+            for p in pts:
+                if abs(p[0] - la) > cap / 69 or abs(p[1] - lo) > cap / 60:
+                    continue
+                d = miles(la, lo, p[0], p[1])
+                if d <= cap:
+                    hits.append((d, p))
+            if not hits:
+                continue
+            d, p = min(hits, key=lambda h: h[0])
+            within = [h for h in hits if h[0] <= STRUCT_COUNT_MI[key]]
+            o = {"mi": round(d, 1), "dir": _compass(*_xy(la, lo, p[0], p[1])) if d >= 0.05 else ""}
+            if key == "reef":
+                o["name"] = reef_site(p[2])
+                o["n"] = len({reef_site(h[1][2]) for h in within})      # sites, not each platform in a site
+            else:
+                o["n"] = len(within)
+            out[key] = o
+        if out:
+            r["structure"] = out
+
 def _rigs(now, rigs_path, bbox, stale):
     if not stale(rigs_path):
         return
