@@ -24,7 +24,7 @@ const alertTxt=rule=>rule.type==="warn"?`Weather warnings for ${whereTxt(rule)}`
 let AL_CACHE={k:"",hits:[]};
 function alertHits(){
  const rules=getAlerts();if(!DATA||!rules.length)return[];
- const k=[DATA.generated,FC?(FC.generated||1):0,JSON.stringify(rules),getFavs().join(),getMy().length,boat(),userDepth(),TUNE_ON,COMM_ON,Math.floor(Date.now()/9e5)].join("|");
+ const k=[DATA.generated,FC?(FC.generated||1):0,JSON.stringify(rules),getFavs().join(),getMy().length,boat(),TUNE_ON,COMM_ON,Math.floor(Date.now()/9e5)].join("|");
  if(AL_CACHE.k===k)return AL_CACHE.hits;
  const hits=[],now=Date.now(),dayOk=(rule,ts)=>rule.days!=="weekend"||WEEKEND.includes(ctParts(ts).wd);
  const fmt=ts=>new Date(ts).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"}),wd=ts=>ctDay(ts)===ctDay(now)?"today":new Date(ts).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"});
@@ -89,12 +89,12 @@ function openAlerts(pre){ocEvent("open:alerts");
  draw();$("alertclose").onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()};if(d.showModal)d.showModal();else d.setAttribute("open","")}
 // ---- Phone notifications (web push): the same alerts, delivered while OceanCast is closed ----
 // Turning them on asks the browser for a push address, then saves it with a copy of this device's alert rules
-// and the settings that change their answers (starred spots, boat, depth, tuning) through oc_push_save(), with
+// and the settings that change their answers (starred spots, boat, tuning) through oc_push_save(), with
 // the site's public key and never the person's sign-in. Every hour scripts/push.js checks each copy with this
 // page's own alertHits() and sends what's new. A random key that stays on this device is the only way to change
 // or delete the copy. Off unless config.js has pushKey and a Supabase project.
 const PUSH_KEY="oc-push";
-function pushWatches(k){return["oc-alerts","la-fish-favs","boat","la-fish-depth","la-fish-tune","oc-commtune","la-fish-catches-v1","oc-myfish"].includes(k)}
+function pushWatches(k){return["oc-alerts","la-fish-favs","boat","la-fish-tune","oc-commtune","la-fish-catches-v1","oc-myfish"].includes(k)}
 function pushCfg(){const c=acctCfg(),k=String(((window.OC_CONFIG||{}).pushKey)||"").trim();return c&&/^[A-Za-z0-9_-]{87}$/.test(k)?{...c,pushKey:k}:null}
 function pushState(){try{const s=JSON.parse(localStorage.getItem(PUSH_KEY)||"null");return s&&/^[0-9a-f-]{36}$/.test(s.id)&&/^[A-Za-z0-9_-]{43}$/.test(s.key)?s:null}catch(e){return null}}
 function setPushState(s){try{if(s)localStorage.setItem(PUSH_KEY,JSON.stringify(s));else localStorage.removeItem(PUSH_KEY)}catch(e){}}
@@ -117,9 +117,9 @@ async function pushRpc(fn,body){const c=pushCfg();if(!c)throw new Error("notific
 // What the hourly job needs to answer this device's alerts the way this page does. Tuning is only sent for fish
 // that have an alert (it changes nothing else).
 function pushWatch(){
- const ids=new Set((DATA?DATA.spots:[]).filter(s=>!s.user).map(s=>s.id)),rules=getAlerts(),d=userDepth();   // the site's spots only, never your own pins
+ const ids=new Set((DATA?DATA.spots:[]).filter(s=>!s.user).map(s=>s.id)),rules=getAlerts();   // the site's spots only, never your own pins
  const w={v:1,rules,favs:getFavs().filter(x=>typeof x==="string"&&ids.has(x)).slice(0,200),boat:boat(),fish:setupFish()};
- if(d!=null)w.depth=d;if(!COMM_ON)w.comm=false;
+ if(!COMM_ON)w.comm=false;
  if(TUNE_ON){const f={},g={};for(const k of new Set(rules.filter(r=>r.type==="score").map(r=>r.sp))){if(TUNE.fish[k])f[k]=TUNE.fish[k];const G=spGroup(k);if(TUNE.group[G])g[G]=TUNE.group[G]}
   if(Object.keys(f).length||Object.keys(g).length)w.tune={fish:f,group:g}}
  return w}

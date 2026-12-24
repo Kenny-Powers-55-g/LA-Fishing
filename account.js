@@ -5,7 +5,7 @@
 const OC_BUILD_ACCOUNT="__OC_BUILD__";   // the deploy stamps this with the build id app.js checks
 // ---- Accounts (optional): sign in with an emailed link; saved spots, your own pins, the catch log
 // and settings then follow you to any device. Off unless config.js has a Supabase project. ----
-const SYNC_KEYS=["oc-windunit","oc-setup","oc-area","oc-alerts","oc-boatmode","oc-myfish","oc-myfish-asked","oc-mapfilter","la-fish-favs","la-fish-myspots","la-fish-catches-v1","oc-recent-sp","oc-theme","boat","la-fish-depth","la-fish-overlays","la-fish-mapbase","oc-nomap","la-fish-tune"];
+const SYNC_KEYS=["oc-windunit","oc-setup","oc-area","oc-alerts","oc-boatmode","oc-myfish","oc-myfish-asked","oc-mapfilter","la-fish-favs","la-fish-myspots","la-fish-catches-v1","oc-recent-sp","oc-theme","boat","la-fish-overlays","la-fish-mapbase","oc-nomap","la-fish-tune"];
 const PERSONAL_KEYS=["oc-alerts","la-fish-favs","la-fish-myspots","la-fish-catches-v1","oc-recent-sp","la-fish-tune"];
 const ACCT={sb:null,user:null,state:"idle",msg:"",applying:false,timer:null,last:null,items:{},links:[],fdata:[],shares:{},names:{}};
 const acctCfg=()=>{const c=window.OC_CONFIG||{};return c.supabaseUrl&&c.supabaseKey?c:null};

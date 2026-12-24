@@ -3,7 +3,7 @@
 //
 // Each phone or computer that switched on notifications under My alerts has a row in Supabase
 // (oc_push_devices, in supabase/setup.sql) holding a copy of its alert rules and the few settings that change
-// their answers: starred spots, boat size, depth and tuning. For each device this script loads those settings
+// their answers: starred spots, boat size and tuning. For each device this script loads those settings
 // into the page's own code and asks alertHits() (myalerts.js) what matches, exactly as the My alerts card does
 // when the app is open. Then it sends whatever is new:
 //   - at most one notification per alert, spot and day (an area alert: one a day for the whole area), and at
@@ -62,7 +62,6 @@ function deviceSettings(watch, spotIds) {
   m.set("oc-alerts", JSON.stringify(Array.isArray(w.rules) ? w.rules.slice(0, 20) : []));   // the page's cleanAlert() checks each rule
   m.set("la-fish-favs", JSON.stringify(Array.isArray(w.favs) ? w.favs.filter(x => typeof x === "string" && ID_RE.test(x) && spotIds.has(x)).slice(0, 200) : []));
   if (typeof w.boat === "string" && /^[a-z]{1,10}$/.test(w.boat)) m.set("boat", w.boat);           // the page's boat() checks the name
-  if (typeof w.depth === "number" && isFinite(w.depth) && w.depth > 0 && w.depth <= 1000) m.set("la-fish-depth", String(w.depth));
   return m;
 }
 function cleanTune(t) {

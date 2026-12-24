@@ -63,7 +63,6 @@ const NAMES = ["SP", "score", "bestWindowFor", "winTxt", "setCommunity", "setFC"
     variants[`window:${b}`] = Object.fromEntries(spots.map(s => [s.id, tryRun(() => api.bestWindowFor(s, "redfish", 36))]));
   }
   store.delete("boat");
-  store.set("la-fish-depth", "40"); variants.depth40 = each((s, k) => total(api.score(k, s, NOW))); store.delete("la-fish-depth");
   write("variants.json", variants);
 
   // Alerts and the notifications they would send, for a few kinds of device

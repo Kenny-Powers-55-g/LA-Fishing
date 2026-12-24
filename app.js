@@ -203,14 +203,6 @@ let DATA=null,FC=null,sp="redfish",sel=null;
 const ocEvent=n=>{try{if(window.ocCount)window.ocCount.event(n)}catch(e){}};
 const $=id=>document.getElementById(id);
 
-// Blank or 0 means "not set": nobody fishes at 0 ft, and a saved 0 used to drag every depth-sensitive fish to Poor.
-function userDepth(){
- const ok=v=>v!==null&&v!==""&&!isNaN(+v)&&+v>0;
- const el=$("depthIn");
- if(el&&el.value!=="")return ok(el.value)?+el.value:null;
- try{const v=localStorage.getItem("la-fish-depth");if(ok(v))return +v}catch(e){}
- return null;
-}
 // Cold fronts in the forecast for this spot, for the outlook
 function frontWatch(spot){
  const fr=(spot.fronts||[]).filter(f=>Date.parse(f.t)>Date.now()-36e5*30);
@@ -223,7 +215,7 @@ function outlook(){
  if(!f){el.innerHTML=`<h3>7-day outlook</h3><div class="note">${FC_WAIT?"Loading the 7-day forecast…":"Forecast not available yet. It appears after the next data update."}</div>`;return}
  const hr=fcHours(spot,sp,f,Date.now()-36e5,Infinity);
  if(!hr.length){el.innerHTML=`<h3>7-day outlook</h3><div class="note">Forecast is out of date. It refreshes with the next data update.</div>`;return}
- const g0=scoreC(sp,fcConditions(spot,f,0,Date.parse(f.start),userDepth()),spot.quality||{},Date.now());
+ const g0=scoreC(sp,fcConditions(spot,f,0,Date.parse(f.start)),spot.quality||{},Date.now());
  if(hr.every(x=>x.v==null&&!x.dark)&&g0.gate){el.innerHTML=`<h3>7-day outlook</h3><div class="note">${esc(g0.gate)}</div>`;return}
  const fmt=ts=>new Date(ts).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"}),byDay={};
  for(const h of hr)(byDay[ctDay(h.ts)]=byDay[ctDay(h.ts)]||[]).push(h);
@@ -1093,9 +1085,9 @@ function addMarker(s){
 // around today's best spot for their fish (with other top spots within 80 miles), instead of every spot from the deep Gulf to north Louisiana. On phones the
 // panel overlaps the bottom of the map, so leave room there.
 function startPoints(){
- const pool=DATA.spots.filter(s=>s.lat!=null&&!s.user),area=getArea(),ud=userDepth();
+ const pool=DATA.spots.filter(s=>s.lat!=null&&!s.user),area=getArea();
  let pts=area?pool.filter(s=>areaOfC(s)===area):[];
- if(pts.length<2){const top=pool.map(s=>({s,r:score(sp,s,Date.now(),ud)})).filter(x=>!x.r.gate).sort((a,b)=>b.r.total-a.r.total).slice(0,8).map(x=>x.s);
+ if(pts.length<2){const top=pool.map(s=>({s,r:score(sp,s)})).filter(x=>!x.r.gate).sort((a,b)=>b.r.total-a.r.total).slice(0,8).map(x=>x.s);
   pts=top.length?top.filter(s=>milesJS(s.lat,s.lon,top[0].lat,top[0].lon)<=80):[];         // the best spot and the good ones near it
   if(pts.length===1){const n=pool.filter(s=>s!==pts[0]&&milesJS(s.lat,s.lon,pts[0].lat,pts[0].lon)<=25);if(n.length)pts=pts.concat(n)}}
  if(pts.length<2)pts=pool;
@@ -1488,10 +1480,10 @@ function setupFish(){const f=getMyFish()[0];return f&&SP[f]?f:(SP[sp]?sp:"redfis
 function nogoNow(x){if(boat()==="none")return false;
  const B=boatNow(x,{...x.conditions,alerts:(x.alerts||[]).map(a=>a.event).join("|")});return!!(B&&!B.wait&&B.lv===0)}
 function bestCandidates(fish,area,n){
- const ud=userDepth(),tropNo=DATA&&DATA.tropical&&DATA.tropical.rank>=4,out=[];
+ const tropNo=DATA&&DATA.tropical&&DATA.tropical.rank>=4,out=[];
  for(const x of DATA.spots){
   if(x.user||!inArea(x,area)||(tropNo&&x.zone==="offshore"))continue;
-  const q=score(fish,x,Date.now(),ud);
+  const q=score(fish,x);
   if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65)||nogoNow(x))continue;
   out.push({x,v:q.total,reason:q.reason||""})}
  // Within about 2 points, the nearer spot first (measured from the chosen launch area): a 92 a mile away
@@ -1517,13 +1509,13 @@ function bbDays(){
 // Every spot in the area, scored for the chosen day: now (current score and boat verdict now), or that day's
 // best 3-hour window that ends before dark and is safe for the boat
 function bbRank(fish,area,day){
- const key=[DATA.generated,FC?(FC.generated||1):0,fish,area,day,boat(),userDepth(),Math.floor(Date.now()/9e5)].join("|");
+ const key=[DATA.generated,FC?(FC.generated||1):0,fish,area,day,boat(),Math.floor(Date.now()/9e5)].join("|");
  if(BB_CACHE.k===key)return BB_CACHE.v;
- const ud=userDepth(),A=AREAS.find(a=>a.k===area),tropNo=DATA.tropical&&DATA.tropical.rank>=4,out=[];
+ const A=AREAS.find(a=>a.k===area),tropNo=DATA.tropical&&DATA.tropical.rank>=4,out=[];
  for(const x of DATA.spots){
   if(x.user||!inArea(x,area)||(tropNo&&x.zone==="offshore"))continue;
   const mi=A&&x.lat!=null?milesJS(A.lat,A.lon,x.lat,x.lon):null;let o=null;
-  if(day==="now"){const q=score(fish,x,Date.now(),ud);if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65))continue;
+  if(day==="now"){const q=score(fish,x);if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65))continue;
    const B=boatNow(x,condFor(x)),w=FC?bestWindowFor(x,fish):null;o={x,v:q.total,reason:q.reason||"",lv:B&&!B.wait?B.lv:null,why:B&&B.why||"",win:w?winTxt(w):"",wlv:w&&!w.safe?w.lv:null}}
   else{const f=FC&&FC.spots&&FC.spots[x.id];if(!f)continue;
    const d0=ctKeyStart(day),hs=fcHours(x,fish,f,d0,d0+864e5-1),w=pickWindow(hs);if(!w)continue;
@@ -1534,7 +1526,7 @@ function bbRank(fish,area,day){
 // Used by the map pins and the spot page, so they show the same score as the list for that day.
 let DAYSC={k:"",v:{}};
 function dayScore(s,fish,day){
- const key=[FC?(FC.generated||1):0,fish,day,boat(),userDepth()].join("|");if(DAYSC.k!==key)DAYSC={k:key,v:{}};
+ const key=[FC?(FC.generated||1):0,fish,day,boat()].join("|");if(DAYSC.k!==key)DAYSC={k:key,v:{}};
  if(!(s.id in DAYSC.v)){const f=FC&&FC.spots&&FC.spots[s.id],d0=ctKeyStart(day);DAYSC.v[s.id]=f?pickWindow(fcHours(s,fish,f,d0,d0+864e5-1)):null}
  return DAYSC.v[s.id]}
 const dayLong=day=>{const t=typeof day==="string"?ctKeyStart(day)+12*36e5:+day;return ctDay(t)===ctDay(Date.now())?"Today":new Date(t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"})};
@@ -1997,11 +1989,11 @@ function setSpecies(k){if(!SP[k])return;sp=k;ocEvent("fish:"+k);
  try{localStorage.setItem("oc-recent-sp",JSON.stringify([k,...getRecent().filter(x=>x!==k)].slice(0,6)))}catch(e){}render()}
 // The spot to open on when nothing says which: the best score for this fish, in the launch area picked at
 // setup if it has one that isn't closed or the wrong water, with at least half the readings available
-function bestSpotId(k){const ud=userDepth(),area=getArea(),cand=[];
- for(const x of DATA.spots){const r=score(k,x,Date.now(),ud);if(!r.gate)cand.push({id:x.id,v:r.total-(r.coverage<.5?30:0),mine:!!area&&areaOfC(x)===area})}
+function bestSpotId(k){const area=getArea(),cand=[];
+ for(const x of DATA.spots){const r=score(k,x);if(!r.gate)cand.push({id:x.id,v:r.total-(r.coverage<.5?30:0),mine:!!area&&areaOfC(x)===area})}
  cand.sort((a,b)=>(b.mine-a.mine)||(b.v-a.v));return cand.length?cand[0].id:DATA.spots[0].id}
-function bestFor(k){let b=null,nb=null;const ud=userDepth();
- for(const x of DATA.spots){const r=score(k,x,Date.now(),ud);if(r.gate)continue;
+function bestFor(k){let b=null,nb=null;
+ for(const x of DATA.spots){const r=score(k,x);if(r.gate)continue;
   if(nogoNow(x)){if(!nb||r.total>nb.v)nb={v:r.total,s:x,nogo:true}}else if(!b||r.total>b.v)b={v:r.total,s:x}}
  return b||nb}
 function renderSpeciesBar(){
@@ -2219,16 +2211,7 @@ async function load(isRefresh){
    const el=$("panel-"+btn.dataset.panel),y=el.getBoundingClientRect().top+scrollY-($("mapcard").hidden||document.body.classList.contains("nomap")?70:innerHeight*.30);
    scrollTo({top:Math.max(0,y),behavior:"smooth"})}});
   document.querySelector('#bnav [data-nav="map"]').onclick=()=>{closeSheet();if(document.body.classList.contains("nomap"))setMapHidden(false);setMapFull(!document.body.classList.contains("mapfull"))};
-  // Depth preference
-  const dIn=$("depthIn");
-  try{const saved=localStorage.getItem("la-fish-depth");if(saved!=null&&+saved>0)dIn.value=saved;else if(saved!=null)localStorage.removeItem("la-fish-depth")}catch(e){}
-  dIn.onchange=dIn.oninput=()=>{
-   const set=dIn.value!==""&&+dIn.value>0;
-   try{if(!set)localStorage.removeItem("la-fish-depth");else localStorage.setItem("la-fish-depth",dIn.value)}catch(e){}
-   $("depthHint").textContent=!set?"Optional — used for species depth fit":`Scoring with ${dIn.value} ft`;
-   render();
-  };
-  if(dIn.value&&+dIn.value>0)$("depthHint").textContent=`Scoring with ${dIn.value} ft`;
+  try{localStorage.removeItem("la-fish-depth")}catch(e){}   // the old "Fishing depth" box, removed in v129
   // Private catch log
   $("lognew").onclick=()=>{logFormOpen(true);if(LOG_EDIT!=null)setLogEdit(null);const a=$("logSp"),b=$("logSpot");if(a&&!a.dataset.touched&&SP[sp])a.value=sp;if(b&&!b.dataset.touched&&sel)b.value=sel;
    $("logDate").value=localDate();sharePreview();baitHint();$("logwrap").scrollIntoView({behavior:"smooth",block:"start"});const c=$("logForm").querySelector(".resbtns .on");if(c)setTimeout(()=>c.focus({preventScroll:true}),300)};
@@ -2261,11 +2244,11 @@ async function load(isRefresh){
    let scoreAtLog=null,snap=null,factors=null,cond=null,na=null,est=null;
    if(spot&&isToday){
     const was=TUNE_ON;TUNE_ON=false;COMM_PLAIN=true;    // store the plain model, not a tuned one
-    let r;try{r=score(spv,spot,Date.now(),depthV??userDepth())}finally{TUNE_ON=was;COMM_PLAIN=false}
+    let r;try{r=score(spv,spot)}finally{TUNE_ON=was;COMM_PLAIN=false}
     if(!r.gate){scoreAtLog=r.total;factors=Object.fromEntries(r.rows.map(x=>[x.k,Math.round(x.v*100)/100]))}
     const C=spot.conditions||{};snap={temp:C.temp,sal:C.sal,wind:C.wind,tide:C.tide,pres:C.pres,clar:C.clar,wave:C.wave,moon:moonLabel(moonPhase())};
     // everything the score used, so this trip can be re-scored when the model improves
-    cond=condFor(spot,Date.now(),depthV??userDepth());na=(spot.quality||{}).not_applicable||[];est=(spot.quality||{}).estimated||[];
+    cond=condFor(spot);na=(spot.quality||{}).not_applicable||[];est=(spot.quality||{}).estimated||[];
    }
    const nv=id=>{const v=$(id).value;return v===""||!isFinite(+v)||+v<0?null:+v};
    const photoFile=$("logPhoto").files&&$("logPhoto").files[0];
