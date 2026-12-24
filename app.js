@@ -608,6 +608,17 @@ function seasonCal(){
 }
 // ---- Save map tiles for offline use (NOAA chart and depth shading only) ----
 const TILE_CACHE="la-fishing-tiles";
+// Tiles are fetched readable (CORS: NOAA and USGS allow it), so the browser counts their real size; the old
+// "no-cors" copies were counted at about 1 MB each against the phone's storage
+async function savedTilesInfo(){
+ if(!("caches" in window))return null;const c=await caches.open(TILE_CACHE),keys=await c.keys();let mb=null;
+ try{const e=navigator.storage&&navigator.storage.estimate&&await navigator.storage.estimate();if(e&&e.usage!=null)mb=e.usage/1e6}catch(e){}
+ return{n:keys.length,mb}}
+async function showSavedTiles(){const el=$("delmap");if(!el)return;const i=await savedTilesInfo().catch(()=>null);
+ el.hidden=!i||!i.n;if(i&&i.n)el.textContent=`Delete saved map areas (${i.n.toLocaleString()} tiles)`}
+async function deleteSavedMaps(){
+ if(!("caches" in window))return;await caches.delete(TILE_CACHE);
+ $("savemapmsg").textContent="Saved map areas deleted.";showSavedTiles()}
 async function saveMapOffline(){
  const msg=t=>{$("savemapmsg").textContent=t};
  if(!MAP||!BASELAYER||!("caches" in window))return msg("Offline maps aren't supported in this browser.");
@@ -618,10 +629,17 @@ async function saveMapOffline(){
  for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)urls.push(BASELAYER.getTileUrl({x,y,z}))}
  if(urls.length>1500)return msg(`That's ${urls.length.toLocaleString()} map tiles. Zoom in closer to the area you fish, then try again.`);
- const c=await caches.open(TILE_CACHE);let done=0,ok=0;
- const work=urls.slice(),run=async()=>{while(work.length){const u=work.pop();try{const r=await fetch(u,{mode:"no-cors"});await c.put(u,r);ok++}catch(e){}msg(`Saving map… ${++done} of ${urls.length}`)}};
+ const c=await caches.open(TILE_CACHE);let done=0,ok=0,miss=0,full=false;
+ const work=urls.slice(),run=async()=>{while(work.length&&!full){const u=work.pop();
+   try{const r=await fetch(u,{mode:"cors",credentials:"omit"});if(!r.ok){miss++}else{await c.put(u,r);ok++}}
+   catch(e){if(e&&e.name==="QuotaExceededError")full=true;else miss++}
+   msg(`Saving map… ${++done} of ${urls.length}`)}};
  await Promise.all([run(),run(),run(),run()]);
- msg(`Saved ${ok} of ${urls.length} map tiles for this area (zoom ${z0}–${z1}). They'll show with no signal.`);
+ const z=`zoom ${z0}–${z1}`;
+ if(full)msg(`The phone's storage for this site is full: saved ${ok} of ${urls.length} tiles (${z}). Delete saved map areas, or save a smaller area.`);
+ else if(!ok)msg(`Couldn't save any of the ${urls.length} map tiles (no signal, or the map server is down). Try again with a connection.`);
+ else msg(`Saved ${ok} of ${urls.length} map tiles for this area (${z}). They'll show with no signal.${miss?` ${miss} couldn't be downloaded; try again for those.`:""}`);
+ showSavedTiles();
 }
 // ---- Tropical storms (NHC): banner, map layer, and effect on offshore go / no-go ----
 const WWCOL={HWR:"#e0161b",HWA:"#ff6ec7",TWR:"#2563eb",TWA:"#f2c200"},WWTXT={HWR:"Hurricane warning",HWA:"Hurricane watch",TWR:"Tropical storm warning",TWA:"Tropical storm watch"};
@@ -720,17 +738,25 @@ function buildMySpot(m){
 function addMySpots(){
  DATA.spots=DATA.spots.filter(s=>!s.user);
  for(const m of getMy()){const s=buildMySpot(m);if(!s)continue;DATA.spots.push(s);
-  if(FC&&FC.spots&&FC.spots[s.base])FC.spots[s.id]=FC.spots[s.base];liveWeather(s)}
+  if(FC&&FC.spots&&FC.spots[s.base])FC.spots[s.id]=FC.spots[s.base];
+  const w=LIVE_WX.get(s.id);if(w&&Date.now()-w.at<LIVE_WX_MS)applyLiveWx(s,w)}
 }
+// Your own pins: the weather at the pin, asked for only when you open one (nothing about your pins leaves the
+// phone until then), at about 1 km (2 decimals; Open-Meteo's grid is coarser than that), and kept 20 minutes
+const LIVE_WX=new Map(),LIVE_WX_MS=20*6e4;
+function applyLiveWx(s,w){COND_CACHE.delete(s);Object.assign(s.conditions,w.cond);
+ const src={source:"Open-Meteo near your pin",age_min:Math.round((Date.now()-w.at)/6e4)};Object.assign(s.quality.sources=s.quality.sources||{},{wind_mph:src,cloud:src,...(w.cond.pres?{pres:src}:{})})}
 async function liveWeather(s){
+ const w0=LIVE_WX.get(s.id);if(w0&&Date.now()-w0.at<LIVE_WX_MS)return;
  try{
-  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&current=wind_speed_10m,wind_direction_10m,cloud_cover,surface_pressure&hourly=surface_pressure&past_hours=4&forecast_hours=1&wind_speed_unit=mph&timezone=GMT`);
+  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${(+s.lat).toFixed(2)}&longitude=${(+s.lon).toFixed(2)}&current=wind_speed_10m,wind_direction_10m,cloud_cover,surface_pressure&hourly=surface_pressure&past_hours=4&forecast_hours=1&wind_speed_unit=mph&timezone=GMT`);
   if(!r.ok)return;const j=await r.json(),c=j.current,h=j.hourly;
   const i=h.time.findIndex(t=>Date.parse(t+"Z")>=Date.parse(c.time+"Z")-3*36e5),d=i>=0&&h.surface_pressure[i]!=null?c.surface_pressure-h.surface_pressure[i]:null;
-  COND_CACHE.delete(s);Object.assign(s.conditions,{wind:Math.round(c.wind_speed_10m),wdir:Math.round(c.wind_direction_10m),cloud:Math.round(c.cloud_cover)});
-  if(d!=null)s.conditions.pres=d<=-1?"Falling":d>=1?"Rising":"Steady";
-  const src={source:"Open-Meteo at your pin",age_min:0};Object.assign(s.quality.sources=s.quality.sources||{},{wind_mph:src,cloud:src,pres:src});
-  if(DATA&&sel)render();
+  const cond={wind:Math.round(c.wind_speed_10m),wdir:Math.round(c.wind_direction_10m),cloud:Math.round(c.cloud_cover)};
+  if(d!=null)cond.pres=d<=-1?"Falling":d>=1?"Rising":"Steady";
+  const w={at:Date.now(),cond};LIVE_WX.set(s.id,w);
+  const cur=DATA&&DATA.spots.find(x=>x.id===s.id);if(cur)applyLiveWx(cur,w);
+  if(DATA&&sel===s.id)render();
  }catch(e){}
 }
 function saveMySpotForm(ll,depthFt){
@@ -834,7 +860,7 @@ function mapInit(){
     ()=>{$("depthinfo").textContent="Couldn't get your location (permission off or no signal)."},{enableHighAccuracy:true,timeout:15000})};
   MAP.on("click",e=>depthAt(e.latlng));
   initOverlays();
-  $("savemap").onclick=saveMapOffline;
+  $("savemap").onclick=saveMapOffline;if($("delmap")){$("delmap").onclick=deleteSavedMaps;showSavedTiles()}
   DATA.spots.forEach(addMarker);
   let mv=null;try{mv=JSON.parse(localStorage.getItem("oc-mapview")||"null")}catch(e){}
   if(mv&&isFinite(mv.lat)&&isFinite(mv.lng)&&isFinite(mv.z))MAP.setView([mv.lat,mv.lng],Math.max(4,Math.min(16,mv.z)));
@@ -984,8 +1010,11 @@ function pinPreview(){
  el.querySelector(".pp-go").onclick=()=>{if(isPhoneLayout()){document.querySelectorAll(".panel-tabs [data-panel],#bnav [data-panel]").forEach(b=>b.classList.toggle("on",b.dataset.panel==="fish"));for(const p of ["fish","log","friends"])$("panel-"+p).hidden=p!=="fish";openSheet();return}
   setMapFull(false);showPanel("fish");setTimeout(()=>$("detail").scrollIntoView({behavior:"smooth",block:"start"}),360)};
 }
-function pick(noSheet){countView();if(sel)ocEvent("spot:"+sel);render();
+function pick(noSheet){countView();
  const s=DATA&&DATA.spots.find(x=>x.id===sel);
+ if(sel)ocEvent("spot:"+(s&&s.user?"mine":sel));                // your own pins count as one: no per-pin id
+ if(s&&s.user)liveWeather(s);
+ render();
  if(MAP&&s&&s.lat!=null&&!MAP.getBounds().pad(-.1).contains([s.lat,s.lon]))MAP.panTo([s.lat,s.lon]);
  if(innerWidth<900&&!noSheet)openSheet()}
 // ---- Spot page on phones: details open on top of the list; "All spots" or the phone's back gesture closes it ----

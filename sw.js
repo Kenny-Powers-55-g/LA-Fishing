@@ -30,9 +30,14 @@ self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys().then(keys =>
       Promise.all(keys.filter(k => k !== V && k !== CDN_CACHE && k !== TILE_CACHE).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    ).then(() => self.clients.claim()).then(dropOpaqueTiles)
   );
 });
+// Map areas saved before v125 were unreadable ("opaque") copies, which browsers count at about 1 MB each against
+// the site's storage: drop them (the area can be saved again, at its real size)
+const dropOpaqueTiles = () => caches.open(TILE_CACHE).then(async c => {
+  for (const k of await c.keys()) { const r = await c.match(k); if (r && r.type === "opaque") await c.delete(k); }
+}).catch(() => {});
 
 // A saved copy handed to the page in place of a download is marked, so the page says "Saved" instead of
 // showing it as fresh. When the download then arrives, the page is told so it can swap it in.

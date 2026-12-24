@@ -87,7 +87,7 @@ setTimeout(function(){var s=document.getElementById("status");if(s&&/^Loading la
     <div class="mf-row"><span class="mf-l">Water</span><span class="seg" data-mf="water"><button type="button" data-v="all">All</button><button type="button" data-v="inshore">Inshore</button><button type="button" data-v="offshore">Offshore</button></span></div>
     <label class="mf-chk"><input type="checkbox" id="mfmine"> Only my spots (starred and my own pins)</label>
    </div>
-   <button type="button" class="t mapbtn" id="savemap">Save this area for offline</button><span class="note" id="savemapmsg" role="status"></span>
+   <button type="button" class="t mapbtn" id="savemap">Save this area for offline</button><button type="button" class="t mapbtn" id="delmap" hidden>Delete saved map areas</button><span class="note" id="savemapmsg" role="status"></span>
    <button type="button" class="morebtn" id="morebtn" aria-expanded="false" aria-controls="overlays"><span id="moretx">More layers</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
    <div class="overlays" id="overlays" hidden>
     <label class="lyr-f" hidden><input type="checkbox" data-ov="friends"> Friends' spots</label>
