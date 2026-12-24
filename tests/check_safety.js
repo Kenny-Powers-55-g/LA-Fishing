@@ -5,7 +5,7 @@ const load = require("../scripts/scoring");
 let bad = 0;
 const fail = m => { bad++; console.error("FAIL: " + m); };
 const storage = new Map([["boat", "small"]]);
-const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz"], { storage });
+const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "confLabel", "waterAccess"], { storage });
 
 // fogLevel: only a quarter mile or less counts, and it caps at caution
 if (api.fogLevel(2, 0.2) !== 1) fail("dense fog should make go into caution");
@@ -36,6 +36,29 @@ storage.set("boat", "none");
 if (api.nogoNow(rough)) fail("fishing from the bank has no boat verdict");
 storage.set("boat", "small");
 
+// Readings more than 6 hours old (the hourly update stopped): the boat verdict never says Go, and the card says
+// "Old data" instead of "Solid data". Run after the page's own first load has finished (it fails: no network here),
+// so that load doesn't go on to draw the page with this test's data.
+setTimeout(() => {
+  const gen = h => new Date(Date.now() - h * 36e5).toISOString();
+  api.setFC({ spots: { a: fc(null) } });
+  api.setDATA({ generated: gen(30), spots: [spot] });
+  const S = api.boatNow(spot, { ...spot.conditions, alerts: "" });
+  if (!S || S.lv !== 1 || !/30 hr old/.test(S.why) || !S.old) fail(`calm but 30-hour-old readings should be caution with the age, got ${JSON.stringify(S)}`);
+  if (api.confLabel(0.9) !== "Old data") fail(`30-hour-old readings should be "Old data", got ${api.confLabel(0.9)}`);
+  const R = api.boatNow(rough, { ...rough.conditions, alerts: "" });
+  if (!R || R.lv !== 0) fail(`old readings must not lift a no-go, got ${JSON.stringify(R)}`);
+  api.setDATA({ generated: gen(1), spots: [spot] });
+  const F = api.boatNow(spot, { ...spot.conditions, alerts: "" });
+  if (!F || F.lv !== 2) fail(`1-hour-old readings and calm wind should be go, got ${JSON.stringify(F)}`);
+  if (api.confLabel(0.9) !== "Solid data") fail(`fresh readings should be "Solid data", got ${api.confLabel(0.9)}`);
+  // A strong north-wind front: "coming" before it arrives, "passed" in the 6 hours after
+  const fr = h => ({ ...spot, id: "fr", conditions: {}, fronts: [{ t: new Date(Date.now() + h * 36e5).toISOString(), nwind: 22 }] });
+  const W1 = api.waterAccess(fr(8)), W2 = api.waterAccess(fr(-2));
+  if (!W1 || W1.label !== "Front coming") fail(`a front in 8 hours should be "Front coming", got ${JSON.stringify(W1)}`);
+  if (!W2 || W2.label !== "Front passed" || !/passed/.test(W2.txt)) fail(`a front 2 hours ago should be "Front passed", got ${JSON.stringify(W2)}`);
+  api.setDATA({ generated: gen(1), spots: [spot] });
+
 // Radar near a spot: the NWS service gives a pixel's colour ("R, G, B, A"), not its dBZ. These pairs are NWS
 // colours and the raw NOAA MRMS dBZ at the same place and 2-minute frame (Dec 24 2026). The old code read the red
 // number as dBZ, so light green rain (41, 214, 77) showed as a 41 dBZ storm and bright red (255, 0, 0) as nothing.
@@ -56,3 +79,4 @@ for (const px of ["NoData", "", null, "0, 0, 0, 0", "146, 139, 101, 255"])
 
 if (bad) { console.error(`${bad} safety check(s) failed`); process.exit(1); }
 console.log("safety checks passed");
+}, 50);

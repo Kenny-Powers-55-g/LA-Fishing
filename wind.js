@@ -17,7 +17,7 @@ function windTip(s){const x=windAt(s);if(!x||x.w==null)return`${esc(s.name)}: no
 function windBarSync(){
  const r=windRef(),rg=$("wbrange"),tl=$("wbtime");if(!rg||!tl)return;
  if(r){const i=windIdx(),nowI=Math.round((Date.now()-r.t0)/36e5);rg.max=r.n-1;rg.value=i;
-  const atNow=i===Math.max(0,Math.min(r.n-1,nowI));tl.textContent=atNow?"Now":new Date(r.t0+i*36e5).toLocaleString([],{weekday:"short",hour:"numeric"});
+  const atNow=i===Math.max(0,Math.min(r.n-1,nowI));tl.textContent=atNow?"Now":new Date(r.t0+i*36e5).toLocaleString([],{timeZone:CT_TZ,weekday:"short",hour:"numeric"});
   const nb=$("wbnow");if(nb)nb.hidden=atNow}
  const kt=windUnit()==="kt",cuts=kt?["under 9","9–13","13–17","17+"]:["under 10","10–15","15–20","20+"];
  const k=$("wbkey");if(k)k.innerHTML=cuts.map((c,j)=>`<span><i class="wk${j}"></i>${c}</span>`).join("")+`<span class="wb-u">${kt?"knots":"mph"}</span>`}
@@ -76,8 +76,10 @@ function waterAccess(spot){
    const d=milesJS(spot.lat,spot.lon,x.lat,x.lon);if(d<=20&&(!best||d<best.d))best={d,v,x}}
   if(best){a=best.v;from=`${best.x.name} gauge, ${Math.round(best.d)} mi away`}}
  const fr=(spot.fronts||[]).find(f=>{const h=(Date.parse(f.t)-Date.now())/36e5;return h>-6&&h<36&&(f.nwind||0)>=15});
- const front=fr?`North wind to ${fr.nwind} mph behind the front ${whenTxt(Date.parse(fr.t))} can drain the marsh fast.`:"";
- if(a==null||Math.abs(a)<0.5)return front?{lv:1,label:"Front coming",txt:front}:null;
+ const past=fr&&Date.parse(fr.t)<=Date.now();
+ const front=fr?(past?`North wind to ${fr.nwind} mph behind the front that passed ${whenTxt(Date.parse(fr.t))} can drain the marsh fast.`
+  :`North wind to ${fr.nwind} mph behind the front ${whenTxt(Date.parse(fr.t))} can drain the marsh fast.`):"";
+ if(a==null||Math.abs(a)<0.5)return front?{lv:1,label:past?"Front passed":"Front coming",txt:front}:null;
  const ft=Math.abs(a).toFixed(1),src=from?` (${from})`:"";
  if(a<=-1)return{lv:0,label:"Low water",txt:`${ft} ft below the tide table${src}. Shallow marsh, ponds and some launches may be hard to reach. ${front}`.trim()};
  if(a<0)return{lv:1,label:"Water low",txt:`${ft} ft below the tide table${src}. Shallow flats may be dry. ${front}`.trim()};
@@ -103,6 +105,10 @@ function boatNow(spot,c){
  else if(/Small Craft/i.test(al)&&lv!=null){lv=Math.min(lv,1);why="small craft advisory"+(why?", "+why:"")}
  if(/Dense Fog/i.test(al)&&lv!=null&&lv>0){lv=Math.min(lv,1);if(!/fog/.test(why))why="dense fog advisory"+(why?", "+why:"")}
  let old=false;
+ // Readings more than 6 hours old (the hourly update stopped): never "Go" on them, and say how old they are
+ const genAge=DATA&&DATA.generated?(Date.now()-new Date(DATA.generated))/6e4:0;
+ if(genAge>=STALE_MIN&&lv!=null){lv=Math.min(lv,1);old=true;why=(why?why+"; ":"")+`readings are ${ageTxt(genAge)}, check the marine forecast before you go`;
+  return{lv,why,old,boat:BOAT_SHORT[boat()]||"boat"}}
  if(!f&&lv!=null){const ws=spot.quality&&spot.quality.sources&&spot.quality.sources.wind_mph,gen=DATA&&DATA.generated?Math.max(0,(Date.now()-new Date(DATA.generated))/6e4):0,
    age=ws&&ws.age_min!=null?ws.age_min+gen:gen;old=age>=90;
   if(why)why+=(old&&!/marine warning|small craft/.test(why)?` (${ageTxt(age).replace(/ old$/," ago")})`:"")+", gusts unknown"}
@@ -120,7 +126,7 @@ function seaState(){
  const B=BOATS[boat()]||BOATS.small,S=seaSeries(f),n=S.n,t0=Date.parse(f.start),u=windUnit(),now=Date.now();
  const hasW=S.wave.some(v=>v!=null);
  const L=S.wind.map((w,i)=>fogLevel(seaLevel(B,w,S.gust[i],S.wave[i],hasW),S.fog[i]));
- const tsOf=i=>t0+i*36e5,dayKey=ts=>new Date(ts).toDateString();
+ const tsOf=i=>t0+i*36e5,dayKey=ctDay;
  let i0=0;while(i0<n-1&&tsOf(i0)<now-18e5)i0++;
  // Now, and the rest of today's daylight (or tomorrow's, after dark)
  const g0=S.gust[i0],w0=S.wind[i0];
@@ -137,7 +143,7 @@ function seaState(){
  // Best stretch of "go" hours
  const runs=[];{let a=null;for(let i=i0;i<=n;i++){if(i<n&&L[i]===2){if(a==null)a=i}else if(a!=null){runs.push([a,i]);a=null}}}
  const known=L.slice(i0).filter(x=>x!=null).length,best=runs.reduce((b,r)=>!b||r[1]-r[0]>b[1]-b[0]?r:b,null);
- const tm=ts=>new Date(ts).toLocaleTimeString([],{hour:"numeric"}),dn=ts=>new Date(ts).toLocaleDateString([],{weekday:"short"});
+ const tm=ts=>new Date(ts).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"}),dn=ts=>new Date(ts).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"});
  let stretch;
  if(best&&best[1]-best[0]>=known-1&&known>24)stretch="Calm enough for this boat for the whole forecast.";
  else if(best&&best[1]-best[0]>=3){const a=tsOf(best[0]),z=tsOf(best[1]);
@@ -154,9 +160,9 @@ function seaState(){
   const dl=d.all.filter(i=>lightNow(spot,tsOf(i))!=="Night"),ix=dl.length?dl:d.all,lv=lvOf(ix);
   const ws=pickI(S.wind,ix),gs=pickI(S.gust,ix).filter(x=>x!=null),wv=pickI(S.wave,ix);
   const gmax=gs.length?Math.max(...gs):null,wmax=Math.max(...ws.filter(x=>x!=null),0);
-  const name=di===0&&d.k===dayKey(now)?"Today":new Date(d.ts).toLocaleDateString([],{weekday:"short"});
-  const hrs=d.all.filter(i=>new Date(tsOf(i)).getHours()%3===0).map(i=>{const ts=tsOf(i),w=S.wind[i],g=S.gust[i],h=S.wave[i],p=S.per[i];
-   return`<div class="ww-h${L[i]!=null?" l"+L[i]:""}${lightNow(spot,ts)==="Night"?" night":""}"><span>${new Date(ts).toLocaleTimeString([],{hour:"numeric"})}</span>
+  const name=di===0&&d.k===dayKey(now)?"Today":new Date(d.ts).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"});
+  const hrs=d.all.filter(i=>ctHour(tsOf(i))%3===0).map(i=>{const ts=tsOf(i),w=S.wind[i],g=S.gust[i],h=S.wave[i],p=S.per[i];
+   return`<div class="ww-h${L[i]!=null?" l"+L[i]:""}${lightNow(spot,ts)==="Night"?" night":""}"><span>${new Date(ts).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"})}</span>
     <span>${windArrow(S.dir[i])} ${S.dir[i]!=null?windCompass(S.dir[i]):""}</span><span>${w==null?"–":wspd(w)}${g!=null&&w!=null&&g>=w+5?` <small>g ${wspd(g)}</small>`:""}</span>
     <span>${h!=null?ftTxt(h):""}${p?` <small>${p}s</small>`:""}</span></div>`}).join("");
   const open=di===0;
@@ -175,7 +181,7 @@ function seaState(){
   for(let i=i0;i<n;i++){if(S.wind[i]!=null&&S.gust[i]!=null)seg.push(i);else flush()}flush()}
  const bg=runs.map(([a,z])=>`<rect x="${X(a).toFixed(1)}" y="${P.t}" width="${Math.max(1,X(z-1)-X(a)).toFixed(1)}" height="${ih}" class="ww-go"/>`).join("")
   +(()=>{let o="",a=null;for(let i=i0;i<=n;i++){if(i<n&&L[i]===0){if(a==null)a=i}else if(a!=null){o+=`<rect x="${X(a).toFixed(1)}" y="${P.t}" width="${Math.max(1,X(i-1)-X(a)).toFixed(1)}" height="${ih}" class="ww-nogo"/>`;a=null}}return o})();
- let grid="";for(let i=i0+1;i<n;i++){const d=new Date(tsOf(i));if(d.getHours()===0)grid+=`<line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${P.t}" y2="${P.t+ih}" class="ww-grid"/>${X(i)+30<W-P.r-14?`<text x="${(X(i)+4).toFixed(1)}" y="${P.t-5}" class="ww-t">${d.toLocaleDateString([],{weekday:"short"})}</text>`:""}`}
+ let grid="";for(let i=i0+1;i<n;i++){const d=new Date(tsOf(i));if(ctHour(tsOf(i))===0)grid+=`<line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${P.t}" y2="${P.t+ih}" class="ww-grid"/>${X(i)+30<W-P.r-14?`<text x="${(X(i)+4).toFixed(1)}" y="${P.t-5}" class="ww-t">${d.toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"})}</text>`:""}`}
  const yl=[0,.5,1].map(k=>`<text x="${P.l-6}" y="${(yW(mxW*k)+4).toFixed(1)}" class="ww-t" text-anchor="end">${Math.round(mxW*k)}</text>`+(hasW?`<text x="${W-P.r+6}" y="${(yH(mxH*k)+4).toFixed(1)}" class="ww-t">${Math.round(mxH*k)}</text>`:"")).join("");
  const svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wind and wave forecast for the next 7 days">${bg}${grid}
   <line x1="${P.l}" x2="${W-P.r}" y1="${P.t+ih}" y2="${P.t+ih}" class="ww-grid"/>${band}

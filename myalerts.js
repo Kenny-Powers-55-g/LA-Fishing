@@ -26,8 +26,8 @@ function alertHits(){
  const rules=getAlerts();if(!DATA||!rules.length)return[];
  const k=[DATA.generated,FC?(FC.generated||1):0,JSON.stringify(rules),getFavs().join(),getMy().length,boat(),userDepth(),TUNE_ON,COMM_ON,Math.floor(Date.now()/9e5)].join("|");
  if(AL_CACHE.k===k)return AL_CACHE.hits;
- const hits=[],now=Date.now(),dayOk=(rule,ts)=>rule.days!=="weekend"||WEEKEND.includes(new Date(ts).getDay());
- const fmt=ts=>new Date(ts).toLocaleTimeString([],{hour:"numeric"}),wd=ts=>new Date(ts).toDateString()===new Date(now).toDateString()?"today":new Date(ts).toLocaleDateString([],{weekday:"short"});
+ const hits=[],now=Date.now(),dayOk=(rule,ts)=>rule.days!=="weekend"||WEEKEND.includes(ctParts(ts).wd);
+ const fmt=ts=>new Date(ts).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"}),wd=ts=>ctDay(ts)===ctDay(now)?"today":new Date(ts).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"});
  for(const rule of rules)for(const spot of alertSpots(rule)){
   if(rule.type==="warn"){if(spot.alerts&&spot.alerts.length)hits.push({rule,spot,kind:"warn",sp:sp,ts:now,txt:`${spot.alerts.map(a=>a.event).join(", ")} at ${spot.name}`});continue}
   const r=score(rule.sp,spot);
@@ -35,7 +35,7 @@ function alertHits(){
   const f=FC&&FC.spots&&FC.spots[spot.id];if(!f||!f.temp)continue;
   // Weekend alerts look ahead through the coming Sunday; others two days. Only daylight windows that are
   // safe for the person's boat count.
-  const sun=new Date(now);sun.setHours(23,59,0,0);sun.setDate(sun.getDate()+((7-sun.getDay())%7));
+  const sun=new Date(ctMidnight(now,(7-ctParts(now).wd)%7)+(23*60+59)*6e4);
   const hs=fcHours(spot,rule.sp,f,now,rule.days==="weekend"?Math.max(sun.getTime(),now+48*36e5):now+48*36e5);
   for(let i=0;i+2<hs.length;i++){const w=hs.slice(i,i+3);if(w.some(x=>x.v==null||x.lv!=null&&x.lv<2)||w[2].ts-w[0].ts!==72e5||!dayOk(rule,w[0].ts))continue;
    const avg=Math.round((w[0].v+w[1].v+w[2].v)/3);

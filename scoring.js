@@ -46,6 +46,19 @@ const bdepth=(w,band)=>({k:"bdepth",l:"Water depth here",w,f:v=>trap(v,band),t:v
 // Closed seasons. `closed` is the same dates every year: one window [[m,d],[m,d]] or a list of windows.
 // `dated` (from SEASON_RULES, after the fish list) holds closures that are set one season at a time.
 const CT_DAY=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago"});
+// Louisiana time. Forecast days, hours and clock times are Louisiana's whatever time zone the phone is set to, so a
+// traveller (or a phone left on another zone) sees the same "Today", "best 6-9 AM" and hour chart as everyone else.
+const CT_TZ="America/Chicago",CT_WD={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6},
+ CT_PARTS=new Intl.DateTimeFormat("en-US",{timeZone:CT_TZ,hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",weekday:"short"});
+function ctParts(ts=Date.now()){const o={};for(const p of CT_PARTS.formatToParts(ts))o[p.type]=p.value;
+ return{y:+o.year,mo:+o.month,d:+o.day,h:+o.hour%24,mi:+o.minute,wd:CT_WD[o.weekday]}}
+const ctHour=ts=>ctParts(ts).h,ctDay=ts=>CT_DAY.format(ts);   // ctDay: "2026-12-24", Louisiana's date
+// When Louisiana's day starts: the day of ts, or `add` days later (06:00 UTC is midnight CST or 1 AM CDT)
+// When the Louisiana day named by a ctDay key ("2026-12-24") starts
+const ctKeyStart=k=>ctMidnight(Date.UTC(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10),12));
+function ctMidnight(ts=Date.now(),add=0){const p=ctParts(ts),g=Date.UTC(p.y,p.mo-1,p.d+add,6),q=ctParts(g);return g-(q.h*60+q.mi)*6e4}
+// True when the phone's clock isn't on Louisiana time right now (the page then says times are Louisiana's)
+const ctOther=(ts=Date.now())=>{const p=ctParts(ts),d=new Date(ts);return p.h!==d.getHours()||p.mi!==d.getMinutes()};
 function closedNow(p,ts=Date.now()){
  if(p.dated){const day=CT_DAY.format(ts);for(const r of p.dated)if(day>=r.from&&day<=r.to)return`Closed season (${r.txt}). Release only. Verify with ${r.src}`}
  if(!p.closed)return null;const[,mo,da]=CT_DAY.format(ts).split("-").map(Number),n=mo*100+da;
@@ -822,10 +835,10 @@ function moonAlt(ts,lat,lon){
  const H=RAD*(280.16+360.9856235*d)+RAD*lon-ra,phi=RAD*lat;
  return Math.asin(Math.sin(phi)*Math.sin(dec)+Math.cos(phi)*Math.cos(dec)*Math.cos(H))/RAD;
 }
-// Moon transit, underfoot, rise and set from a few hours before local midnight to after the next one.
+// Moon transit, underfoot, rise and set from a few hours before Louisiana midnight to after the next one.
 const MOONC={};
 function moonEvents(spot,ts){
- const d=new Date(ts);d.setHours(0,0,0,0);const day0=d.getTime(),key=spot.id+"|"+day0;
+ const day0=ctMidnight(ts),key=spot.id+"|"+day0;
  if(MOONC[key])return MOONC[key];
  const ev=[],step=6e5,H0=-0.45;   // rise/set altitude incl. refraction and parallax
  let t=day0-3*36e5,a0=moonAlt(t-step,spot.lat,spot.lon),a1=moonAlt(t,spot.lat,spot.lon);
@@ -867,8 +880,8 @@ function windCompass(deg){
 const SOLN={over:"Major · moon overhead",under:"Major · moon underfoot",rise:"Minor · moonrise",set:"Minor · moonset"};
 function solunarTimes(spot,ts=Date.now()){
  if(spot.lat==null||spot.lon==null)return null;
- const today=new Date(ts).toDateString();
- const fmt=t=>(new Date(t).toDateString()===today?"":new Date(t).toLocaleDateString([],{weekday:"short"})+" ")+new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+ const today=ctDay(ts);
+ const fmt=t=>(ctDay(t)===today?"":new Date(t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"})+" ")+new Date(t).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"});
  return[...solunarWindows(spot,ts),...solunarWindows(spot,ts+864e5)]
   .filter((w,i,a)=>w.to>=ts&&w.from<ts+864e5&&a.findIndex(x=>Math.abs(x.at-w.at)<9e5)===i)
   .map(w=>({label:SOLN[w.k],fromTxt:fmt(w.from),toTxt:fmt(w.to),active:ts>=w.from&&ts<=w.to}));
@@ -1013,7 +1026,7 @@ function pickWindow(hs){
   wins.push({v:Math.round((w[0].v+w[1].v+w[2].v)/3),from:w[0].ts,to:w[0].ts+3*36e5,lv:lvs.length?Math.min(...lvs):null})}
  if(!wins.length)return null;
  const safe=wins.filter(w=>w.lv==null||w.lv===2),pool=safe.length?safe:wins,best=pool.reduce((a,b)=>b.v>a.v?b:a);
- const top=wins.reduce((a,b)=>b.v>a.v?b:a),day=new Date(best.from).toDateString(),same=pool.filter(w=>new Date(w.from).toDateString()===day);
+ const top=wins.reduce((a,b)=>b.v>a.v?b:a),day=ctDay(best.from),same=pool.filter(w=>ctDay(w.from)===day);
  // steady only when the boat-safe windows run on without a gap (a no-go stretch in the middle isn't "steady all day")
  const run=same.every((w,i)=>!i||w.from-same[i-1].from===36e5);
  const lo=Math.min(...same.map(w=>w.v)),steady=run&&same.length>=3&&best.v-lo<=3?{from:same[0].from,to:same[same.length-1].to,lo,hi:best.v}:null;
@@ -1024,7 +1037,7 @@ function bestWindowFor(spot,spId,hours=36){
 }
 // "Sat 6–9 AM", or "Sat 6 AM–5 PM (steady)", plus a warning when even the best window is rough for the boat
 function winTxt(w,withDay=true){
- const d=t=>new Date(t).toLocaleDateString([],{weekday:"short"}),h=t=>new Date(t).toLocaleTimeString([],{hour:"numeric"});
+ const d=t=>new Date(t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"}),h=t=>new Date(t).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"});
  const r=w.steady?`${h(w.steady.from)}–${h(w.steady.to)}, steady`:`${h(w.from)}–${h(w.to)}`;
  return(withDay?d(w.from)+" ":"")+r+(w.safe?"":`, ${LV_TXT[w.lv??1].toLowerCase()} for your boat`)}
 function milesJS(la1,lo1,la2,lo2){const r=Math.PI/180,a=Math.sin((la2-la1)*r/2)**2+Math.cos(la1*r)*Math.cos(la2*r)*Math.sin((lo2-lo1)*r/2)**2;return 3959*2*Math.asin(Math.sqrt(a))}

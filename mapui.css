@@ -353,7 +353,10 @@ body.nv-calm.nv-keyon .hud{display:flex!important}
 @media(min-width:900px){.nv-exp{display:none!important}}
 .nv-pt:focus{box-shadow:none!important}
 /* phones: the header status stays short (the map's age chip already warns about old readings) */
-@media(max-width:899px){#status{letter-spacing:.06em!important}#status span[style]{display:none}}
+#status .st-short{display:none}
+#status .st-warn.r{color:#ff9b93}#status .st-warn.o{color:var(--accent-on-brand)}
+@media(max-width:899px){#status{letter-spacing:.06em!important}#status .st-warn .st-long{display:none!important}#status .st-warn .st-short{display:inline}
+ #status.warn .st-age{display:none}#status .st-warn.r~.st-warn.o{display:none}}
 /* the tabs over the list fit the panel on one line */
 .nv-seg button{white-space:nowrap}
 @media(min-width:900px){.nvb .nv-seg button{padding:8px 10px}.nvb .nv-all{padding:8px 2px}}
@@ -416,3 +419,6 @@ body.nv-calm.nv-keyon .hud{display:flex!important}
 /* Keyboard focus stays visible on the map's floating buttons and the spot cards (their rules above drop shadows) */
 .fabs .fab:focus-visible{box-shadow:inset 0 0 0 3px var(--focus)!important}
 .bb-row:focus-visible,.nvb #bblist .bb-row:focus-visible{box-shadow:var(--focus-ring)!important}
+/* the data line on the score card: light text on its dark background in both themes */
+#detail .big .conf{color:var(--con-mu)!important}
+#detail .big .conf.stale,#detail .big .conf.old{color:var(--accent-on-brand)!important}

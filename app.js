@@ -45,7 +45,7 @@ function tideChart(spot,now=Date.now()){
  const X=t=>(t-t0)/(t1-t0)*W,Y=v=>P+(H-2*P)*(1-(v-lo)/rg);
  const d=pts.map((p,i)=>`${i?"L":"M"}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join("");
  const lab=ex.filter(x=>x.t>t0+18e5&&x.t<t1-18e5).map(x=>{const y=Y(x.v),up=x.type==="H";
-  return`<circle cx="${X(x.t).toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="var(--ac)"/><text x="${X(x.t).toFixed(1)}" y="${(up?y-6:y+14).toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--mu)">${up?"H":"L"} ${new Date(x.t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</text>`}).join("");
+  return`<circle cx="${X(x.t).toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="var(--ac)"/><text x="${X(x.t).toFixed(1)}" y="${(up?y-6:y+14).toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--mu)">${up?"H":"L"} ${new Date(x.t).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"})}</text>`}).join("");
  const nv=lvl(now),nx=X(now);
  return`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Predicted tide for the next 30 hours" style="width:100%;height:auto;display:block;margin:4px 0 8px">
   <path d="${d}L${W} ${H}L0 ${H}Z" fill="var(--ac)" opacity=".12"/><path d="${d}" fill="none" stroke="var(--ac)" stroke-width="2"/>
@@ -61,7 +61,7 @@ function visText(c,q){
 // River gauge summary for spots fed by the Mississippi or Atchafalaya
 function riverPanel(spot){
  const g=spot.river&&DATA.rivers&&DATA.rivers[spot.river];if(!g)return"";
- const fs=g.levels&&(g.levels.minor||g.levels.action),wd=t=>new Date(t).toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"});
+ const fs=g.levels&&(g.levels.minor||g.levels.action),wd=t=>new Date(t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short",month:"short",day:"numeric"});
  const line=x=>`<b>${esc(x.name)}</b>: ${x.stage} ft${x.d24!=null?(Math.abs(x.d24)<0.05?", steady over 24 h":`, ${x.d24>0?"up":"down"} ${Math.abs(x.d24).toFixed(1)} ft in 24 h`):""}${x.flow_kcfs?` · ${x.flow_kcfs.toLocaleString()}k cfs`:""}`;
  let h=`<div class="spotnote river"><div>${line(g)}${fs?` · flood stage ${fs} ft`:""}</div>`;
  if(g.crest)h+=`<div class="note">Forecast high ${(+g.crest.stage).toFixed(1)} ft on ${wd(g.crest.time)}.</div>`;
@@ -181,7 +181,7 @@ function readHash(){
  if(m&&isFish(m[1])&&(!DATA||DATA.spots.some(s=>s.id===m[2]))){sp=m[1];sel=m[2];return true}
  return false;
 }
-function writeHash(){const h=`#${sp}/${sel}`;if(location.hash!==h)try{history.replaceState(null,"",h)}catch(e){}
+function writeHash(){const h=`#${sp}/${sel}`;if(location.hash!==h)try{history.replaceState(history.state||{oc:1},"",h)}catch(e){}
  try{localStorage.setItem("oc-last",JSON.stringify({sp,sel}))}catch(e){}}
 // One score scale everywhere (colour-blind-safe, slate to green): SCN = class 0-3; col = readable text colour
 // for numbers, dials and bars; badges and pins use data-s="0..3" for their fill and ink.
@@ -225,20 +225,20 @@ function outlook(){
  if(!hr.length){el.innerHTML=`<h3>7-day outlook</h3><div class="note">Forecast is out of date. It refreshes with the next data update.</div>`;return}
  const g0=scoreC(sp,fcConditions(spot,f,0,Date.parse(f.start),userDepth()),spot.quality||{},Date.now());
  if(hr.every(x=>x.v==null&&!x.dark)&&g0.gate){el.innerHTML=`<h3>7-day outlook</h3><div class="note">${esc(g0.gate)}</div>`;return}
- const fmt=ts=>new Date(ts).toLocaleTimeString([],{hour:"numeric"}),byDay={};
- for(const h of hr)(byDay[new Date(h.ts).toDateString()]=byDay[new Date(h.ts).toDateString()]||[]).push(h);
+ const fmt=ts=>new Date(ts).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"}),byDay={};
+ for(const h of hr)(byDay[ctDay(h.ts)]=byDay[ctDay(h.ts)]||[]).push(h);
  const list=Object.values(byDay).map(pickWindow).filter(Boolean);
  if(!list.length){el.innerHTML=`<h3>7-day outlook</h3><div class="note">Not enough forecast data.</div>`;return}
  // Best day: the best window the boat can go out in, if any day has one
  const pool=list.some(d=>d.safe)?list.filter(d=>d.safe):list,best=pool.reduce((a,b)=>b.v>a.v?b:a);
- const wd=ts=>new Date(ts).toLocaleDateString([],{weekday:"short",month:"numeric",day:"numeric"});
- el.innerHTML=`<h3>7-day outlook: ${SP[sp].name} at ${esc(spot.name)}</h3>
-  <p class="o7-best">${best.safe?"Best day":"Best scores (rough for your boat)"}: <b>${new Date(best.from).toLocaleDateString([],{weekday:"long"})}, ${esc(winTxt(best,false))}</b> (${best.v})</p>${frontWatch(spot)}`+
+ const wd=ts=>new Date(ts).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short",month:"numeric",day:"numeric"});
+ el.innerHTML=`<h3>7-day outlook: ${SP[sp].name} at ${esc(spot.name)}</h3>${tzNote()}
+  <p class="o7-best">${best.safe?"Best day":"Best scores (rough for your boat)"}: <b>${new Date(best.from).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"})}, ${esc(winTxt(best,false))}</b> (${best.v})</p>${frontWatch(spot)}`+
   list.map((d,i)=>{const day=Object.values(byDay).find(a=>dayKey(a[0].ts)===dayKey(d.from)),lit=day.filter(h=>h.v!=null),S=seaSeries(f),t0=Date.parse(f.start);
    const spk=lit.length>1?`<svg class="o7-sp" viewBox="0 0 72 24" aria-hidden="true"><polyline points="${lit.map((h,j)=>`${(j/(lit.length-1)*72).toFixed(1)},${(24-Math.max(0,h.v-40)/60*22).toFixed(1)}`).join(" ")}" fill="none" stroke="${col(d.v)}" stroke-width="2"/></svg>`:"";
    const wv=day.filter(h=>!h.dark).map(h=>S.wind[Math.round((h.ts-t0)/36e5)]).filter(v=>v!=null);
-   const start=new Date(new Date(d.from).getFullYear(),new Date(d.from).getMonth(),new Date(d.from).getDate()).getTime();
-   return`<button type="button" class="o7${i>=4?" dim":""}" data-hsday="${start}"><span class="o7-d">${new Date(d.from).toLocaleDateString([],{weekday:"short"})} ${new Date(d.from).getDate()}</span>${spk}<span class="o7-w">${esc(winTxt(d,false))}${wv.length?`<span class="note"> · wind ${spdRange(wv.map(v=>v))} ${windUnit()}</span>`:""}</span><b class="score" data-s="${SCN(d.v)}">${d.v}</b>${boatChip(d.lv,true)}</button>`}).join("")+
+   const start=ctMidnight(d.from);
+   return`<button type="button" class="o7${i>=4?" dim":""}" data-hsday="${start}"><span class="o7-d">${new Date(d.from).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"})} ${ctParts(d.from).d}</span>${spk}<span class="o7-w">${esc(winTxt(d,false))}${wv.length?`<span class="note"> · wind ${spdRange(wv.map(v=>v))} ${windUnit()}</span>`:""}</span><b class="score" data-s="${SCN(d.v)}">${d.v}</b>${boatChip(d.lv,true)}</button>`}).join("")+
   `<div class="note" style="margin-top:8px">Best 3-hour window each day that ends before dark and stays within the wind and wave limits for your boat (when none does, it says so). Wind, rain, pressure and tides are forecasts, and later days are less reliable (faded). ${spot.zone==="offshore"?"Sea temperature, waves and current are model forecasts.":"Water temperature is estimated from the air-temperature forecast; salinity and water level are held at today's values."}</div>`;
 }
 let MAP=null,MK={};
@@ -289,7 +289,7 @@ async function photoList(){
  return{passes,stack:(ph.stack||[]).map(i=>passes[i]).filter(Boolean)};
 }
 const passLabel=p=>{const seen=p.clear+p.cloud,cl=seen>0?p.cloud/seen:0;
- return`${new Date(p.date+"T12:00:00Z").toLocaleDateString([],{month:"short",day:"numeric"})} · ${p.src.who}${cl>=.5?" · cloudy":cl>=.15?" · some cloud":""}`};
+ return`${new Date(p.date+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})} · ${p.src.who}${cl>=.5?" · cloudy":cl>=.15?" · some cloud":""}`};
 function photoLayer(list){                       // list is bottom first: the last pass is drawn on top
  const g=L.layerGroup();
  for(const p of list)
@@ -299,7 +299,7 @@ function photoLayer(list){                       // list is bottom first: the la
 async function setPhoto(S,req){
  const note=$("satnote"),pl=await photoList();if(req!==SATREQ)return;
  if(!pl||!pl.stack.length){note.textContent="No recent satellite photo covers the Louisiana coast right now. Try again later.";return}
- const{passes,stack}=pl,days=stack.map(p=>p.date).sort(),fmt=d=>new Date(d+"T12:00:00Z").toLocaleDateString([],{month:"short",day:"numeric"});
+ const{passes,stack}=pl,days=stack.map(p=>p.date).sort(),fmt=d=>new Date(d+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"});
  note.innerHTML=`${S.n}s, 30 m: <select id="satpass" aria-label="Which satellite pass"><option value="">Best of ${fmt(days[0])}–${fmt(days[days.length-1])} (${stack.length} passes)</option>${passes.map((p,i)=>`<option value="${i}">${esc(passLabel(p))}</option>`).join("")}</select> ${S.tips}`;
  SATLAYER=photoLayer(stack);
  $("satpass").onchange=e=>{if(req!==SATREQ)return;if(SATLAYER)MAP.removeLayer(SATLAYER);
@@ -315,7 +315,7 @@ async function setSat(k){
   if(!date)continue;
   SATLAYER=L.tileLayer(`${GIBS}/${src.id}/default/${date}/${src.tms}/{z}/{y}/{x}.png`,{opacity:.75,maxNativeZoom:7,maxZoom:16,attribution:"Imagery: NASA GIBS"}).addTo(MAP);
   const age=Math.round((Date.parse(satDate(0))-Date.parse(date))/864e5);
-  note.textContent=`${S.n} from ${src.who}, ${new Date(date+"T12:00:00Z").toLocaleDateString([],{month:"short",day:"numeric"})}${age>1?` (${age} days old)`:""}. ${S.tips}`;
+  note.textContent=`${S.n} from ${src.who}, ${new Date(date+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})}${age>1?` (${age} days old)`:""}. ${S.tips}`;
   return;
  }
  note.textContent=`No recent ${S.n.toLowerCase()} image covers the Louisiana coast right now (clouds or a satellite delay). Try again later.`;
@@ -678,7 +678,7 @@ async function depthAt(ll){
 const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",oysters:"habitat.json",grass:"grass.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
 const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",color03:"#1aa5c8",color1:"#3c9a3c",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a",launch:"#e8edf2"};
 async function ovData(f){if(!(f in OVDATA))OVDATA[f]=fetch(dataPath(f)+"?t="+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null).then(d=>d&&deepClean(d)).catch(()=>null);return OVDATA[f]}
-const ovDate=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleDateString([],{month:"short",day:"numeric"})};
+const ovDate=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})};
 async function buildOverlay(k){
  if(k==="depth")return depthOverlay();
  if(k==="wind")return{layer:L.layerGroup(),note:"Wind forecast: pins show wind, not scores. Turn it off to see scores again."};
@@ -800,7 +800,7 @@ async function radarNear(spot){
 // ---- Tidal current at the nearest NOAA current station ----
 function currentPanel(spot){
  const c=spot.current;if(!c)return"";
- const tf=t=>new Date(t).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}),now=Date.now();
+ const tf=t=>new Date(t).toLocaleString([],{timeZone:CT_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}),now=Date.now();
  const nxt=(c.events||[]).filter(e=>Date.parse(e.t)>now).slice(0,4);
  const word=e=>e.type==="slack"?"Slack":e.type==="flood"?`Max flood ${Math.abs(e.v)} kt`:`Max ebb ${Math.abs(e.v)} kt`;
  return`<h3 style="margin-top:4px">Tidal current</h3><div class="solunar"><span style="outline:2px solid var(--ac)"><b>${c.dir}</b> ${Math.abs(c.now).toFixed(1)} kt now</span>${nxt.map(e=>`<span><b>${word(e)}</b> ${tf(e.t)}</span>`).join("")}</div>
@@ -822,7 +822,7 @@ function deadzoneOverlay(d){
  const R=L.svg(),ls=[...(d.areas||[]).map(r=>L.polygon(r,{renderer:R,color:"#8e44ad",weight:1.5,fillOpacity:.25,interactive:false})),
   ...(d.lines||[]).map(p=>L.polyline(p,{renderer:R,color:"#8e44ad",weight:2,interactive:false}))];
  if(!ls.length)return{layer:null,note:"no survey data"};
- const yr=d.year,cur=yr===new Date().getFullYear();
+ const yr=d.year,cur=yr===ctParts().y;
  return{layer:L.layerGroup(ls),note:`<span class="legendline" style="border-color:#8e44ad"></span>low bottom oxygen${yr?`, ${/LUMCON/.test(d.source||"")?"LSU-LUMCON cruise":"NOAA survey"} ${yr}`:""}${cur?"":" (not this year's: shows where it usually forms)"} · forms each summer, gone by fall`};
 }
 // ---- Compare spots side by side ----
@@ -859,8 +859,8 @@ function compareSpots(){
 // ---- Season calendar ----
 function seasonCal(){
  const el=$("seasonbody");if(!el||el.dataset.done===sp)return;el.dataset.done=sp;
- const m=new Date().getMonth(),shade=v=>v==null?"transparent":`color-mix(in srgb, var(--g) ${Math.round(v*100)}%, var(--bg))`;
- const closedIn=(p,mi)=>{if(!p.closed&&!p.dated)return false;const now=new Date(),y=now.getFullYear()+(mi<now.getMonth()?1:0);   // the next 12 months
+ const m=ctParts().mo-1,shade=v=>v==null?"transparent":`color-mix(in srgb, var(--g) ${Math.round(v*100)}%, var(--bg))`;
+ const closedIn=(p,mi)=>{if(!p.closed&&!p.dated)return false;const now=ctParts(),y=now.y+(mi<now.mo-1?1:0);   // the next 12 months
   return[1,15,28].some(d=>closedNow(p,new Date(y,mi,d).getTime()))};
  let lastZ="",h=`<table class="scal"><tr><th></th>${MON.map((x,i)=>`<th${i===m?' class="now"':""}>${x[0]}</th>`).join("")}</tr>`;
  for(const [k,p] of Object.entries(SP)){const z=p.zone||"inshore",w=seasonOf(k);if(!w)continue;
@@ -927,7 +927,7 @@ function tropOverlay(d){
    .bindTooltip(`${esc(s.type)} ${esc(s.name)}${tau?` · +${Math.round(tau)} h${when?" ("+esc(String(when))+")":""}`:" · now"}${kt?` · ${Math.round(kt*1.151)} mph`:""}`));
  }
  if(!ls.length)return{layer:null,note:"no active storms or Gulf outlook areas right now"};
- return{layer:L.layerGroup(ls),note:`${(d.storms||[]).length?`<span class="legendline" style="border-color:#3a3a3a"></span>forecast cone (NHC)`:""}${(d.outlook||[]).length?` <span class="legendline" style="border-color:#f08d45;border-top-style:dashed"></span>7-day outlook`:""}, ${ovDate(d.generated)} ${new Date(d.generated).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}`};
+ return{layer:L.layerGroup(ls),note:`${(d.storms||[]).length?`<span class="legendline" style="border-color:#3a3a3a"></span>forecast cone (NHC)`:""}${(d.outlook||[]).length?` <span class="legendline" style="border-color:#f08d45;border-top-style:dashed"></span>7-day outlook`:""}, ${ovDate(d.generated)} ${new Date(d.generated).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"})}`};
 }
 function tropBanner(){
  const el=$("tropbar"),t=DATA&&DATA.tropical;if(!el)return;
@@ -1050,7 +1050,7 @@ function removeMySpot(id){
  DATA.spots=DATA.spots.filter(s=>s.id!==id);if(sel===id)sel=bestSpotId(sp);render();
 }
 function regsHTML(spId,spot){
- const p=SP[spId],R=regFor(spId,spot),fresh=FRESH_SP.has(spId),cl=closedNow(p),chk=new Date(REGS_CHECKED+"T12:00:00").toLocaleDateString([],{month:"short",day:"numeric",year:"numeric"});
+ const p=SP[spId],R=regFor(spId,spot),fresh=FRESH_SP.has(spId),cl=closedNow(p),chk=new Date(REGS_CHECKED+"T12:00:00").toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric",year:"numeric"});
  const src=`<a href="${fresh?REG_SRC.fresh:REG_SRC.salt}" target="_blank" rel="noopener">LDWF ${fresh?"2026 regulations":"saltwater limits"}</a>`;
  if(spId==="crab")return`<div class="regs"><b>Rules</b><p class="note">12 dozen (144) per person a day and in possession. No recreational size limit. Egg-bearing (sponge) females must go back right away. Up to 10 traps per licensed person, each tagged with your license number and floated. No baiting, checking or pulling traps from ½ hour after sunset to ½ hour before sunrise. A fishing license is required, even for nets and lines.</p><p class="note">Most Februaries LDWF closes a few areas to crab traps for about two weeks to clear out lost traps; nets and lines stay legal. Check before you set traps then.</p><p class="note">Check ${src}, checked ${chk}.</p></div>`;
  if(!R)return`<div class="regs"><b>Size and bag limits</b><p class="note">${esc(p.name)} isn't in LDWF's 2026 table, so Louisiana sets no size or bag limit for it.${p.zone==="offshore"||spId==="crab"?" Federal rules can apply past state waters; check NOAA Fisheries.":""} Checked ${chk}: ${src}.</p></div>`;
@@ -1255,10 +1255,16 @@ const OVL=[];let OVL_SKIP=0;
 const ovlTop=()=>OVL.length?OVL[OVL.length-1].k:null;
 function ovlPush(k,close){if(OVL.some(o=>o.k===k))return;OVL.push({k,close});try{history.pushState({ovl:k},"")}catch(e){}}
 function ovlPop(k){const i=OVL.findIndex(o=>o.k===k);if(i<0)return;OVL.splice(i,1);OVL_SKIP++;try{history.back()}catch(e){OVL_SKIP--}}
-addEventListener("popstate",()=>{
+// A new address (a pasted link, an edited hash, or a notification opening a spot while the page is open) also fires
+// popstate, on an entry with no state, and so does back or forward between two addresses with no layer open: those
+// are left alone so the hashchange handler opens the spot the address names.
+addEventListener("popstate",e=>{
+ if(e.state==null&&OVL_SKIP===0){try{history.replaceState({oc:1},"")}catch(x){}return}
  if(OVL_SKIP>0)OVL_SKIP--;
- else{const top=OVL.pop();if(top)top.close()}
+ else if(OVL.length)OVL.pop().close();
+ else return;
  writeHash()});
+try{if(history.state==null)history.replaceState({oc:1},"")}catch(e){}
 function setMapFull(on,fromBack){if(on)ocEvent("tab:map");
  const b=document.body;if(on===b.classList.contains("mapfull"))return;
  if(on&&b.classList.contains("nomap"))setMapHidden(false);
@@ -1330,7 +1336,7 @@ function getFavs(){try{const a=JSON.parse(localStorage.getItem(FAV_KEY)||"[]");r
 function toggleFav(id){let f=getFavs();if(f.includes(id))f=f.filter(x=>x!==id);else f.push(id);localStorage.setItem(FAV_KEY,JSON.stringify(f));render()}
 function confClass(cov){return cov>=0.75?"":cov>=0.5?"low":"bad"}
 // How old the readings behind a score are: the middle age of the sources it used, in minutes
-function openHow(){const d=$("howdlg");$("modeldate").textContent=new Date(MODEL_UPDATED+"T12:00:00").toLocaleDateString([],{month:"long",day:"numeric",year:"numeric"});
+function openHow(){const d=$("howdlg");$("modeldate").textContent=new Date(MODEL_UPDATED+"T12:00:00").toLocaleDateString([],{timeZone:CT_TZ,month:"long",day:"numeric",year:"numeric"});
  $("howclose").onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()};if(d.showModal)d.showModal();else d.setAttribute("open","")}
 document.addEventListener("click",e=>{if(e.target.closest("[data-howto]")){e.preventDefault();openHow()}});
 document.addEventListener("click",e=>{if(!e.target.closest("[data-gowind]"))return;const d=document.querySelector('details[data-sec="wind"]');if(d)d.open=true;
@@ -1358,10 +1364,10 @@ function todayOpen(lat=30.6,lon=-91.6,now=Date.now()){
  const d=new Date(now),day0=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),today=CT_DAY.format(now);   // Louisiana's date
  const sets=[-1,0,1].map(o=>day0+o*864e5+sunMins(lat,lon,day0+o*864e5).set*6e4).filter(t=>CT_DAY.format(t)===today);
  return !sets.length||now+3*36e5<=sets[0]+40*6e4}
-function hsDays(f){const out=[],now=new Date(),end=Date.parse(f.start)+(f.temp.length-1)*36e5;
- for(let d=0;d<8;d++){const t0=new Date(now.getFullYear(),now.getMonth(),now.getDate()+d).getTime();if(t0>end)break;
-  if(d===0&&now.getHours()>=19&&HSDAY!==t0)continue;   // kept when today was picked (the outlook's today button)
-  out.push({k:t0,n:d===0?"Today":d===1?"Tomorrow":`${new Date(t0).toLocaleDateString([],{weekday:"short"})} ${new Date(t0).getDate()}`})}
+function hsDays(f){const out=[],now=Date.now(),end=Date.parse(f.start)+(f.temp.length-1)*36e5;
+ for(let d=0;d<8;d++){const t0=ctMidnight(now,d);if(t0>end)break;
+  if(d===0&&ctHour(now)>=19&&HSDAY!==t0)continue;   // kept when today was picked (the outlook's today button)
+  out.push({k:t0,n:d===0?"Today":d===1?"Tomorrow":`${new Date(t0).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"})} ${ctParts(t0).d}`})}
  return out}
 function hourStrip(){
  const el=$("hourly");if(!el)return;
@@ -1370,12 +1376,12 @@ function hourStrip(){
  const days=hsDays(f);if(!days.length){el.hidden=true;return}
  if(!days.some(d=>d.k===HSDAY))HSDAY=days[0].k;
  const d0=HSDAY,night=!!SP[sp].night,h0=night?0:4,h1=night?23:21,n=h1-h0+1;
- const hs=fcHours(spot,sp,f,d0,d0+864e5-1).filter(h=>{const hr=new Date(h.ts).getHours();return hr>=h0&&hr<=h1});
+ const hs=fcHours(spot,sp,f,d0,d0+864e5-1).filter(h=>{const hr=ctHour(h.ts);return hr>=h0&&hr<=h1});
  if(!hs.length){el.hidden=true;return}
  el.hidden=false;
  const S=seaSeries(f),t0=Date.parse(f.start),ix=ts=>Math.round((ts-t0)/36e5),B=BOATS[boat()];
  const W=Math.max(300,Math.min(720,(el.clientWidth||($("detail")||{}).clientWidth||360)-4)),cw=W/n,X=hr=>(hr-h0)*cw;
- const hrOf=ts=>new Date(ts).getHours(),w=pickWindow(hs),dayName=days.find(d=>d.k===d0).n;
+ const hrOf=ts=>ctHour(ts),w=pickWindow(hs),dayName=days.find(d=>d.k===d0).n;
  const ex=(spot.tides||[]).map(x=>({t:Date.parse(x.t),v:+x.v,type:x.type})).filter(x=>!isNaN(x.t)&&!isNaN(x.v)).sort((a,b)=>a.t-b.t);
  // lanes
  const Ys={score:22,sh:60,tide:116,th:40,wind:206,wh:40,rib:270,rh:22,axis:312},H=342;
@@ -1396,7 +1402,7 @@ function hourStrip(){
   g+=`<text x="2" y="${Ys.tide-8}" class="hs-l">Tide</text>`;
   if(pts.length>1)g+=`<polyline points="${pts.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>`;
   for(const e of tex){const hr=(e.t-d0)/36e5;if(hr<h0||hr>h1+1)continue;const x=(hr-h0)*cw,y=Y(e.v);
-   g+=`<circle cx="${x}" cy="${y}" r="3.5" fill="var(--accent)"/><text x="${Math.min(W-4,Math.max(4,x))}" y="${e.type==="H"&&x>=70?y-6:y+15}" class="hs-t" text-anchor="${x<40?"start":x>W-40?"end":"middle"}">${e.type==="H"?"High":"Low"} ${new Date(e.t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</text>`}}
+   g+=`<circle cx="${x}" cy="${y}" r="3.5" fill="var(--accent)"/><text x="${Math.min(W-4,Math.max(4,x))}" y="${e.type==="H"&&x>=70?y-6:y+15}" class="hs-t" text-anchor="${x<40?"start":x>W-40?"end":"middle"}">${e.type==="H"?"High":"Low"} ${new Date(e.t).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"})}</text>`}}
  // wind bars with gust ticks, and the boat's limit
  const wv=hs.map(h=>S.wind[ix(h.ts)]),gv=hs.map(h=>S.gust[ix(h.ts)]),wmax=Math.max(25,...gv.filter(v=>v!=null),...wv.filter(v=>v!=null)),WY=v=>Ys.wind+Ys.wh-(v/wmax)*Ys.wh;
  g+=`<text x="2" y="${Ys.wind-8}" class="hs-l">Wind ${windUnit()} · gusts</text>`;
@@ -1410,18 +1416,18 @@ function hourStrip(){
   for(const r of runs){const x=X(r.a),wd=(r.b-r.a+1)*cw;g+=`<rect x="${x}" y="${Ys.rib}" width="${wd}" height="${Ys.rh}" fill="${r.lv==null?"var(--unknown-bg)":LVC[r.lv]}"/>`;
    if(wd>=56)g+=`<text x="${x+wd/2}" y="${Ys.rib+14}" class="hs-r" text-anchor="middle" fill="${r.lv==null?"var(--ink-2)":r.lv===1?"#1c1200":"#fff"}">${r.lv==null?"unknown":LV_TXT[r.lv]}</text>`}}
  // time axis and sunrise / sunset
- for(let hr=h0;hr<=h1;hr+=3)g+=`<text x="${X(hr)+cw/2}" y="${Ys.axis-6}" class="hs-t" text-anchor="middle">${new Date(d0+hr*36e5).toLocaleTimeString([],{hour:"numeric"}).replace(":00","").replace(" ","").toLowerCase()}</text>`;
- if(spot.lat!=null){const dd=new Date(d0),m=sunMins(spot.lat,spot.lon,Date.UTC(dd.getFullYear(),dd.getMonth(),dd.getDate()));
-  for(const[lbl,mins]of[["Sunrise",m.rise],["Sunset",m.set]]){const t=Date.UTC(dd.getFullYear(),dd.getMonth(),dd.getDate())+mins*6e4,hr=(t-d0)/36e5;if(hr<h0||hr>h1+1)continue;
-   g+=`<text x="${Math.min(W-4,Math.max(4,(hr-h0)*cw))}" y="${Ys.axis+12}" class="hs-t" text-anchor="${hr-h0<2?"start":h1-hr<2?"end":"middle"}">${lbl} ${new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</text>`}}
+ for(let hr=h0;hr<=h1;hr+=3)g+=`<text x="${X(hr)+cw/2}" y="${Ys.axis-6}" class="hs-t" text-anchor="middle">${new Date(d0+hr*36e5).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"}).replace(":00","").replace(" ","").toLowerCase()}</text>`;
+ if(spot.lat!=null){const dd=ctParts(d0),u0=Date.UTC(dd.y,dd.mo-1,dd.d),m=sunMins(spot.lat,spot.lon,u0);
+  for(const[lbl,mins]of[["Sunrise",m.rise],["Sunset",m.set]]){const t=u0+mins*6e4,hr=(t-d0)/36e5;if(hr<h0||hr>h1+1)continue;
+   g+=`<text x="${Math.min(W-4,Math.max(4,(hr-h0)*cw))}" y="${Ys.axis+12}" class="hs-t" text-anchor="${hr-h0<2?"start":h1-hr<2?"end":"middle"}">${lbl} ${new Date(t).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"})}</text>`}}
  // headline in words
  const lit=hs.filter(h=>!h.dark),lvs=lit.map(h=>h.lv).filter(v=>v!=null);
  const boatTxt=!B||!lvs.length?"":lvs.every(v=>v===2)?` Go all day for your ${BOAT_SHORT[boat()]}.`:lvs.some(v=>v===0)?` No-go at times for your ${BOAT_SHORT[boat()]}.`:` Caution at times for your ${BOAT_SHORT[boat()]}.`;
  const head=w?(w.steady?`${dayName}: good all day (${w.steady.lo}–${w.steady.hi}).`:`${dayName}: best ${winTxt(w,false)} (${w.v}).`)+boatTxt:`${dayName}: not enough forecast to score.`;
  const tabs=days.map(d=>`<button type="button" class="hs-day${d.k===d0?" on":""}" data-hsday="${d.k}" aria-pressed="${d.k===d0}">${esc(d.n)}</button>`).join("");
  const rows=hs.filter(h=>!h.dark||night).map((h,i)=>{const k=ix(h.ts),tv=tex.length>=2?tideAt(tex,h.ts):null,tn=tex.length>=2&&tideAt(tex,h.ts+36e5);
-  return`<tr><td>${new Date(h.ts).toLocaleTimeString([],{hour:"numeric"})}</td><td>${h.v??"–"}</td><td>${tv==null?"–":(tn!=null&&tn>tv?"Rising":"Falling")}</td><td>${S.wind[k]==null?"–":wspd(S.wind[k])+(S.gust[k]!=null?` (${wspd(S.gust[k])})`:"")}</td><td>${h.lv==null||!B?"–":LV_TXT[h.lv]}</td></tr>`}).join("");
- el.innerHTML=`<h3 class="dh">Hour by hour</h3><div class="hs-days" role="group" aria-label="Day">${tabs}</div>
+  return`<tr><td>${new Date(h.ts).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"})}</td><td>${h.v??"–"}</td><td>${tv==null?"–":(tn!=null&&tn>tv?"Rising":"Falling")}</td><td>${S.wind[k]==null?"–":wspd(S.wind[k])+(S.gust[k]!=null?` (${wspd(S.gust[k])})`:"")}</td><td>${h.lv==null||!B?"–":LV_TXT[h.lv]}</td></tr>`}).join("");
+ el.innerHTML=`<h3 class="dh">Hour by hour</h3>${tzNote()}<div class="hs-days" role="group" aria-label="Day">${tabs}</div>
   <p class="hs-head">${esc(head)}</p>
   <svg class="hs" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(head)} The table below has the same numbers.">${g}</svg>
   <p class="note hs-key">Highlighted: the best 3 hours. Shaded: dark. Dashed bars: not scored after dark.${B?" Dashed line: the wind limit for your boat.":""}</p>
@@ -1447,7 +1453,9 @@ function driversHTML(r){
  return`<div class="drivers"><div class="drv-h"><h3 class="dh">What's driving the score</h3><button type="button" class="linkbtn" data-howto>How scores work</button></div>`+
   top.map(x=>{const pc=Math.round(x.v*100),cc=col(pc);return`<div class="drv"><span class="drv-l">${esc(facName(x.l))}</span><span class="drv-v">${esc(x.txt)}</span>
    <span class="drv-bar" role="img" aria-label="${pc>=75?"Good":pc>=45?"Fair":"Poor"}"><i style="width:${Math.max(4,pc)}%;background:${cc}"></i></span><span class="drv-r" style="color:${cc}">${pc>=75?"Good":pc>=45?"Fair":"Poor"}</span></div>`}).join("")+`</div>`}
-function confLabel(cov){return cov>=0.75?"Solid data":cov>=0.5?"Partial data":"Low data"}
+const STALE_MIN=360;   // the readings are more than 6 hours old: the hourly update has stopped
+const dataStale=()=>!!(DATA&&DATA.generated&&(Date.now()-new Date(DATA.generated))/6e4>=STALE_MIN);
+function confLabel(cov){return dataStale()?"Old data":cov>=0.75?"Solid data":cov>=0.5?"Partial data":"Low data"}
 
 // Data health: how fresh the data is and which readings are missing at which spots
 const MISSL={temp:"water temp",wind:"wind",pres:"pressure",tide:"tide",sal:"salinity",clar:"clarity",cloud:"clouds",dtemp:"temp change",
@@ -1495,14 +1503,16 @@ function windowTxt(x,fish){const w=bestWindowFor(x,fish);return w?winTxt(w):""}
 function trendOf(x,fish,v){if(!DAILY)return null;const y=DAILY[ymd(Date.now()-864e5)],p=y&&y[x.id+"|"+fish];return p==null||v==null?null:v-p}
 // ---- Today: the answer first, a day picker, one ranked list with the boat verdict on every row ----
 let BBDAY="now",BBALL=false,BB_CACHE={k:"",v:null};
-const dayKey=ts=>new Date(ts).toDateString();
+const dayKey=ts=>ctDay(ts);
+// Said once per section when the phone is on another time zone: every forecast time on the page is Louisiana's
+const tzNote=()=>ctOther()?`<p class="note tznote">Times are Louisiana time (Central).</p>`:"";
 // Days the forecast covers: "now", then today (while daylight is left) and each following day
 function bbDays(){
  const f=FC&&FC.spots&&Object.values(FC.spots)[0];const out=[{k:"now",n:"Now"}];if(!f)return out;
- const end=Date.parse(f.start)+(f.temp.length-1)*36e5,now=new Date();
- for(let d=0;d<7;d++){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()+d,12).getTime();if(t>end)break;
+ const end=Date.parse(f.start)+(f.temp.length-1)*36e5,now=Date.now();
+ for(let d=0;d<7;d++){const t=ctMidnight(now,d)+12*36e5;if(t>end)break;
   if(d===0&&!todayOpen())continue;
-  const dt=new Date(t);out.push({k:dayKey(t),t,n:d===0?"Today":`${dt.toLocaleDateString([],{weekday:"short"})} ${dt.getDate()}`})}
+  const dt=new Date(t);out.push({k:dayKey(t),t,n:d===0?"Today":`${dt.toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"})} ${ctParts(t).d}`})}
  return out}
 // Every spot in the area, scored for the chosen day: now (current score and boat verdict now), or that day's
 // best 3-hour window that ends before dark and is safe for the boat
@@ -1516,7 +1526,7 @@ function bbRank(fish,area,day){
   if(day==="now"){const q=score(fish,x,Date.now(),ud);if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65))continue;
    const B=boatNow(x,condFor(x)),w=FC?bestWindowFor(x,fish):null;o={x,v:q.total,reason:q.reason||"",lv:B&&!B.wait?B.lv:null,why:B&&B.why||"",win:w?winTxt(w):"",wlv:w&&!w.safe?w.lv:null}}
   else{const f=FC&&FC.spots&&FC.spots[x.id];if(!f)continue;
-   const d0=new Date(day).getTime(),hs=fcHours(x,fish,f,d0,d0+864e5-1),w=pickWindow(hs);if(!w)continue;
+   const d0=ctKeyStart(day),hs=fcHours(x,fish,f,d0,d0+864e5-1),w=pickWindow(hs);if(!w)continue;
    o={x,v:w.v,reason:"",lv:w.lv,why:w.safe?"":"wind or waves over your boat's limit all day",win:winTxt(w,false)}}
   o.mi=mi;o.rank=o.v+(mi==null?0:2*(1-Math.min(mi,60)/60));out.push(o)}
  out.sort((a,b)=>b.rank-a.rank);BB_CACHE={k:key,v:out};return out}
@@ -1525,9 +1535,9 @@ function bbRank(fish,area,day){
 let DAYSC={k:"",v:{}};
 function dayScore(s,fish,day){
  const key=[FC?(FC.generated||1):0,fish,day,boat(),userDepth()].join("|");if(DAYSC.k!==key)DAYSC={k:key,v:{}};
- if(!(s.id in DAYSC.v)){const f=FC&&FC.spots&&FC.spots[s.id],d0=new Date(day).getTime();DAYSC.v[s.id]=f?pickWindow(fcHours(s,fish,f,d0,d0+864e5-1)):null}
+ if(!(s.id in DAYSC.v)){const f=FC&&FC.spots&&FC.spots[s.id],d0=ctKeyStart(day);DAYSC.v[s.id]=f?pickWindow(fcHours(s,fish,f,d0,d0+864e5-1)):null}
  return DAYSC.v[s.id]}
-const dayLong=day=>new Date(day).toDateString()===new Date().toDateString()?"Today":new Date(day).toLocaleDateString([],{weekday:"long"});
+const dayLong=day=>{const t=typeof day==="string"?ctKeyStart(day)+12*36e5:+day;return ctDay(t)===ctDay(Date.now())?"Today":new Date(t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"})};
 // The boat verdict chip. "now" chips are about this hour only; a window that's rough for the boat gets its own
 // "then" chip next to its time, so a green "Go now" can't be read as covering the best fishing time.
 const boatChip=(lv,small,now)=>lv==null||boat()==="none"?"":`<span class="ww-b l${lv}${small?" sm":""}">${LV_TXT[lv]}${now?" now":""}</span>`;
@@ -1587,7 +1597,7 @@ function renderBestBets(){
  const goNow=o=>o.lv==null||o.lv===2,pick=ok.find(o=>goNow(o)&&o.wlv==null)||ok.find(goNow)||ok[0];
  // The answer, in one line
  const ans=$("bbanswer");
- if(pick){const dn=BBDAY==="now"?"Right now":day.n==="Today"?"Today":new Date(day.t).toLocaleDateString([],{weekday:"long"});
+ if(pick){const dn=BBDAY==="now"?"Right now":day.n==="Today"?"Today":new Date(day.t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"});
   ans.hidden=false;ans.dataset.s=SCN(pick.v);
   ans.innerHTML=`<p class="bb-kick">${esc(dn)} · ${esc(SP[fish].name)}${a?` near ${esc(a.n)}`:""}</p>
    <button type="button" class="bb-ans" data-id="${esc(pick.x.id)}" data-k="${esc(fish)}"><b class="bb-hl">${lab(pick.v)}. Try ${esc(pick.x.name)}${pick.win&&BBDAY!=="now"?`, ${esc(pick.win)}`:""}.</b>
@@ -1599,8 +1609,8 @@ function renderBestBets(){
  if(pick&&top&&top!==pick&&top.v>pick.v){
   const why=top.lv===1?`caution for a ${bs}${BBDAY==="now"?" now":""}`:top.wlv!=null?`${LV_TXT[top.wlv].toLowerCase()} for a ${bs} in its best hours`:"";
   if(why)ans.insertAdjacentHTML("beforeend",`<button type="button" class="bb-alt" data-id="${esc(top.x.id)}" data-k="${esc(fish)}">Top score: <b>${top.v}</b> at ${esc(top.x.name)}, but ${why} <span aria-hidden="true">›</span></button>`)}
- $("bbtitle").textContent=BBDAY==="now"?"Best spots now":`Best spots ${day.n==="Today"?"today":new Date(day.t).toLocaleDateString([],{weekday:"long"})}`;
- $("bbsub").textContent=`${SP[fish].name} · ${a?a.n:"all launch areas"}${BBDAY==="now"?"":" · each spot's best 3 hours that day"}`;
+ $("bbtitle").textContent=BBDAY==="now"?"Best spots now":`Best spots ${day.n==="Today"?"today":new Date(day.t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"})}`;
+ $("bbsub").textContent=`${SP[fish].name} · ${a?a.n:"all launch areas"}${BBDAY==="now"?"":" · each spot's best 3 hours that day"}${ctOther()?" · Louisiana time":""}`;
  const row=o=>{const d=BBDAY==="now"?trendOf(o.x,fish,o.v):null;
   return`<li><button type="button" class="bb-row" data-id="${esc(o.x.id)}" data-k="${esc(fish)}">
    <span class="score bb-sc" data-s="${SCN(o.v)}">${o.v}</span>
@@ -1742,10 +1752,10 @@ function render(){
  const BW=!r.gate&&FC&&FC.spots&&FC.spots[sel]?bestWindowFor(spot,sp,36):null;
  // A day picked in the day strip: that day's forecast first, and the hourly chart opens on that day
  const DW=typeof BBDAY==="string"&&BBDAY!=="now"&&!r.gate?dayScore(spot,sp,BBDAY):null;
- if(DW)HSDAY=new Date(BBDAY).getTime();
+ if(DW)HSDAY=ctKeyStart(BBDAY);
  const dayBox=DW?`<div class="dayfc" style="--c:${col(DW.v)}"><span class="dayfc-sc" data-s="${SCN(DW.v)}">${DW.v}</span><div class="dayfc-t">
   <span class="note">${esc(dayLong(BBDAY))}'s forecast</span><b>${lab(DW.v)}, best ${esc(winTxt(DW,false))}</b>
-  <span class="dayfc-b"><button type="button" class="t" data-hsday="${new Date(BBDAY).getTime()}" data-dayjump="1">Hour by hour</button><button type="button" class="t" data-daynow="1">Show now instead</button></span></div></div>`:"";
+  <span class="dayfc-b"><button type="button" class="t" data-hsday="${ctKeyStart(BBDAY)}" data-dayjump="1">Hour by hour</button><button type="button" class="t" data-daynow="1">Show now instead</button></span></div></div>`:"";
  const BN=boatNow(spot,c),NG=!r.gate&&!DW&&BN&&!BN.wait&&BN.lv===0;
  let h=dayBox+`<div class="big"><div class="dial${NG?" nogo":""}" style="--p:${r.gate?0:r.total};--c:${r.gate||NG?"var(--mu)":col(r.total)}"${NG?` title="Fishing score ${r.total}, but no-go for your boat now"`:""}><span style="color:var(--c)">${r.gate?"—":r.total}</span></div><div>
   <div style="font-size:17px;font-weight:600">${p.name} at ${esc(spot.name)} <button class="fav ${favs.includes(spot.id)?"on":""}" data-fav="${spot.id}" title="Pin spot" aria-label="Pin ${esc(spot.name)}" aria-pressed="${favs.includes(spot.id)}">★</button></div>
@@ -1755,7 +1765,7 @@ function render(){
   ${BW&&!BW.safe&&BW.lv!=null&&boat()!=="none"?`<div class="gorow"><span class="ww-b l${BW.lv}">${LV_TXT[BW.lv]} at best time</span> <span class="note">${esc(winPlain(winTxt(BW)))}, when fishing scores highest</span></div>`:""}
   ${r.gate?`<span class="pill" style="background:var(--surface-2);color:var(--ink-2);border:var(--bw) solid var(--line-strong)">Not applicable</span> <span class="note">${esc(r.gate)}</span>`
   :`<span class="pill${NG?" nogo":""}" data-s="${SCN(r.total)}">${lab(r.total)}${NG?" fishing, but not for your boat now":""}</span>${r.wind?` <span class="pill windsc" data-s="${SCN(r.wind.score)}" title="Wind and waves score for ${esc(p.name)}: ${esc(r.wind.txt)}. How the water is for a boat, scored on its own. The fishing score counts wind only for how it moves the fish.">Wind &amp; waves ${r.wind.score}</span>`:""}
-     <span class="conf ${confClass(r.coverage)}${(scoreAge(r,q)||0)>180?" stale":""}" title="How many of the readings this score uses are available, and how old they are"><span class="dot"></span>${confLabel(r.coverage)}${scoreAge(r,q)!=null?` · ${ageTxt(scoreAge(r,q))}`:""}</span>
+     <span class="conf ${dataStale()?"bad old":confClass(r.coverage)}${(scoreAge(r,q)||0)>180?" stale":""}" title="How many of the readings this score uses are available, and how old they are"><span class="dot"></span>${confLabel(r.coverage)}${scoreAge(r,q)!=null?` · ${ageTxt(scoreAge(r,q))}`:""}</span>
      <span class="moon" title="Moon">${mi.txt}</span>${r.tuned?` <span class="tuned" title="Weights adjusted from your catch log. Turn off under My catches.">Tuned to your catches</span>`:""}${r.comm?` <span class="tuned" title="Weights adjusted a little from ${r.comm.caught+r.comm.slow} anonymous trips${r.comm.area!=="all"?" in "+esc(areaName(r.comm.area)):""}. See Community reports under My catches.">Community-tuned</span>`:""}
      <p class="verdict">${verdictTxt(r)}</p>`}</div></div>`;
  // Best 3-hour daylight window in the next 36 hours, from the forecast
@@ -1763,8 +1773,8 @@ function render(){
  if(!r.gate&&FC&&FC.spots&&FC.spots[sel]){
   const best=BW,now=Date.now();
   if(best){
-   const dk=ts=>new Date(ts).toDateString(),today=dk(now),tmw=dk(now+864e5);
-   const when=dk(best.from)===today?"today":dk(best.from)===tmw?"tomorrow":new Date(best.from).toLocaleDateString([],{weekday:"long"});
+   const dk=ctDay,today=dk(now),tmw=ctDay(ctMidnight(now,1));
+   const when=dk(best.from)===today?"today":dk(best.from)===tmw?"tomorrow":new Date(best.from).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"});
    const rough=best.rough?` <span class="note">Higher scores ${winTxt(best.rough,false).replace(/, .*$/,"")} (${best.rough.v}), but ${LV_TXT[best.rough.lv].toLowerCase()} for your boat.</span>`:"";
    bestToday=`<div class="bestwin">${best.steady?`Good all ${when==="today"||when==="tomorrow"?when:"day"}`:`Best window ${when}`}: <b>${winTxt(best,false)}</b> (score about ${best.v})${rough}</div>`;
   }
@@ -1774,7 +1784,7 @@ function render(){
  const clarTxt=c.clar==null?null:(c.clar+(q.clarity_method==="satellite"?" (sat)":(q.estimated||[]).includes("clar")?" (est.)":""));
  const wcolorHtml=c.wcolor?`<span class="wswatch" style="background:${chlColor(c.chl)}"></span>${c.wcolor}${c.chl!=null?` · ${c.chl} mg/m³`:""}`:null;
  // ---- 1. Safety first: alerts, storms, go / no-go and nearby storms, right under the score
- if(spot.alerts&&spot.alerts.length)h+=`<div class="warn bad"><b>Active weather alerts:</b> ${spot.alerts.map(a=>esc(a.event)+(a.ends?` (until ${new Date(a.ends).toLocaleString([],{weekday:"short",hour:"numeric"})})`:"")).join("; ")}. Check the NWS marine forecast before you go.</div>`;
+ if(spot.alerts&&spot.alerts.length)h+=`<div class="warn bad"><b>Active weather alerts:</b> ${spot.alerts.map(a=>esc(a.event)+(a.ends?` (until ${new Date(a.ends).toLocaleString([],{timeZone:CT_TZ,weekday:"short",hour:"numeric"})})`:"")).join("; ")}. Check the NWS marine forecast before you go.</div>`;
  if(DATA.tropical&&DATA.tropical.rank>=3)h+=`<div class="warn bad"><b>Tropical:</b> ${esc(DATA.tropical.text)} Long-period swells, higher tides and rough seas can arrive days ahead of a storm.</div>`;
  const gng=boatNow(spot,c)?null:goNoGo(spot,c);           // the header's boat label already says this when the forecast is there
  if(gng)h+=`<div style="margin:10px 0"><span class="gono ${gng.lvl}">${gng.txt}</span></div>`;
@@ -1816,7 +1826,7 @@ function render(){
   if(tips.length>1)h+=sec("tips",`More tips (${tips.length-1})`,`<ul class="tips">${tips.slice(1).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`,false)}
  // ---- 5. Tides: the next change up front, chart, table and currents folded
  const tt=tideTimes(spot);
- if(tt.length){const tf=t=>new Date(t).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});
+ if(tt.length){const tf=t=>new Date(t).toLocaleString([],{timeZone:CT_TZ,weekday:"short",hour:"numeric",minute:"2-digit"});
   const nx=tt.find(x=>Date.parse(x.t)>Date.now())||tt[0];
   h+=`<div class="tidenext"><span class="note">Next tide</span> <b>${nx.type==="H"?"High":"Low"} ${tf(nx.t)}</b> <span class="note">${nx.v} ft</span></div>`;
   h+=sec("tides","Tides and current",tideChart(spot)+`<div class="solunar">`+tt.map(x=>`<span><b>${x.type==="H"?"High":"Low"}</b> ${tf(x.t)} · ${x.v} ft</span>`).join("")+`</div>`+currentPanel(spot),false)}
@@ -2118,19 +2128,22 @@ const LOAD_TIMEOUT=20000;let REFRESH_FAILED=false;
 function showAge(){
  if(!DATA)return;const age=(Date.now()-new Date(DATA.generated))/3600000,old=age>3;
  const off=navigator.onLine===false;
- $("status").innerHTML=(off?`<b>Offline</b> · `:"")+(FROM_SAVED?`Saved ${ago(DATA.generated)}${off?"":" · updating…"}`:`<span class="st-long">Updated </span>${ago(DATA.generated)}`)+(old?` · <span style="color:var(--r)">over 3 hours old</span>`:"")
-  +(REFRESH_FAILED&&!off?` · <span style="color:var(--o)">couldn't refresh</span>`:"");
+ // On a phone the pill is narrow: a warning takes the place of the age ("30 hr old", "not updated"), the worst one only
+ const failed=REFRESH_FAILED&&!off,st=$("status");st.classList.toggle("warn",old||failed);
+ st.innerHTML=(off?`<b>Offline</b> · `:"")+`<span class="st-age">`+(FROM_SAVED?`Saved ${ago(DATA.generated)}${off||REFRESH_FAILED?"":" · updating…"}`:`<span class="st-long">Updated </span>${ago(DATA.generated)}`)+`</span>`
+  +(old?`<span class="st-warn r"><span class="st-long"> · over 3 hours old</span><span class="st-short">${Math.round(age)} hr old</span></span>`:"")
+  +(failed?`<span class="st-warn o"><span class="st-long"> · couldn't refresh</span><span class="st-short">not updated</span></span>`:"");
  const c=$("agechip");if(c){c.hidden=false;c.classList.toggle("old",old);c.textContent=old?`Scores are ${Math.round(age)} h old`:`Updated ${ago(DATA.generated)}`}
 }
 setInterval(showAge,60000);
 function showLoadErr(why){
- $("status").innerHTML=`<span style="color:var(--r)">Couldn't load the latest scores</span>`;
+ $("status").innerHTML=`<span class="st-warn r"><span class="st-long">Couldn't load the latest scores</span><span class="st-short">Couldn't load</span></span>`;
  const el=$("loaderr");if(!el)return;$("main").hidden=false;
  el.innerHTML=`<h3>Couldn't load the latest scores</h3><p class="note">${esc(why)} Check your connection and try again.</p><button type="button" class="t on" id="retryload">Try again</button>`;
  el.hidden=false;$("retryload").onclick=()=>{el.hidden=true;$("status").textContent="Loading…";load(false)};
 }
 async function load(isRefresh){
- const sk=$("skeleton");
+ const sk=$("skeleton");let refreshFailed=false;
  if(!isRefresh&&!DATA){document.body.classList.add("loading");$("main").hidden=false;if(sk)sk.hidden=false}
  if(isRefresh)$("status").textContent="Refreshing…";
  {const le=$("loaderr");if(le)le.hidden=true}
@@ -2164,7 +2177,8 @@ async function load(isRefresh){
   DATA=d;
   setOffline(!navigator.onLine);
  }catch(e){
-  if(DATA)setOffline(true);   // with nothing saved there are no "last saved readings" to show
+  // Offline only when the phone says so; online, the server or the data failed: say it couldn't refresh
+  if(DATA){if(navigator.onLine===false)setOffline(true);else{refreshFailed=true;REFRESH_FAILED=true}}
   if(!DATA){
    showLoadErr(navigator.onLine?(e&&e.name==="AbortError"?"The connection is too slow right now.":"The data server didn't answer."):"You appear to be offline, and no saved scores are on this device yet.");
    if(sk)sk.hidden=true;document.body.classList.remove("loading");
@@ -2172,7 +2186,7 @@ async function load(isRefresh){
   }
   // keep showing previous DATA when refresh fails
  }
- if(!isRefresh||!FROM_SAVED)REFRESH_FAILED=false;
+ if(!refreshFailed&&(!isRefresh||!FROM_SAVED))REFRESH_FAILED=false;
  showAge();
  tropBanner();
  // No setup pop-up on arrival: people look around first. Once they've opened a few spots, spent a couple of
