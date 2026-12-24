@@ -114,9 +114,12 @@ class OpenMeteoBatches(unittest.TestCase):
         times = [t0 + timedelta(hours=h) for h in range(30)]
         H = {"wind_speed_10m": [10.0] * 24 + [20.0] * 6, "pressure_msl": [1010.0 + h for h in range(30)]}
         H["wind_speed_10m"][7] = 16.0                                 # one gusty hour: the day's highest wind
+        H["temperature_2m"] = [40.0] * 30
+        H["temperature_2m"][6] = 27.4                                 # the night's low: a hard freeze
         days = ingest.day_summary(times, H)
-        self.assertEqual(days[0], ["2027-07-01", round((23 * 10 + 16) / 24, 1), round(1010 + 11.5, 1), 16.0])
-        self.assertEqual(days[1], ["2027-07-02", None, None, None])      # only 6 hours: no mean, no highest
+        self.assertEqual(days[0], ["2027-07-01", round((23 * 10 + 16) / 24, 1), round(1010 + 11.5, 1), 16.0, 27.4])
+        self.assertEqual(days[1], ["2027-07-02", None, None, None, None])      # only 6 hours: no mean, no highest, no low
+        self.assertIsNone(ingest.day_summary(times, {k: v for k, v in H.items() if k != "temperature_2m"})[0][4])
         H["wind_speed_10m"][7] = 10.0
         H["wind_speed_10m"][3] = None
         self.assertEqual(ingest.day_summary(times, H)[0][1], 10.0)  # one missing hour still counts as a day
@@ -250,7 +253,7 @@ class SatelliteKept(unittest.TestCase):
         for s in withsal:                                               # daily salinity reaches the page
             self.assertEqual(len(s["saldays"]), ingest.SAL_DAYS)
             self.assertIsNotNone(s["saldays"][-1][1])
-        self.assertTrue(all(len(d) == 4 for s in after.values() for d in (s.get("wxdays") or [])))
+        self.assertTrue(all(len(d) == 5 for s in after.values() for d in (s.get("wxdays") or [])))
         va, vb = after["barat"]["quality"]["sources"]["vis"], before["barat"]["quality"]["sources"]["vis"]
         self.assertEqual((va["source"], va["method"]), (vb["source"], vb["method"]))   # age_min moves with the clock
 

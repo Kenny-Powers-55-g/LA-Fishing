@@ -1859,6 +1859,7 @@ function render(){
   const by=[...r.rows].sort((a,b)=>b.w-a.w),grp=(t,a)=>a.length?`<h4 class="why-g">${t}</h4>`+a.map(frow).join(""):"";
   h+=sec("why","Why this score",`<p class="note" style="margin:0 0 6px">Every reading this score uses, the biggest factors first. ● measured · ◷ tide tables · ◆ forecast or model · ◌ estimated. <button type="button" class="linkbtn" data-howto>How scores work</button></p>`+
    grp("Working for you",by.filter(x=>x.v>=.7))+grp("So-so",by.filter(x=>x.v>.4&&x.v<.7))+grp("Working against you",by.filter(x=>x.v<=.4))+
+   (r.snap?`<h4 class="why-g">Cold snap: score ×${r.snap.deep?"1.10":"0.85"}</h4><div class="note">${esc(r.snap.txt)}. From a night of 28°F or colder through the 5 days after, trout and redfish scores go up at spots with water 15 ft or deeper within about a mile and down at the rest. This follows tagging studies and freeze reports; it hasn't been tested on Louisiana catch yet.</div>`:"")+
    (r.wind?`<h4 class="why-g">Scored separately: wind &amp; waves ${r.wind.score}</h4>`+r.wind.parts.map(x=>frow({...x,sep:1})).join(""):"")+
    (r.missing.length&&r.coverage>=0.7?`<div class="note" style="margin-top:8px">Not included (no data): ${esc(r.missing.join(", "))}.</div>`:""),false);
  }

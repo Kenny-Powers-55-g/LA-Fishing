@@ -316,5 +316,40 @@ const at = d => Date.parse(d + "T18:00:00Z");
   if (api.scoreC("bullred", { ...c, spot: "barat", sal: 25 }, {}, d).gate) fail("bull reds must be scored at Grand Isle");
 }
 
+// ---- Cold-snap mode (v128): after a hard freeze, deep spots up and shallow spots down for trout and redfish ----
+{
+  const api = loadScoring(["SP", "scoreC", "wxDayInfo", "addCtx", "SPOT_DEEP_FT", "COLD_SNAP"], { globals: { setTimeout: () => 0, clearTimeout() {} } });
+  // the 5th column of the daily summary is the day's lowest air temperature
+  const days = [["2027-01-14", 8, 1020, 14, 41], ["2027-01-15", 15, 1030, 24, 26.5], ["2027-01-16", 9, 1031, 15, 30],
+    ["2027-01-17", 6, 1027, 11, 38], ["2027-01-18", 7, 1024, 12, 44], ["2027-01-19", 8, 1021, 13, 50], ["2027-01-20", 9, 1019, 14, 52],
+    ["2027-01-21", 9, 1018, 14, 55]];
+  const F = d => (api.wxDayInfo({ wxdays: days }, at(d)) || {}).freeze;
+  if (F("2027-01-14") !== null) fail("no freeze before the hard freeze");
+  if (F("2027-01-15") !== 0 || F("2027-01-16") !== 1 || F("2027-01-20") !== 5) fail("days since the hard freeze are wrong");
+  if (F("2027-01-21") !== null) fail("cold-snap mode lasts the freeze day and the 5 days after it");
+  if (api.wxDayInfo({ wxdays: days.map(r => r.slice(0, 4)) }, at("2027-01-16")).freeze !== null) fail("a summary without the day's low gives no freeze");
+  if (api.wxDayInfo({ wxdays: [["2027-01-15", 15, 1030, 24, 28]] }, at("2027-01-15")).freeze !== 0) fail("a low of exactly 28 F counts as a hard freeze");
+  // the score: x1.10 where the water is deep within 2 km, x0.85 where it isn't, nothing for other fish or without a freeze
+  const c = { zone: "inshore", spot: "lafitte", temp: 50, sal: 12, clar: "Stained", trange: .8, dtemp: -1, mon: 1, tide: "Outgoing", wday: 9, wanom7: 0, presd1: 1, wmax2: 15, salanom7: 0 };
+  const d = at("2027-01-16"), q = { estimated: ["clar"] };
+  for (const k of ["trout", "redfish"]) {
+    const base = api.scoreC(k, c, q, d), deep = api.scoreC(k, { ...c, freeze: 1, deep: 40 }, q, d), shal = api.scoreC(k, { ...c, freeze: 1, deep: 6 }, q, d);
+    if (base.snap || !deep.snap || !shal.snap) fail(`${k}: cold-snap mode should show only after a freeze`);
+    if (Math.abs(deep.total - Math.min(100, Math.round(base.total * 1.1))) > 1 || Math.abs(shal.total - Math.round(base.total * .85)) > 1)
+      fail(`${k}: cold-snap mode should be x1.10 deep, x0.85 shallow (${base.total}, ${deep.total}, ${shal.total})`);
+    if (!/deep holes/.test(shal.reason) || !/40 ft/.test(deep.reason)) fail(`${k}: the reason line should say why (${shal.reason} | ${deep.reason})`);
+    if (api.scoreC(k, { ...c, freeze: 1, deep: null }, q, d).snap) fail(`${k}: a spot with no depth gets no cold-snap change`);
+    if (api.scoreC(k, { ...c, freeze: 0, deep: 40, temp: 72, mon: 10 }, q, at("2027-10-16")).total > 100) fail(`${k}: scores stay capped at 100`);
+  }
+  for (const k of ["flounder", "drum", "sheepshead", "whitetrout"])
+    if (api.scoreC(k, { ...c, freeze: 1, deep: 6 }, q, d).total !== api.scoreC(k, c, q, d).total) fail(`${k} has no cold-snap mode`);
+  // the depth table: coastal spots from the depth layer; deep passes and channels, shallow open bays
+  for (const [id, deep] of [["barat", true], ["calc", false], ["lafitte", true], ["timbalier", false]])
+    if ((api.SPOT_DEEP_FT[id] >= api.COLD_SNAP.deep) !== deep) fail(`${id} should be ${deep ? "deep" : "shallow"} in SPOT_DEEP_FT`);
+  const cc = api.addCtx({ zone: "inshore", mon: 1 }, { id: "barat", zone: "inshore", wxdays: days }, d);
+  if (cc.freeze !== 1 || cc.deep !== 140) fail(`the page's conditions should carry the freeze and the spot's depth (${cc.freeze}, ${cc.deep})`);
+  if (api.addCtx({ zone: "inshore", mon: 1 }, { id: "mine1", base: "barat", user: true, zone: "inshore", wxdays: days }, d).deep !== null) fail("your own pins get no spot depth");
+}
+
 console.log(bad ? `${bad} problem(s)` : "scoring rules OK");
 process.exit(bad ? 1 : 0);

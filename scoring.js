@@ -612,6 +612,22 @@ for(const[k,m]of Object.entries(LAC_W))for(const F of SP[k].factors)if(F.k==="mo
 // spillway is a limit like lethal water: it cuts the total. In the full-score test this changed trout's held-out
 // match by -.005 (no measurable cost); redfish and black drum don't get it.
 SP.trout.limits=["divert"];
+// Cold-snap mode (v128, December 2026; research-based, not yet tested on Louisiana catch). In a hard freeze speckled
+// trout and redfish leave the shallows for deep holes, channels, canals and harbors: Calcasieu Lake tagging found trout
+// in the deep channels during cold fronts (Callihan 2011), Texas sees fish crowd into deeper water that cools more
+// slowly and die near 40 F water where they can't reach it (TPWD 2021), and LDWF's January 2025 freeze report says
+// fish may have moved to deeper water. From a day whose low air temperature is 28 F or colder through the 5 days
+// after it, a spot with water 15 ft or deeper within 2 km scores x1.10 for these two fish and one without x0.85,
+// still capped at 100. The LA Creel dockside interviews have too few freeze-day trips to test it, so it is a judgment
+// from the sources, like the shrimp calendar. SPOT_DEEP_FT: the deepest water (ft below mean lower low water) within 2 km of each coastal spot,
+// from the depth layer's zoom-12 tiles (LA-Fishing-depth); spots with no depth data, and your own pins, are left out.
+const COLD_SNAP={air:28,days:5,deep:15,x:{deep:1.1,shallow:.85}};
+const SPOT_DEEP_FT={calc:6,barat:140,venice:84,pont:18,atch:1,cocodrie:16,dulac:26,fourchon:37,gibeach:19,elmers:20,fourchonbeach:37,houma:23,swpass:67,borgne:12,rigolets:109,chef:117,maurepas:13,shellbeach:38,hopedale:40,delacroix:5,biloximarsh:11,chandeleur:14,blackbay:6,palh:96,empire:148,lafitte:18,salvador:10,cataouatche:7,myrtlegrove:178,leeville:28,goldenmeadow:13,timbalier:8,pelto:11,mechant:6,fourleague:22,atchbay:13,vermilion:10,marshisland:120,intracoastal:16,cameron:66,holly:13,rutherford:14,lakecharles:47,sabine:8};
+SP.trout.coldsnap=SP.redfish.coldsnap=true;
+function coldSnapInfo(c){if(c.freeze==null||c.deep==null)return null;const deep=c.deep>=COLD_SNAP.deep,d=c.freeze,
+ when=d===0?"Hard freeze":d===1?"A day after a hard freeze":`${d} days after a hard freeze`;
+ return{x:deep?COLD_SNAP.x.deep:COLD_SNAP.x.shallow,deep,d,ft:c.deep,
+  txt:deep?`${when}: trout and reds crowd into deep water, and there's ${c.deep} ft within about a mile`:`${when}: trout and reds leave shallow water like this for deep holes, canals and harbors`}}
 // Speckled trout's daily settings (v110, December 2026). Fitted on LDWF LA Creel dockside interviews, 2016-2023, and
 // checked on 2024-2025, by fishing mode (private boats and charters), and with the December review's re-checks.
 // The interview results stay private until LDWF's terms of use arrive; the settings are below. For trout the day's
@@ -659,16 +675,19 @@ function adjSpot(id){if(!id)return null;if(TROUT_ADJ[id])return id;const key=id+
  if(me&&me.lat!=null){const b=lacBasin(me);for(const s of all){if(!TROUT_ADJ[s.id]||s.lat==null||lacBasin(s)!==b)continue;const d=milesJS(me.lat,me.lon,s.lat,s.lon);if(d<bd){bd=d;best=s.id}}}
  ADJ_SPOT.set(key,best);return best}
 // Day-level weather from the spot's daily means (wxdays: [date, mean wind mph, mean sea-level pressure hPa, highest
-// hourly wind mph], ten days back through the forecast): the day's wind in whole mph, that wind against the mean of
+// hourly wind mph, lowest hourly air temperature F], ten days back through the forecast): the day's wind in whole mph, that wind against the mean of
 // the 7 days before (at least 4 of them), the pressure change since the day before, and the highest wind two days
-// before (wmax2; summaries from before v112 have no highest wind). Null where the days are missing.
+// before (wmax2; summaries from before v112 have no highest wind), and the days since a hard freeze (freeze: 0 on a day
+// whose low air temperature is COLD_SNAP.air or colder, up to COLD_SNAP.days after it; summaries from before v128
+// have no low). Null where the days are missing.
 const WXD=new WeakMap();
 function wxDayInfo(spot,ts){const L=spot&&spot.wxdays;if(!L||!L.length)return null;let m=WXD.get(L);if(!m){m=new Map(L.map(r=>[r[0],r]));m.memo=new Map();WXD.set(L,m)}
  const[y,mo,d]=ctYMD(ts),mk=y*400+mo*32+d;if(m.memo.has(mk))return m.memo.get(mk);const v=wxDay(m,y,mo,d);m.memo.set(mk,v);return v}
 function wxDay(m,y,mo,d){const day=k=>m.get(new Date(Date.UTC(y,mo-1,d-k)).toISOString().slice(0,10)),r0=day(0);if(!r0)return null;
  const w=r0[1]!=null?rndE(r0[1]):null,prev=[];for(let k=1;k<=7;k++){const r=day(k);if(r&&r[1]!=null)prev.push(rndE(r[1]))}
  const r1=day(1),r2=day(2);return{wday:w,wanom7:w!=null&&prev.length>=4?w-prev.reduce((a,b)=>a+b,0)/prev.length:null,presd1:r0[2]!=null&&r1&&r1[2]!=null?r0[2]-r1[2]:null,
-  wmax2:r2&&r2[3]!=null?r2[3]:null}}
+  wmax2:r2&&r2[3]!=null?r2[3]:null,freeze:freezeDays(day)}}
+function freezeDays(day){for(let k=0;k<=COLD_SNAP.days;k++){const r=day(k);if(r&&r[4]!=null&&r[4]<=COLD_SNAP.air)return k}return null}
 // Salinity against the week before, from the spot's daily means (saldays: [date, mean ppt], the ingest's last ten
 // days through today): the day's mean minus the mean of the 7 days before it (at least 4 of them), as the tested
 // history did. There is no salinity forecast, so a later day carries the latest day's mean forward, as the outlook
@@ -778,7 +797,7 @@ function frunInfo(c){const ph=c.fphase&&c.fphase.ph,post=["passing","post1","pos
  if(post&&pass)return{s:1,txt:"Front just passed: flounder pour out through the passes"};
  if(strong&&!pass)return{s:.5,txt:"Front just passed: back-marsh flounder are moving out"};
  return{s:.7,txt:pass?"Waiting on the next front to push flounder to the passes":"Between fronts"}}
-function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.monb=c.lacb&&c.mon?{m:c.mon,b:c.lacb}:null;{const W=spot.zone==="offshore"?null:wxDayInfo(spot,ts);c.wday=W&&W.wday;c.wanom7=W&&W.wanom7;c.presd1=W&&W.presd1;c.wmax2=W&&W.wmax2;c.salanom7=spot.zone==="offshore"?null:salDayInfo(spot,ts)}c.lon=spot.lon;c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
+function addCtx(c,spot,ts){c.ts=c.temp!=null&&c.sal!=null?{t:c.temp,s:c.sal}:null;c.fphase=frontInfo(spot,ts);c.divert=spot.zone==="offshore"?null:divertInfo(spot,ts);c.frun=spot.zone==="offshore"?null:frunInfo(c);c.shrimp=spot.zone==="offshore"?null:shrimpInfo(c,ts);const fb=DATA&&DATA.rivers&&DATA.rivers.miss&&DATA.rivers.miss.flow_br;c.mflow=spot.zone==="offshore"&&fb&&fb.ratio>0?fb.ratio:null;c.lacb=lacBasin(spot);c.monb=c.lacb&&c.mon?{m:c.mon,b:c.lacb}:null;{const W=spot.zone==="offshore"?null:wxDayInfo(spot,ts);c.wday=W&&W.wday;c.wanom7=W&&W.wanom7;c.presd1=W&&W.presd1;c.wmax2=W&&W.wmax2;c.freeze=W&&W.freeze;c.deep=spot.user?null:SPOT_DEEP_FT[spot.id]??null;c.salanom7=spot.zone==="offshore"?null:salDayInfo(spot,ts)}c.lon=spot.lon;c.bwater=c.riv&&ATCH_SWAMP.has(spot.base||spot.id)?{pct:c.riv.pct,trend:c.riv.trend,m:c.mon}:null;return c}
 
 // Sunrise/sunset from lat/lon (NOAA approximation), good to a few minutes
 // Remembered per place and day: lightNow asks for three days for every forecast hour of every spot.
@@ -995,8 +1014,9 @@ function scoreC(spId,c,q,ts=Date.now()){
  const sorted=rows.filter(R=>!(R.k==="sal"&&R.v>=.9&&R.raw<1)).sort((a,b)=>Math.abs(b.v-0.5)*b.w-Math.abs(a.v-0.5)*a.w);
  const top=sorted[0];
  const isLim=R=>!R.nolim&&(R.k==="temp"||R.k==="doxy"||R.k==="storm"||(p.limits||[]).includes(R.k));
+ const snap=p.coldsnap?coldSnapInfo(c):null;
  const reason=(()=>{const R=rows.filter(isLim).sort((a,b)=>a.v-b.v)[0];
-  return R&&R.v<.375?reasonText(R):top?reasonText(top):""})();
+  return R&&R.v<.375?reasonText(R):snap?snap.txt:top?reasonText(top):""})();
  // A geometric mean alone lets lethal water still score in the 60s (one factor of many). Temperature and measured
  // oxygen are limits, not preferences: below half their subscore they cut the total, down to 15% of it at zero.
  // A fish can name more (p.limits): an open spillway for speckled trout.
@@ -1004,7 +1024,7 @@ function scoreC(spId,c,q,ts=Date.now()){
  // p.adjust (speckled trout): the spot's monthly level, so a month's average score stays where it was. A factor of
  // weight 0 counts only as a limit and is left out of the rows shown.
  const adj=p.adjust?p.adjust(c):1;
- return{total:Math.round(Math.min(100,100*Math.exp(lg/sw)*mult/adj)),wind,rows:rows.filter((R,i)=>wOf(have[i])>0),coverage:sw/tw,limit:mult<1?Math.round(mult*100)/100:null,used:have.length,all:usable.length,
+ return{total:Math.round(Math.min(100,100*Math.exp(lg/sw)*mult/adj*(snap?snap.x:1))),wind,snap,rows:rows.filter((R,i)=>wOf(have[i])>0),coverage:sw/tw,limit:mult<1?Math.round(mult*100)/100:null,used:have.length,all:usable.length,
   missing:usable.filter(F=>c[F.k]==null&&F.w>0).map(F=>F.l),reason,comm:ct&&have.some(F=>CT[F.k]&&!(PT&&PT[F.k]))?ct:null,tuned:!!(PT&&have.some(F=>PT[F.k]))};
 }
 // Every forecast hour for one spot and fish, from..to: the score, whether the hour is fishable light (an hour
