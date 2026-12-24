@@ -127,7 +127,7 @@ def vdatum(w, s, e, n, path, step=0.05):
         except Exception:                       # noqa: BLE001 - a point VDatum can't convert is just left out
             return [la, lo, None]
     pts = [(round(s + step * i, 3), round(w + step * k, 3))
-           for i in range(int((n - s) / step) + 1) for k in range(int((e - w) / step) + 1)]
+           for i in range(int(round((n - s) / step)) + 1) for k in range(int(round((e - w) / step)) + 1)]
     with ThreadPoolExecutor(4) as ex:
         out = [p for p in ex.map(q, pts) if p[2] is not None]
     json.dump({"source": "NOAA VDatum (NAVD88 to MLLW, metres; MLLW height of NAVD88 0)", "points": out}, open(path, "w"))
@@ -330,7 +330,10 @@ def build(a):
     surface = est_cn & (cn_z > -0.2)
     est_cn &= ~surface
     print(f"  CoNED model water surface (not a bottom): {int(surface.sum())} px")
-    est_bt = ~use_bt & ~use_cn & ~est_cn & (bt_c > 0) & ~np.isnan(bt_z)
+    # BlueTopo's estimates don't go where CoNED's land lidar says land or marsh (rule 3): its 1930s fill-ins
+    # painted depth over marsh there (w9070n2915). Its measured soundings still count everywhere.
+    cn_land = (cn_c > 0) & (kind[cn_c] == "none")
+    est_bt = ~use_bt & ~use_cn & ~est_cn & ~cn_land & (bt_c > 0) & ~np.isnan(bt_z)
     z = np.full((H, W), np.nan, "float32"); c = np.zeros((H, W), "int32")
     for m, zz, cc in ((use_bt, bt_z, bt_c), (use_cn, cn_z, cn_c), (est_cn, cn_z, cn_c), (est_bt, bt_z, bt_c)):
         z[m] = zz[m]; c[m] = cc[m]
