@@ -1,4 +1,7 @@
-"""Build the map's depth tiles (pilot: Barataria Bay and Grand Isle) from NOAA BlueTopo and USGS CoNED.
+"""Build the map's depth tiles (the Louisiana coast, 65 boxes from `regions`) from NOAA BlueTopo and USGS CoNED.
+
+Datum points for every region: scripts/depth_datum_points.json (NOAA VDatum one per 0.1 degree where it answers, about
+east of 91.2 W; NOAA CO-OPS open-coast station datums west of that). One set for the whole coast, so neighbours match.
 
 Not part of the hourly update: run by hand (or a one-off workflow) when the sources change. Needs numpy, rasterio,
 pyogrio, shapely and pillow (pip install numpy rasterio pyogrio shapely pillow), unlike ingest.py.
