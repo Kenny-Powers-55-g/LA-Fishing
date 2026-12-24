@@ -423,13 +423,13 @@ let DEPTH_SHIFT=0,DEPTH_HOOKED=false;
 function depthMode(){try{const v=localStorage.getItem(DEPTH_MODE_KEY);if(v==="now"||v==="low")return v}catch(e){}return null}
 function depthViewAt(lat,lon,pref,data,now=Date.now()){
  const want=pref||"now",tn=tideNowAt(lat,lon,data,now),on=want==="now"&&!!tn;
- return{want,mode:on?"now":"low",tn,shift:on?Math.round(tn.total*10)/10:0}}
+ return{want,mode:on?"now":"low",tn,shift:on?Math.round(tn.total*10)/10:0,off:!data||!Array.isArray(data.tidestations)}}
 function depthNote(regs,v){
  const sw=DEPTH_STOPS.map(([n,h])=>`<span class="dsc"><span class="dsw" style="background:${h}"></span><i>${n<1e9?n:"+"}</i></span>`).join("");
- const seg=`<span class="dmode" role="group" aria-label="Shade the depth">${[["now","Right now"],["low","At low tide"]]
+ const seg=v.off?"":`<span class="dmode" role="group" aria-label="Shade the depth">${[["now","Right now"],["low","At low tide"]]
   .map(([k,t])=>`<button type="button" data-dmode="${k}" aria-pressed="${v.mode===k}">${t}</button>`).join("")}</span>`;
  const how=v.mode==="now"?` · ${esc(tideNowText(v.tn,"from the map centre"))} (${clock(v.tn.at)})`
-  :v.want==="now"?` · no tide station within ${TIDE_NEAR_MI} miles of the map centre`:"";
+  :v.want==="now"&&!v.off?` · no tide station within ${TIDE_NEAR_MI} miles of the map centre`:"";
  return`${seg}${v.mode==="now"?"Depth right now":"Depth at average low tide"}, ft${v.mode==="now"?` (${pm(v.tn.range)})`:""}: <span class="dsws" aria-label="scale from under 1 foot, pale, to over 100 feet, dark navy">${sw}</span>${how} · hatched = estimated · ${regs.length===1?"Barataria Bay &amp; Grand Isle only for now":"surveyed coastal waters; not yet inland lakes like Verret, Grand Lake and White Lake"} (zoom in) · not for navigation`}
 // Work out the shading at the map centre again: after a move, a 15-minute tick, or a new choice. The tiles are
 // drawn again only when the tide to add changes (to the tenth of a foot).
@@ -537,8 +537,9 @@ const cap=s=>s[0].toUpperCase()+s.slice(1);
 // station list: the old text). With a tide: the depth right now and its range first, then at average low tide and
 // its source, then at the next low (within 12 hours, assuming the water's difference from the table lasts).
 function depthPilotText(d,tn){const s=d.src,yr=s.y?`, ${s.y}`:"",old=s.y&&s.y<1990?"; an old survey: depths may have changed":"";
- const low=s.k==="survey"?`about ${depthFt(d.ft)} ft at average low tide (${s.n}${yr}${s.via?"; via "+s.via:""}${old})`
-  :`about ${depthFt(d.ft)} ft at average low tide, estimated: no survey right here (${s.n}${yr}${s.via&&!s.n.includes("BlueTopo")?"; via "+s.via:""}${old})`;
+ const lt=d.ft<1?"under 1 ft at average low tide":`about ${depthFt(d.ft)} ft at average low tide`;
+ const low=s.k==="survey"?`${lt} (${s.n}${yr}${s.via?"; via "+s.via:""}${old})`
+  :`${lt}, estimated: no survey right here (${s.n}${yr}${s.via&&!s.n.includes("BlueTopo")?"; via "+s.via:""}${old})`;
  if(tn==="river")return`${low}. On the Mississippi River the depth follows the river stage, not the tide. Check your depth finder.`;
  if(tn==="far")return`${low}; add 0-2 ft for the tide (no tide station near enough here). Check your depth finder.`;
  if(!tn)return`${low}. Check your depth finder.`;

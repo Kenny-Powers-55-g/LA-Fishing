@@ -120,7 +120,7 @@ function data(over = {}) {
   const t2 = soon && api.depthPilotText({ ft: 8.2, src: survey }, soon);
   if (!t2 || !/\. About 8 ft at average low tide \(CPRA monitoring survey LA-0252, 2017\) · about 9 ft at the \d{1,2}:\d{2}\s?(am|pm) low\. Wind/.test(t2)) fail(`the next low within 12 h: ${t2}`);
   const t3 = api.depthPilotText({ ft: 0.3, src: est }, { ...tn, tide: -0.9, total: -0.9, anom: null, anomAge: null, low: null });
-  if (!/^Dry or under 1 ft right now \(±0\.5 ft\): tide -0\.9 ft at Grand Isle, under 1 mi away; tide table only: wind can move this a foot or more\. About under 1 ft at average low tide, estimated: no survey right here \(NOAA BlueTopo estimate between surveys\)/.test(t3)) fail(`never a negative depth: ${t3}`);
+  if (!/^Dry or under 1 ft right now \(±0\.5 ft\): tide -0\.9 ft at Grand Isle, under 1 mi away; tide table only: wind can move this a foot or more\. Under 1 ft at average low tide, estimated: no survey right here \(NOAA BlueTopo estimate between surveys\)/.test(t3)) fail(`never a negative depth: ${t3}`);
   const t4 = api.depthPilotText({ ft: 0.3, src: survey }, { ...tn, total: 0.3, low: null });
   if (!/^Under 1 ft right now/.test(t4)) fail(`0.6 ft now reads under 1 ft: ${t4}`);
   if (/-\d+ ft right now|about -/.test(t3 + t4)) fail("a depth must never be negative");
@@ -147,6 +147,8 @@ function data(over = {}) {
   if (!/hatched = estimated/.test(n1) || !/hatched = estimated/.test(n3)) fail("the legend must keep the estimated hatching");
   if (!/Depth at average low tide, ft:/.test(n2) || !/no tide station within 12 miles of the map centre/.test(n2)) fail(`legend with no station nearby: ${n2}`);
   if (!/data-dmode="low" aria-pressed="true"/.test(n3) || /no tide station/.test(n3)) fail(`legend at low tide: ${n3}`);
+  const old = api.depthNote(regs, api.depthViewAt(29.3, -89.98, null, { ...d, tidestations: undefined }, T0));
+  if (/data-dmode|no tide station/.test(old) || !/Depth at average low tide, ft:/.test(old)) fail(`older data with no stations: no switch, low tide: ${old}`);
 }
 
 // ---- The Mississippi River outline (river.json) ----
