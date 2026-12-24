@@ -1,5 +1,8 @@
 """Build the map's depth tiles (the Louisiana coast, 65 boxes from `regions`) from NOAA BlueTopo and USGS CoNED.
 
+Old NOAA surveys (before 1970) are deepened by scripts/depth_old_offsets.json (each one's measured gap to the newer
+surveys it borders) and their pixels smoothed among themselves (their fill-ins step in whole fathoms).
+
 Datum points for every region: scripts/depth_datum_points.json (NOAA VDatum one per 0.1 degree where it answers, about
 east of 91.2 W; NOAA CO-OPS open-coast station datums west of that). One set for the whole coast, so neighbours match.
 
@@ -44,6 +47,8 @@ The tiles are published from their own repository, Kenny-Powers-55-g/LA-Fishing-
 sources.json there), check with `DEPTH=<clone> node tests/check_depth.js`, then commit and push that repository.
 """
 import argparse, json, math, os, re, sys
+_OLD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "depth_old_offsets.json")
+OLD_FIX = json.load(open(_OLD))["ft"] if os.path.exists(_OLD) else {}
 from concurrent.futures import ThreadPoolExecutor
 
 ZMIN, ZMAX = 10, 14
@@ -135,6 +140,21 @@ def vdatum(w, s, e, n, path, step=0.05):
         out = [p for p in ex.map(q, pts) if p[2] is not None]
     json.dump({"source": "NOAA VDatum (NAVD88 to MLLW, metres; MLLW height of NAVD88 0)", "points": out}, open(path, "w"))
     print(f"vdatum: {len(out)} of {len(pts)} points converted")
+
+def smooth_among(z, mask, b=8, r=5):
+    """Mean of z over the masked pixels within about (2r+1)*b pixels, from b-pixel block means (cheap on big grids)."""
+    import numpy as np
+    H, W = z.shape; h, w = -(-H // b), -(-W // b)
+    zz = np.zeros((h * b, w * b)); mm = np.zeros((h * b, w * b))
+    zz[:H, :W] = np.where(mask, z, 0); mm[:H, :W] = mask
+    s = zz.reshape(h, b, w, b).sum(axis=(1, 3)); n = mm.reshape(h, b, w, b).sum(axis=(1, 3))
+    def box(a):
+        a = np.pad(a, r).cumsum(0).cumsum(1); a = np.pad(a, ((1, 0), (1, 0)))
+        k = 2 * r + 1
+        return a[k:, k:] - a[:-k, k:] - a[k:, :-k] + a[:-k, :-k]
+    S, N = box(s), box(n)
+    avg = np.where(N > 0, S / np.maximum(N, 1), np.nan)
+    return np.kron(avg, np.ones((b, b)))[:H, :W].astype("float32")
 
 def flat_surface(z, r=2, tol=0.005):
     """True where z is level to within tol over the (2r+1)-square around each pixel (a hydro-flattened lake)."""
@@ -265,6 +285,7 @@ def build(a):
 
     # BlueTopo: coarser tiles first, so a finer one (4 m inside 8 m) overwrites them
     bt_z = np.full((H, W), np.nan, "float32"); bt_c = np.zeros((H, W), "int32"); bt_year = np.zeros((H, W), "int16")
+    bt_old = np.zeros((H, W), bool)
     tifs = sorted((f for f in os.listdir(a.bt) if f.endswith(".tif")), key=lambda f: -rasterio.open(os.path.join(a.bt, f)).res[0])
     for f in tifs:
         p = os.path.join(a.bt, f)
@@ -281,6 +302,14 @@ def build(a):
         for v in np.unique(c[ok]):
             sid, org, year, interp = rat.get(v, ("", "", None, True))
             name = survey_name(sid, org)
+            m = ok & (c == v)
+            if year and year < 1970 and not interp:
+                bt_old |= m                                     # smoothed below: their fill-ins step in whole fathoms
+                hid = re.search(r"\b([HFWD]\d{5})\b", sid)
+                fix = OLD_FIX.get(hid.group(1)) if hid else None
+                if fix:
+                    z[m] -= fix / FT                            # deeper: the bottom has sunk since (scripts/depth_old_offsets.json)
+                    name = f"{name}, deepened {fix:g} ft to match newer surveys"
             if interp:
                 ix = src.add("bt-gen", {"n": "NOAA BlueTopo estimate between surveys", "k": "estimated", "via": "NOAA BlueTopo"})
             elif ".interpolated" in sid or re.search(r"\binterp\b", sid, re.I):   # filled in between a survey's soundings
@@ -288,7 +317,6 @@ def build(a):
                 interp = True
             else:
                 ix = src.add(f"bt:{name}:{year}", {"n": name, "y": year, "k": "survey", "via": "NOAA BlueTopo"})
-            m = ok & (c == v)
             cid[m] = ix; yr[m] = (year or 0) if not interp else -1
         bt_z[ok] = z[ok]; bt_c[ok] = cid[ok]; bt_year[ok] = yr[ok]
         print(f"BlueTopo {f}: {int(ok.sum())} px")
@@ -365,6 +393,11 @@ def build(a):
     z = np.full((H, W), np.nan, "float32"); c = np.zeros((H, W), "int32")
     for m, zz, cc in ((use_bt, bt_z, bt_c), (use_cn, cn_z, cn_c), (est_cn, cn_z, cn_c), (est_bt, bt_z, bt_c)):
         z[m] = zz[m]; c[m] = cc[m]
+    # Old surveys' fill-ins sit in flat terraces a fathom (6 ft) apart: smooth those pixels among themselves, ~0.8 km
+    old = (use_bt | est_bt) & bt_old
+    if old.any():
+        z[old] = smooth_among(z, old)[old]
+        print(f"  old survey pixels smoothed: {int(old.sum())} px")
     pts = json.load(open(a.vdatum))["points"]
     if not pts:
         raise SystemExit("build: no datum points (VDatum has none here: add CO-OPS station points to the --vdatum json)")
