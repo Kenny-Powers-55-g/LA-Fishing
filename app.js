@@ -25,12 +25,20 @@ function tideTimes(spot,ts=Date.now()){
  const list=(spot.tides||[]).map(x=>({t:Date.parse(x.t),v:x.v,type:x.type})).filter(x=>!isNaN(x.t));
  return list.filter(x=>x.t>=ts).slice(0,4);
 }
+// A spot's highs and lows, parsed and in time order
+const tideExt=spot=>(spot.tides||[]).map(x=>({t:Date.parse(x.t),v:+x.v,type:x.type})).filter(x=>!isNaN(x.t)&&!isNaN(x.v)).sort((a,b)=>a.t-b.t);
+// Predicted tide (ft above MLLW) at time t, on a cosine curve between the high and low either side of it; null
+// outside the list, or when a high or low is missing between them (two highs in a row)
+function tideLevel(ex,t){
+ for(let i=0;i+1<ex.length;i++){const a=ex[i],b=ex[i+1];
+  if(t>=a.t&&t<=b.t)return a.type&&a.type===b.type?null:a.v+(b.v-a.v)*(1-Math.cos(Math.PI*(t-a.t)/((b.t-a.t)||1)))/2}
+ return null}
 // Tide curve for the next 30 hours, drawn between predicted highs and lows (cosine shape)
 function tideChart(spot,now=Date.now()){
- const ex=(spot.tides||[]).map(x=>({t:Date.parse(x.t),v:+x.v,type:x.type})).filter(x=>!isNaN(x.t)&&!isNaN(x.v)).sort((a,b)=>a.t-b.t);
+ const ex=tideExt(spot);
  const t0=now-3*36e5,t1=now+30*36e5;
  if(ex.length<3||ex[0].t>now||ex[ex.length-1].t<now+6*36e5)return"";
- const lvl=t=>{for(let i=0;i+1<ex.length;i++){const a=ex[i],b=ex[i+1];if(t>=a.t&&t<=b.t)return a.v+(b.v-a.v)*(1-Math.cos(Math.PI*(t-a.t)/(b.t-a.t)))/2}return null};
+ const lvl=t=>tideLevel(ex,t);
  const pts=[];for(let t=t0;t<=t1;t+=9e5){const v=lvl(t);if(v!=null)pts.push([t,v])}
  if(pts.length<10)return"";
  const W=600,H=120,P=18,vs=pts.map(p=>p[1]),lo=Math.min(...vs),hi=Math.max(...vs),rg=Math.max(hi-lo,.2);
@@ -325,7 +333,7 @@ const NceiShade=HAS_L&&L.TileLayer.extend({getTileUrl(c){
  const n=2**c.z,w=2*MERC/n,x0=-MERC+c.x*w,y1=MERC-c.y*w;
  return`https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic_hillshade/ImageServer/exportImage?bbox=${x0},${y1-w},${x0+w},${y1}&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image`}});
 const BASES={
- street:{mk:()=>L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:12,className:"basetiles",attribution:"© OpenStreetMap contributors"}),max:12,note:""},
+ street:{mk:()=>L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxNativeZoom:12,maxZoom:14,className:"basetiles",attribution:"© OpenStreetMap contributors"}),max:14,note:""},
  chart:{mk:()=>new NoaaChart("",{minZoom:2,maxZoom:16,maxNativeZoom:16,className:"basetiles",attribution:"NOAA Office of Coast Survey"}),max:16,
    note:"NOAA nautical chart with soundings and depth contours. Zoom in to read the soundings. Not for navigation."},
  shade:{mk:()=>new NceiShade("",{maxZoom:14,className:"basetiles",attribution:"NOAA NCEI DEM Global Mosaic"}),max:14,
@@ -347,6 +355,7 @@ function setBase(k){
  BASELAYER.on("tileerror",()=>{if(++errs===6&&!loads)$("basenote").textContent="This map layer isn't loading right now. Try another one."});
  BASELAYER.addTo(MAP);BASELAYER.bringToBack();MAP.setMaxZoom(B.max);
  $("basenote").textContent=B.note;
+ if(OVLAYER.depth&&OVLAYER.depth.regs)OVLAYER.depth.layer.eachLayer(l=>l.redraw&&l.redraw());   // depth is drawn opaque on the satellite photo
  try{localStorage.setItem("la-fish-mapbase",k)}catch(e){}
 }
 const dm=(v,pos,neg)=>{const a=Math.abs(v),d=Math.floor(a);return`${d}° ${((a-d)*60).toFixed(3)}′ ${v>=0?pos:neg}`};
@@ -363,60 +372,294 @@ async function depthMeters(lat,lon){
  for(const[name,fn]of tries){try{const v=await Promise.race([fn(),new Promise((_,rej)=>setTimeout(rej,8000))]);DEPTH_SRC=name;return v}catch(e){}}
  return null;
 }
-// ---- Depth at low tide from survey data (pilot: Barataria Bay and Grand Isle). Tiles built by scripts/depth_build.py
-// and kept in their own repository, Kenny-Powers-55-g/LA-Fishing-depth, whose Pages site is on this site's address
-// (same origin, so the page can read the pixels and the CSP's 'self' covers it). Each pixel's R*256+G is tenths of a foot below MLLW (low tide), B indexes depth/sources.json (the survey or model it
-// came from), A is 255 where there's a depth. The page colours them here and reads the depth on tap.
-const DEPTH_DIR="/LA-Fishing-depth/",DEPTH_TILES=new Map();let DEPTH_META=null;
-function depthMeta(){if(!DEPTH_META)DEPTH_META=fetch(DEPTH_DIR+"sources.json").then(r=>r.ok?r.json():null).then(m=>{
-  if(m){m.have={};for(const[z,l]of Object.entries(m.tiles||{}))m.have[z]=new Set(l.map(([x,y])=>x+"/"+y))}return m}).catch(()=>null);return DEPTH_META}
-function depthTile(z,x,y){const k=z+"/"+x+"/"+y;let p=DEPTH_TILES.get(k);
+// ---- Depth at low tide from survey data. Tiles built by scripts/depth_build.py and kept in their own repository,
+// Kenny-Powers-55-g/LA-Fishing-depth, whose Pages site is on this site's address (same origin, so the page can read
+// the pixels and the CSP's 'self' covers it). index.json lists the regions (fixed 0.45 x 0.40 degree boxes); each
+// region folder has its tiles and sources.json. Each pixel's R*256+G is tenths of a foot below MLLW (low tide), B
+// indexes that region's sources (the survey or model it came from), A is 255 where there's a depth. A region holds
+// only the pixels inside its box, so neighbours share edge tiles without drawing twice. The page colours them here
+// and reads the depth on tap. The older single-folder layout (sources.json at the top) still reads as one region.
+const DEPTH_DIR="/LA-Fishing-depth/",DEPTH_TILES=new Map(),DEPTH_REG={};let DEPTH_IDX=null;
+const depthPath=id=>DEPTH_DIR+(id?id+"/":"");
+// no signal: the copy "Save this area for offline" put in the tile cache
+const depthJSON=u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>caches.open(TILE_CACHE).then(c=>c.match(u)).then(r=>r?r.json():null)).catch(()=>null);
+// a failed fetch isn't kept, so the next draw or tap tries again
+function depthRegion(id){if(!(id in DEPTH_REG))DEPTH_REG[id]=depthJSON(depthPath(id)+"sources.json").then(m=>{
+  if(m){m.have={};for(const[z,l]of Object.entries(m.tiles||{}))m.have[z]=new Set(l.map(([x,y])=>x+"/"+y))}else delete DEPTH_REG[id];return m})
+  .catch(()=>{delete DEPTH_REG[id];return null});return DEPTH_REG[id]}
+function depthIndex(){if(!DEPTH_IDX)DEPTH_IDX=depthJSON(DEPTH_DIR+"index.json")
+  .then(i=>{const r=i&&i.regions&&i.regions.length?i.regions:null;if(!r)DEPTH_IDX=null;return r},()=>{DEPTH_IDX=null;return null});return DEPTH_IDX}
+function depthTile(id,z,x,y){const k=depthPath(id)+z+"/"+x+"/"+y;let p=DEPTH_TILES.get(k);
  if(!p){p=new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=256;
-   const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0);res(g.getImageData(0,0,256,256).data)};im.onerror=()=>res(null);im.src=DEPTH_DIR+k+".png"});
-  DEPTH_TILES.set(k,p);if(DEPTH_TILES.size>48)DEPTH_TILES.delete(DEPTH_TILES.keys().next().value)}   // keep about 12 MB at most
+   const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0);res(g.getImageData(0,0,256,256).data)};im.onerror=()=>res(null);im.src=k+".png"});
+  DEPTH_TILES.set(k,p);if(DEPTH_TILES.size>160)DEPTH_TILES.delete(DEPTH_TILES.keys().next().value)}   // about 40 MB at most: enough to switch Right now / At low tide without fetching again
  return p}
-const DEPTH_STOPS=[[1,"#d6f0fb"],[2,"#b2e0f6"],[3,"#8acbee"],[4,"#63b2e3"],[6,"#4297d5"],[10,"#2a7bc3"],[20,"#1b5ea8"],[40,"#0f4288"],[1e9,"#082b63"]];
+// Depth colours, pale to navy and on towards indigo, so the deep steps stay apart: [upper limit in ft, colour]
+const DEPTH_STOPS=[[1,"#dcf3fc"],[2,"#bfe6f8"],[3,"#9fd6f2"],[4,"#7cc4ea"],[6,"#58afe0"],[8,"#3a98d4"],[10,"#2581c6"],[15,"#1b6bb5"],[20,"#1957a0"],
+ [30,"#1a4891"],[40,"#1b3a80"],[60,"#1d2e70"],[100,"#1e2463"],[1e9,"#141a4a"]];
 const DEPTH_RGB=DEPTH_STOPS.map(([,h])=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
 const depthIx=ft=>{let i=0;while(ft>DEPTH_STOPS[i][0])i++;return i};
-async function drawDepth(cv,{x,y,z}){
- const m=await depthMeta();if(!m)return;const zz=Math.min(z,m.zmax);if(zz<m.zmin)return;
+const DEPTH_LUT=(()=>{const a=new Uint8Array(20001);for(let i=0;i<a.length;i++)a[i]=depthIx(i/10);return a})();   // tenths of a ft -> colour
+// The legend labels every stop but 15, 30 and 60, which would run into their neighbours
+const DEPTH_LABEL=new Set([1,2,3,4,6,8,10,20,40,100]);
+// tide: null at average low tide, else the tide right now (depthTideNow), blended smoothly across the map
+// (depthTideGrid) and added to each pixel. Survey and estimated pixels are equally opaque (fully on the satellite
+// photo, whose open water has square gaps); estimates are hatched, more lightly when zoomed out.
+async function drawDepth(cv,{x,y,z},id,tide=null){
+ const m=await depthRegion(id);if(!m)return;const zz=Math.min(z,m.zmax);if(zz<m.zmin)return;
  const k=2**(z-zz),tx=Math.floor(x/k),ty=Math.floor(y/k);if(!m.have[zz]||!m.have[zz].has(tx+"/"+ty))return;
- const px=await depthTile(zz,tx,ty);if(!px)return;
- const g=cv.getContext("2d"),out=g.createImageData(256,256),o=out.data,ox=(x-tx*k)*256/k,oy=(y-ty*k)*256/k,src=m.sources;
- for(let j=0;j<256;j++){const sy=Math.floor(oy+j/k);for(let i=0;i<256;i++){const s=(sy*256+Math.floor(ox+i/k))*4;if(!px[s+3])continue;
-  const c=DEPTH_RGB[depthIx((px[s]*256+px[s+1])/10)],e=(src[px[s+2]]||{}).k!=="survey",q=(j*256+i)*4,
-   f=e&&((x*256+i+y*256+j)%8)<2?.5:1;                         // estimated: diagonal hatch, lined up across tiles
-  o[q]=c[0]*f;o[q+1]=c[1]*f;o[q+2]=c[2]*f;o[q+3]=e?175:215}}
+ const px=await depthTile(id,zz,tx,ty);if(!px)return;
+ const g=cv.getContext("2d"),out=g.createImageData(256,256),o=out.data,ox=(x-tx*k)*256/k,oy=(y-ty*k)*256/k,src=m.sources,
+  gr=tide?depthTideGrid(x,y,z,tide):null,rv=gr?riverMask(x,y,z):null,deep=TIDE_DEEP_FT*10,   // right now: the river stays at its low-water depth
+  sat=typeof MAP!=="undefined"&&MAP&&MAP.getContainer().classList.contains("base-sat"),al=sat?255:215,
+  hp=z<12?12:8,hw=z<12?1:2,hf=z<12?.72:.55,est=src.map(s=>(s||{}).k!=="survey"),
+  rsrc=src.map(s=>!!(s&&s.ref==="atch")),ra=tide?atchRise(src.find(s=>s&&s.ref==="atch")):null,rat=ra?Math.round(ra.add*10):0;
+ const rn=new Float32Array(9),rd=new Float32Array(9),cx=new Uint8Array(256),fx=new Float32Array(256);
+ for(let i=0;i<256;i++){const gx=(i+.5)/32;cx[i]=gx|0;fx[i]=gx-cx[i]}
+ for(let j=0;j<256;j++){const sy=Math.floor(oy+j/k);
+  if(gr){const gy=(j+.5)/32,r=gy|0,f=gy-r;for(let c=0;c<9;c++){const a=(r*9+c)*2,b=a+18;rn[c]=gr[a]+(gr[b]-gr[a])*f;rd[c]=gr[a+1]+(gr[b+1]-gr[a+1])*f}}
+  for(let i=0;i<256;i++){const s=(sy*256+Math.floor(ox+i/k))*4;if(!px[s+3])continue;
+   const q=(j*256+i)*4;let t=px[s]*256+px[s+1];                 // tenths of a ft
+   if(rsrc[px[s+2]]){if(tide)t+=rat}                          // Atchafalaya lakes: the river's rise, never the tide
+   else if(gr&&!(rv&&rv[q+3]>127)){const c=cx[i],w=t>deep?rd:rn;t+=10*(w[c]+(w[c+1]-w[c])*fx[i])}
+   const col=DEPTH_RGB[DEPTH_LUT[t<0?0:t>20000?20000:Math.round(t)]],e=est[px[s+2]]!==false,
+    f=e&&((x*256+i+y*256+j)%hp)<hw?hf:1;                      // estimated: diagonal hatch, lined up across tiles
+   o[q]=col[0]*f;o[q+1]=col[1]*f;o[q+2]=col[2]*f;o[q+3]=al}}
  g.putImageData(out,0,0)}
+// The tide added across a map tile: [near, deep] at each of 9 x 9 points (every 32 px, the tile's edges included, so
+// neighbouring tiles meet exactly), for drawDepth to blend between
+function depthTideGrid(x,y,z,tide){const K=2**z*256,a=new Float32Array(162);
+ for(let r=0;r<9;r++){const py=y*256+r*32,lat=Math.atan(Math.sinh(Math.PI*(1-2*py/K)))*180/Math.PI;
+  for(let c=0;c<9;c++){const b=depthTideBlend(lat,(x*256+c*32)/K*360-180,tide),q=(r*9+c)*2;a[q]=b[0];a[q+1]=b[1]}}
+ return a}
+// Which pixels of a map tile are on the Mississippi (alpha > 127), drawn from river.json; null when none are
+function riverMask(x,y,z){const rings=RIVER_RINGS;if(!rings)return null;const K=2**z*256,X=lo=>(lo+180)/360*K-x*256,
+  Y=la=>{const r=la*Math.PI/180;return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*K-y*256};
+ if(X(RIVER_BOX[2])<0||X(RIVER_BOX[0])>256||Y(RIVER_BOX[1])<0||Y(RIVER_BOX[3])>256)return null;
+ const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d",{willReadFrequently:true});g.beginPath();
+ for(const r of rings)r.forEach(([la,lo],i)=>i?g.lineTo(X(lo),Y(la)):g.moveTo(X(lo),Y(la)));
+ g.fill("evenodd");const d=g.getImageData(0,0,256,256).data;for(let i=3;i<d.length;i+=4)if(d[i]>127)return d;return null}
 let DepthLayer=null;                 // made on first use: Leaflet may not be loaded yet (or at all, in the tests)
 const depthLayerClass=()=>DepthLayer||(DepthLayer=L.GridLayer.extend({createTile(c,done){const t=document.createElement("canvas");t.width=t.height=256;
- drawDepth(t,c).then(()=>done(null,t),()=>done(null,t));return t}}));
+ drawDepth(t,c,this.options.region,DEPTH_TIDE).then(()=>done(null,t),()=>done(null,t));return t}}));
+// "Right now" or "At low tide" shading. The choice is kept on the device; with none, right now. Right now shades each
+// part of the map with the tide at its own nearest station (as a tap does), and at low tide where none is near.
+const DEPTH_MODE_KEY="la-fish-depthmode";
+let DEPTH_TIDE=null,DEPTH_HOOK=null;
+function depthMode(){try{const v=localStorage.getItem(DEPTH_MODE_KEY);if(v==="now"||v==="low")return v}catch(e){}return null}
+// The tide to add at each station right now, worked out once per redraw: {at, live: [{lat, lon, v}], sig}
+function depthTideNow(data,now=Date.now()){
+ if(!data||!Array.isArray(data.tidestations))return null;
+ const live=[];
+ for(const s of data.tidestations){if(!s||!isFinite(s.lat)||!isFinite(s.lon))continue;
+  const n=stationNow(s,data,now);if(n)live.push({id:s.id,lat:+s.lat,lon:+s.lon,v:Math.round(n.total*10)/10})}
+ return{at:now,live,sig:live.map(x=>x.id+":"+x.v).join(",")}}
+// The tide the shading adds at a point, [within 12 miles, within 40 (for water deeper than 15 ft)]: the stations
+// in reach blended by inverse distance squared, fading to nothing over the last 3 miles (5 for 40) of the reach, so
+// the colours change smoothly where stations meet and at the edge of their reach. Near a station it's that
+// station's tide, as a tap says (a tap always uses one station, the nearest).
+const TIDE_FADE_MI=[3,5];
+function depthTideBlend(lat,lon,tide){const out=[0,0],lims=[TIDE_NEAR_MI,TIDE_DEEP_MI];
+ const ds=tide.live.map(s=>milesJS(lat,lon,s.lat,s.lon));
+ for(let k=0;k<2;k++){let num=0,den=0,F=0;
+  for(let i=0;i<ds.length;i++){const mi=ds[i];if(mi>=lims[k])continue;
+   const f=Math.min(1,(lims[k]-mi)/TIDE_FADE_MI[k]),w=f/Math.max(mi,0.5)**2;num+=w*tide.live[i].v;den+=w;if(f>F)F=f}
+  out[k]=den?num/den*F:0}
+ return out}
+function depthViewAt(lat,lon,pref,data,now=Date.now()){
+ const want=pref||"now",off=!data||!Array.isArray(data.tidestations),mode=want==="now"&&!off?"now":"low";
+ return{want,mode,tn:mode==="now"?tideNowAt(lat,lon,data,now):null,off}}
+// Where the depth tiles end, for the legend: "Louisiana coast to about 28.75° N and 88.45° W"
+const depthExtent=regs=>{const s=Math.min(...regs.map(r=>(r.box||[])[1])),e=Math.max(...regs.map(r=>(r.box||[])[2]));
+ return isFinite(s)&&isFinite(e)?`Louisiana coast to about ${s.toFixed(2)}° N and ${Math.abs(e).toFixed(2)}° W`:"the Louisiana coast"};
+function depthNote(regs,v,zoom=null){
+ const zmin=Math.min(...regs.map(r=>r.zmin||10));
+ if(zoom!=null&&zoom<zmin)return`Water depth: zoom in to see depths · ${depthExtent(regs)}`;
+ const sw=DEPTH_STOPS.map(([n,h])=>`<span class="dsc"><span class="dsw" style="background:${h}"></span><i>${n<1e9?DEPTH_LABEL.has(n)?n:"":"+"}</i></span>`).join("");
+ const seg=v.off?"":`<span class="dmode" role="group" aria-label="Shade the depth">${[["now","Right now"],["low","At low tide"]]
+  .map(([k,t])=>`<button type="button" data-dmode="${k}" aria-pressed="${v.mode===k}">${t}</button>`).join("")}</span>`;
+ const tn=v.tn,how=v.mode!=="now"?"":tn?` · <span class="dlong">shaded with the tide at the nearest stations (</span>map centre: tide ${ft1(tn.total)} ${pm(tn.range)} at ${esc(tn.name)}, ${clock(tn.at)}<span class="dlong">); tap for details</span>`
+  :` · <span class="dlong">shaded with the tide at the nearest stations; </span>none within ${TIDE_NEAR_MI} miles of the map centre, so it's shown at low tide here<span class="dlong">; tap for details</span>`;
+ return`${seg}${v.mode==="now"?"Depth right now":"Depth at average low tide"}, ft: <span class="dsws" aria-label="scale from under 1 foot, pale, to over 100 feet, dark indigo">${sw}</span>${how}<span class="dlong"> · hatched = estimated · ${depthExtent(regs)}; not yet Verret, White Lake and most inland lakes</span> · not for navigation`}
+// Work out the shading again: after a move (the legend names the map centre's station), a 15-minute tick, or a new
+// choice. The tiles are drawn again only when the choice or a station's tide (to the tenth of a foot) changes.
+function depthRefresh(){
+ const o=OVLAYER.depth;if(!o||!o.regs||!MAP)return;
+ const c=MAP.getCenter(),now=Date.now(),v=depthViewAt(c.lat,c.lng,depthMode(),DATA,now),note=depthNote(o.regs,v,MAP.getZoom());
+ if(note!==o.note){o.note=note;renderOvNote()}
+ const t=v.mode==="now"?depthTideNow(DATA,now):null;
+ const redraw=()=>o.layer.eachLayer(l=>l.redraw&&l.redraw());
+ if((t&&t.sig)!==(DEPTH_TIDE&&DEPTH_TIDE.sig)){DEPTH_TIDE=t;redraw()}else DEPTH_TIDE=t;
+ if(t&&!RIVER_RINGS)riverRings().then(j=>{if(j&&OVLAYER.depth===o&&DEPTH_TIDE)redraw()})}   // the river outline failed before: try again
+function depthUnhook(){if(!DEPTH_HOOK)return;MAP.off("moveend",depthRefresh);clearInterval(DEPTH_HOOK);DEPTH_HOOK=null}
+let DEPTH_CLICKS=false;
 async function depthOverlay(){
- const m=await depthMeta();if(!m)return{layer:null,note:"Depth at low tide isn't available right now."};
- const[w,s,e,n]=m.box,sw=DEPTH_STOPS.map(([v,h],i)=>`<span class="dsw" style="background:${h}" title="${i?DEPTH_STOPS[i-1][0]:0}${v<1e9?"–"+v:"+"} ft"></span>`).join("");
- return{layer:new(depthLayerClass())({bounds:L.latLngBounds([s,w],[n,e]),minZoom:m.zmin,zIndex:30}),
-  note:`Depth at low tide: <span class="dsws">${sw}</span> 0 → 40+ ft · hatched = estimated · Barataria Bay &amp; Grand Isle only for now (zoom in) · not for navigation`}}
+ const regs=await depthIndex();if(!regs)return{layer:null,note:"not available right now."};
+ const c=MAP.getCenter(),v=depthViewAt(c.lat,c.lng,depthMode(),DATA);DEPTH_TIDE=v.mode==="now"?depthTideNow(DATA):null;
+ RIVER_RINGS=await riverRings().then(r=>r&&r.rings).catch(()=>null);
+ const layer=L.layerGroup(regs.map(r=>{const[w,s,e,n]=r.box;
+  return new(depthLayerClass())({bounds:L.latLngBounds([s,w],[n,e]),minZoom:r.zmin,zIndex:30,region:r.id})}));
+ if(!DEPTH_HOOK){MAP.on("moveend",depthRefresh);DEPTH_HOOK=setInterval(depthRefresh,9e5)}
+ if(!DEPTH_CLICKS){DEPTH_CLICKS=true;
+  $("ovnote").addEventListener("click",e=>{const b=e.target.closest("[data-dmode]");if(!b)return;
+   try{localStorage.setItem(DEPTH_MODE_KEY,b.dataset.dmode)}catch(_){}
+   depthRefresh();const nb=document.querySelector(`#ovnote [data-dmode="${b.dataset.dmode}"]`);if(nb&&nb!==b)nb.focus()})}
+ return{layer,regs,note:depthNote(regs,v,MAP.getZoom())}}
 async function depthPilotAt(ll){
- const m=await depthMeta();if(!m)return null;const[w,s,e,n]=m.box;if(ll.lat<s||ll.lat>n||ll.lng<w||ll.lng>e)return null;
- const z=m.zmax,K=2**z*256,gx=Math.floor((ll.lng+180)/360*K),r=ll.lat*Math.PI/180,
-  gy=Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*K),tx=Math.floor(gx/256),ty=Math.floor(gy/256);
+ const regs=await depthIndex();if(!regs)return null;
+ const z=Math.max(...regs.map(r=>r.zmax||14)),K=2**z*256,gx=Math.floor((ll.lng+180)/360*K),rad=ll.lat*Math.PI/180,
+  gy=Math.floor((1-Math.log(Math.tan(rad)+1/Math.cos(rad))/Math.PI)/2*K),tx=Math.floor(gx/256),ty=Math.floor(gy/256);
+ // the region holding this pixel's centre, as the build assigns them (near an edge the tapped point can be across it)
+ const clon=(gx+.5)/K*360-180,clat=Math.atan(Math.sinh(Math.PI*(1-2*(gy+.5)/K)))*180/Math.PI;
+ const r=regs.find(({box:[w,s,e,n]})=>clon>=w&&clon<e&&clat>s&&clat<=n);if(!r)return null;
+ const m=await depthRegion(r.id);if(!m||m.zmax!==z)return null;
  if(!m.have[z]||!m.have[z].has(tx+"/"+ty))return{none:true};
- const px=await depthTile(z,tx,ty);if(!px)return null;const q=((gy-ty*256)*256+(gx-tx*256))*4;
+ const px=await depthTile(r.id,z,tx,ty);if(!px)return null;const q=((gy-ty*256)*256+(gx-tx*256))*4;
  if(!px[q+3])return{none:true};
  const ft=(px[q]*256+px[q+1])/10,src=m.sources[px[q+2]]||{};return{ft,src}}
-const depthFt=ft=>ft<10?ft.toFixed(1):Math.round(ft).toLocaleString();
-function depthPilotText(d){const s=d.src,yr=s.y?`, ${s.y}`:"";
- return s.k==="survey"?`about ${depthFt(d.ft)} ft at low tide (${s.n}${yr}${s.via?"; via "+s.via:""}${s.y&&s.y<1990?"; an old survey, bottoms move":""}). Check your depth finder.`
-  :`about ${depthFt(d.ft)} ft at low tide, estimated: no survey right here (${s.n}${yr}${s.via&&!s.n.includes("BlueTopo")?"; via "+s.via:""}). Check your depth finder.`}
+// Whole feet: most inshore values are survey grids interpolated between survey lines, not single soundings
+const depthFt=ft=>ft<1?"under 1":Math.round(ft).toLocaleString();
+// ---- The tide right now, for depth right now. latest.json lists NOAA tide stations ("tidestations": id, name,
+// lat, lon, kind, basin, c), their hourly predictions ("tidecurves", hundredths of a ft above MLLW, the datum the
+// depth tiles use) and each saltwater spot's highs and lows ("tides", from its station "tide_st"; subordinate
+// stations have only those). conditions.wl_anom is a station's last measured water level minus its prediction:
+// wind and river pushing water in or out. The depth right now is
+//   tile depth + predicted tide + anomaly - c
+// where c is the station's MLLW against the MLLW the tiles were built on (scripts/tide_datums.py).
+// One station only, never a blend: the nearest within 12 miles (40 where the water is over 15 ft deep), measured to
+// the station itself. Far in the marsh the tide comes hours late and smaller than at the passes, so a basin station,
+// or one over 8 miles away, widens the range.
+const TIDE_NEAR_MI=12,TIDE_DEEP_MI=40,TIDE_DEEP_FT=15,WL_FULL_MIN=180,WL_MAX_MIN=360,WL_BORROW_MI=20;
+// Predicted tide at a station at time t: the hourly curve (straight lines between hours: within 0.04 ft), else the
+// highs and lows of a spot that uses it (cosine between them). null outside them.
+function stationTide(st,data,t){
+ const cv=data.tidecurves&&data.tidecurves[st.id];
+ if(cv&&Array.isArray(cv.v)){const f=(t-Date.parse(cv.t0))/36e5,i=Math.floor(f);
+  if(i>=0&&i+1<cv.v.length&&cv.v[i]!=null&&cv.v[i+1]!=null)return(cv.v[i]+(cv.v[i+1]-cv.v[i])*(f-i))/100}
+ const sp=stationSpot(st,data);return sp?tideLevel(tideExt(sp),t):null}
+const stationSpot=(st,data)=>(data.spots||[]).find(s=>!s.user&&Array.isArray(s.tides)&&s.tides.length>1&&
+ (s.tide_st||(((s.quality||{}).sources||{}).tide||{}).source&&String((((s.quality||{}).sources||{}).tide||{}).source).split(":")[1])===st.id);
+// The next low after t: from the highs and lows when a spot has them, else the bottom of the curve's next dip. The
+// search starts at the hour before t (a dip's bottom can fall up to half an hour either side of its lowest hour)
+// and skips a bottom at or before t.
+function stationLow(st,data,t){
+ const sp=stationSpot(st,data),ex=sp?tideExt(sp):[],l=ex.find(x=>x.type==="L"&&x.t>t);if(l)return{t:l.t,v:l.v};
+ const cv=data.tidecurves&&data.tidecurves[st.id];if(!cv||!Array.isArray(cv.v))return null;
+ const t0=Date.parse(cv.t0),v=cv.v;if(isNaN(t0))return null;
+ for(let i=Math.max(1,Math.floor((t-t0)/36e5));i+1<v.length;i++)if(v[i]<=v[i-1]&&v[i]<v[i+1]){
+  const a=v[i-1],b=v[i],c=v[i+1],d=a-2*b+c,o=d?(a-c)/(2*d):0;   // the bottom of a parabola through the three hours
+  const lt=t0+(i+o)*36e5;if(lt>t)return{t:lt,v:(b-(a-c)*o/4)/100}}
+ return null}
+// The measured difference from the tide table for a station: its own reading, else the nearest within 20 miles.
+// Readings count up to 6 hours old (the age is the reading's age when the data job ran plus the time since).
+function stationAnom(st,data,now){
+ const gen=Date.parse(data.generated),byId={};if(isNaN(gen))return null;
+ for(const s of data.spots||[]){const c=s.conditions||{},w=((s.quality||{}).sources||{}).wl_anom;
+  if(s.user||c.wl_anom==null||!isFinite(c.wl_anom)||!w)continue;
+  const id=String(w.source||"").split(":")[1]||s.id,age=Math.max(0,Math.round((+w.age_min||0)+(now-gen)/6e4));
+  if(age>WL_MAX_MIN||(byId[id]&&byId[id].age<=age))continue;
+  const at=(data.tidestations||[]).find(x=>x.id===id)||s;
+  byId[id]={v:+c.wl_anom,age,id,name:at.name,mi:milesJS(st.lat,st.lon,at.lat,at.lon)}}
+ const own=byId[st.id];if(own)return{...own,mi:0};
+ return Object.values(byId).filter(a=>a.mi<=WL_BORROW_MI).sort((a,b)=>a.mi-b.mi)[0]||null}
+// The tide at a point at time now: null when there's no station near enough (or no station list), else
+// {id, name, mi, at, tide (predicted ft above the station's MLLW), anom (ft or null), anomAge (min), anomFrom (the
+//  station it was borrowed from, or ""), c, basin, total (tide + anom - c: add it to a tile depth), range (+/- ft), low}
+// A station's tide right now: null without a prediction, else {tide, a (stationAnom), anom, c, total (tide + anom - c)}
+function stationNow(s,data,now){
+ const tide=stationTide(s,data,now);if(tide==null)return null;
+ const a=stationAnom(s,data,now),c=s.c!=null&&isFinite(s.c)?+s.c:null,anom=a?a.v:null;
+ return{tide,a,anom,c,total:tide+(anom||0)-(c||0)}}
+// The stations within reach of a point, nearest first: 12 miles, or 40 where the water there is over 15 ft deep
+function stationsNear(lat,lon,data,deepFt=null){
+ if(!data||!Array.isArray(data.tidestations))return[];
+ const lim=deepFt!=null&&deepFt>TIDE_DEEP_FT?TIDE_DEEP_MI:TIDE_NEAR_MI;
+ return data.tidestations.filter(s=>s&&isFinite(s.lat)&&isFinite(s.lon)).map(s=>({s,mi:milesJS(lat,lon,s.lat,s.lon)}))
+  .filter(x=>x.mi<=lim).sort((a,b)=>a.mi-b.mi)}
+function tideNowAt(lat,lon,data,now=Date.now(),deepFt=null){
+ for(const{s,mi}of stationsNear(lat,lon,data,deepFt)){
+  const n=stationNow(s,data,now);if(!n)continue;const{tide,a,anom,c}=n;
+  const r=0.3+(!a||a.age>WL_FULL_MIN?0.5:0)+(mi>8||s.basin?0.4:0)+(c==null?0.3:0),low=stationLow(s,data,now);
+  return{id:s.id,name:s.name,mi:Math.round(mi*10)/10,at:now,tide:Math.round(tide*100)/100,anom,anomAge:a?a.age:null,
+   anomFrom:a&&a.id!==s.id?a.name:"",c,basin:!!s.basin,total:Math.round(n.total*100)/100,
+   range:Math.max(0.5,Math.round(r*2)/2),low:low&&{t:low.t,v:Math.round(low.v*100)/100}}}
+ return null}
+// What a tap says where there's no tide: the tide (tideNowAt), else "nodata" (stations near, but none with a
+// prediction now) or "far" (none near enough); null with no station list (older data)
+function tideHere(lat,lon,data,now=Date.now(),deepFt=null){
+ if(!data||!Array.isArray(data.tidestations))return null;
+ return tideNowAt(lat,lon,data,now,deepFt)||(stationsNear(lat,lon,data,deepFt).length?"nodata":"far")}
+const ft1=v=>{const r=Math.round(v*10)/10;return(r>0?"+":"")+(r===0?0:r).toFixed(1)};
+// Clock times in Louisiana's time, whatever the device's zone: "3:31 pm CT"
+const clock=t=>new Date(t).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"America/Chicago"}).replace(/\s?([AP])M$/i,(m,a)=>" "+a.toLowerCase()+"m")+" CT";
+const agoMin=m=>m<60?`${m} min ago`:`${Math.round(m/60)} h ago`;
+// "tide +1.2 ft at Lafitte, 6 mi away (on this map's low-tide level, counting the water 0.6 ft above the tide table 40
+// min ago)": the one number is what's added to the depth at average low tide (tide + anomaly - c)
+function tideNowText(tn,away="away"){
+ const a=tn.anom,r=a==null?0:Math.round(Math.abs(a)*10)/10,at=tn.anomFrom?` at ${tn.anomFrom}`:"",
+  mi=tn.mi<1?`under 1 mi ${away}`:`${Math.round(tn.mi)} mi ${away}`,adj=tn.c!=null&&Math.abs(tn.c)>=0.05;
+ const wl=a==null?"tide table only: wind can move this a foot or more":r===0?`the water right on the tide table${at} ${agoMin(tn.anomAge)}`
+  :`the water ${r.toFixed(1)} ft ${a>0?"above":"below"} the tide table${at} ${agoMin(tn.anomAge)}`;
+ return`tide ${ft1(tn.total)} ft at ${tn.name}, ${mi} (${adj?"on this map's low-tide level"+(a==null?"; ":", counting "):a==null?"":"counting "}${wl})`}
+const pm=r=>`±${r%1?r.toFixed(1):r} ft`;
+// A depth from the depth below MLLW plus the water above it, in whole feet; never negative
+const depthNowFt=(ft,post)=>ft<0?`dry or under 1 ft${post}`:ft<1?`under 1 ft${post}`:`about ${Math.round(ft).toLocaleString()} ft${post}`;
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+// Tap text, short enough for a phone: {head, src, more}. head: the depth right now and the tide's range, then at
+// average low tide (in water over 30 ft, the depth alone: a foot or two of tide doesn't matter there); src: the
+// survey and year, "Not for navigation."; more: the tide details (folded away), "" for none. tn: the tide here
+// (tideNowAt), or "far" (stations listed, none near enough), "nodata" (stations near, none with a prediction now),
+// "river", or null (no station list).
+// The Atchafalaya at Morgan City above its usual low (the level the basin lakes' sonar depths are measured from):
+// {add, stage, ref, age} in ft and minutes, from the NWS gauge in latest.json; null if unknown or over 6 h old
+function atchRise(s,data=DATA,now=Date.now()){const r=data&&data.rivers&&data.rivers.atch;if(!s||!r||r.stage==null||!r.time)return null;
+ const age=(now-Date.parse(r.time))/6e4;if(!(age>=0&&age<=360))return null;const ref=s.refgage!=null?s.refgage:2.1;
+ return{add:r.stage-ref,stage:r.stage,ref,age:Math.round(age)}}
+function depthLakeText(d,src,rise){const lt=d.ft<1?"under 1 ft at the river's usual low level":`about ${depthFt(d.ft)} ft at the river's usual low level`;
+ const why="These lakes rise and fall with the Atchafalaya, not the tide";
+ if(!rise)return{head:cap(lt),src,more:`${why}. No recent reading from the river gauge at Morgan City: high water can add several feet.`,label:"River"};
+ const a=Math.round(Math.abs(rise.add)*10)/10;
+ return{head:`${cap(depthNowFt(d.ft+rise.add," right now"))} (river ±0.5 ft) · ${lt}`,src,label:"River",
+  more:`${why}. The river at Morgan City is ${rise.stage.toFixed(1)} ft (NWS gauge, ${agoMin(rise.age)}), ${a===0?"right at":`${a.toFixed(1)} ft ${rise.add>0?"above":"below"}`} its usual low of ${rise.ref.toFixed(1)} ft. Wind can pile water up or blow it out.`}}
+function depthPilotText(d,tn){const s=d.src,yr=s.y?`, ${s.y}`:"",old=s.y&&s.y<1990?"; an old survey: depths may have changed":"";
+ const lt=d.ft<1?"under 1 ft at average low tide":`about ${depthFt(d.ft)} ft at average low tide`;
+ const src=(s.k==="survey"?`${s.n}${yr}${s.via?"; via "+s.via:""}${old}`
+  :`Estimated: no survey right here (${s.n}${yr}${s.via&&!s.n.includes("BlueTopo")?"; via "+s.via:""}${old})`)+". Not for navigation.";
+ if(s.ref==="atch")return depthLakeText(d,src,atchRise(s));
+ if(tn==="river")return{head:cap(lt),src,more:"On the Mississippi River the depth follows the river stage, not the tide.",label:"River"};
+ if(d.ft>=30)return{head:`About ${depthFt(d.ft)} ft`,src,more:""};
+ if(tn==="far"||tn==="nodata")return{head:`${cap(lt)}; the tide usually adds 0-2 ft`,src,
+  more:`${tn==="far"?"No tide station near enough here":"No tide prediction here right now"}; strong north winds can leave less.`};
+ if(!tn||typeof tn!=="object")return{head:cap(lt),src,more:""};
+ const nl=tn.low&&tn.low.t>tn.at&&tn.low.t-tn.at<=12*36e5?tn.low:null;
+ return{head:`${cap(depthNowFt(d.ft+tn.total," right now"))} (tide ${pm(tn.range)}) · ${lt}`,src,
+  more:`${cap(tideNowText(tn))}.${nl?` ${cap(depthNowFt(d.ft+nl.v+(tn.anom||0)-(tn.c||0),""))} at the ${clock(nl.t)} low.`:""} Wind and old surveys can make it shallower.`}}
+// The tap's box: the depth, the source, the tide details folded away, then the position
+function depthTapHTML(t,pos){
+ return`<b class="dnow">${esc(t.head)}</b><span class="dsrc">${esc(t.src)}</span>${t.more?`<details class="dmore"><summary>${t.label||"Tide"} details</summary>${esc(t.more)}</details>`:""}<span class="dpos">${esc(pos)}</span>`}
+// The Mississippi River below Baton Rouge (river.json: the river's deep water from the depth tiles, a little wider
+// for the banks). Charts there measure from a low-water plane and the river stage swamps the tide.
+const RIVER_BOX=[-91.32,29.05,-89.2,30.6];let RIVER=null,RIVER_RINGS=null;
+// a failed fetch isn't kept, so the next tap tries again
+function riverRings(){if(!RIVER)RIVER=fetch(dataPath("river.json")).then(r=>r.ok?r.json():null).catch(()=>null)
+  .then(j=>{if(!j||!Array.isArray(j.rings))RIVER=null;else RIVER_RINGS=j.rings;return j||null});return RIVER}
+function inRings(rings,lat,lon){let inside=false;
+ for(const r of rings||[])for(let i=0,j=r.length-1;i<r.length;j=i++){const[ya,xa]=r[i],[yb,xb]=r[j];
+  if((ya>lat)!==(yb>lat)&&lon<(xb-xa)*(lat-ya)/(yb-ya)+xa)inside=!inside}
+ return inside}
+const inRiverBox=(lat,lon)=>lon>=RIVER_BOX[0]&&lat>=RIVER_BOX[1]&&lon<=RIVER_BOX[2]&&lat<=RIVER_BOX[3];
+async function onRiver(lat,lon){return inRiverBox(lat,lon)&&inRings(((await riverRings())||{}).rings,lat,lon)}
 async function depthAt(ll){
  $("depthinfo").classList.remove("hint");
  const el=$("depthinfo"),pos=`${dm(ll.lat,"N","S")}, ${dm(ll.lng,"E","W")} (${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)})`;
  if(DEPTHPIN)DEPTHPIN.setLatLng(ll);else DEPTHPIN=L.marker(ll,{icon:L.divIcon({className:"depthpin",iconSize:[12,12]}),interactive:false}).addTo(MAP);
  el.textContent=`${pos} · looking up depth…`;
  const dp=await depthPilotAt(ll).catch(()=>null);
- if(dp&&dp.ft!=null){el.textContent=`${pos} · ${depthPilotText(dp)}`;
-  const hab=await habitatAt(ll).catch(()=>"");if(hab)el.textContent+=` · ${hab[0].toUpperCase()+hab.slice(1)}.`;
-  saveMySpotForm(ll,Math.round(dp.ft));return}
+ if(dp&&dp.ft!=null){
+  const tn=await onRiver(ll.lat,ll.lng).catch(()=>false)?"river":tideHere(ll.lat,ll.lng,DATA,Date.now(),dp.ft);
+  el.innerHTML=depthTapHTML(depthPilotText(dp,tn),pos);
+  const hab=await habitatAt(ll).catch(()=>"");if(hab)el.querySelector(".dpos").textContent+=` · ${hab[0].toUpperCase()+hab.slice(1)}.`;
+  saveMySpotForm(ll,dp.ft<1?Math.max(.1,+dp.ft.toFixed(1)):Math.round(dp.ft));return}   // 0 would mean "not set"
  const m=await depthMeters(ll.lat,ll.lng);
  // NOAA's model has the sea floor, not lake bottoms: inland lakes come back as their surface height above sea
  // level, and shallow coastal lakes and marsh as about 0. Under 2 ft is treated as "not known", never as 0 ft.
@@ -648,6 +891,7 @@ async function saveMapOffline(){
  const t=(lat,lon,z)=>[Math.floor((lon+180)/360*2**z),Math.floor((1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*2**z)];
  for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)urls.push(BASELAYER.getTileUrl({x,y,z}))}
+ if(OVLAYER.depth)urls.push(...await depthOfflineUrls(b,t));
  if(urls.length>1500)return msg(`That's ${urls.length.toLocaleString()} map tiles. Zoom in closer to the area you fish, then try again.`);
  const c=await caches.open(TILE_CACHE);let done=0,ok=0,miss=0,full=false;
  const work=urls.slice(),run=async()=>{while(work.length&&!full){const u=work.pop();
@@ -661,6 +905,15 @@ async function saveMapOffline(){
  else msg(`Saved ${ok} of ${urls.length} map tiles for this area (${z}). They'll show with no signal.${miss?` ${miss} couldn't be downloaded; try again for those.`:""}`);
  showSavedTiles();
 }
+// Depth tiles for "Save this area for offline": every listed tile of the regions in view, down to zoom 14, plus
+// index.json and the regions' sources.json (read back by depthJSON with no signal)
+async function depthOfflineUrls(b,t){
+ const regs=await depthIndex();if(!regs)return[];const out=[DEPTH_DIR+"index.json"],z0=Math.max(10,MAP.getZoom());
+ for(const r of regs){const[w,s,e,n]=r.box;if(e<b.getWest()||w>b.getEast()||n<b.getSouth()||s>b.getNorth())continue;
+  const m=await depthRegion(r.id);if(!m)continue;out.push(depthPath(r.id)+"sources.json");
+  for(let z=Math.min(z0,m.zmax);z<=Math.min(z0+3,m.zmax);z++){   // the same four zooms as the base map's tilesconst[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z),h=m.have[z]||new Set();
+   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)if(h.has(x+"/"+y))out.push(depthPath(r.id)+z+"/"+x+"/"+y+".png")}}
+ return out.map(u=>new URL(u,location.href).href)}
 // ---- Tropical storms (NHC): banner, map layer, and effect on offshore go / no-go ----
 const WWCOL={HWR:"#e0161b",HWA:"#ff6ec7",TWR:"#2563eb",TWA:"#f2c200"},WWTXT={HWR:"Hurricane warning",HWA:"Hurricane watch",TWR:"Tropical storm warning",TWA:"Tropical storm watch"};
 function tropOverlay(d){
@@ -689,11 +942,15 @@ function showTropical(){
  const m=$("mapcard");if(m&&m.scrollIntoView)m.scrollIntoView({behavior:"smooth",block:"start"});
  if(MAP&&DATA&&DATA.tropical&&DATA.tropical.rank>=3)MAP.setView([27.5,-90],5);
 }
+function renderOvNote(){
+ $("ovnote").innerHTML=Object.values(OVLAYER).map(o=>o.note).join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"")}
 async function setOverlay(k,on){
  if(!MAP)return;
  if(OVLAYER[k]){MAP.removeLayer(OVLAYER[k].layer);delete OVLAYER[k]}
- if(on){const o=await buildOverlay(k);if(o.layer){o.layer.addTo(MAP);OVLAYER[k]=o}else OVLAYER[k]={layer:L.layerGroup(),note:`${{breaks:"Temp breaks",color:"Color lines",ssh:"Loop Current",rigs:"Rigs",reefs:"Artificial reefs",oysters:"Oyster reefs",depth:"Depth at low tide",grass:"Grass beds",launches:"Boat launches",tropical:"Tropical storms",radar:"Radar",deadzone:"Dead zone",friends:"Friends' spots"}[k]}: ${o.note}`}}
- $("ovnote").innerHTML=Object.values(OVLAYER).map(o=>o.note).join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"");
+ if(k==="depth"&&!on)depthUnhook();                 // no 15-minute tick or move hook with the layer off
+ if(on){const o=await buildOverlay(k);if(o.layer){o.layer.addTo(MAP);OVLAYER[k]=o}else OVLAYER[k]={layer:L.layerGroup(),note:`${{breaks:"Temp breaks",color:"Color lines",ssh:"Loop Current",rigs:"Rigs",reefs:"Artificial reefs",oysters:"Oyster reefs",depth:"Water depth",grass:"Grass beds",launches:"Boat launches",tropical:"Tropical storms",radar:"Radar",deadzone:"Dead zone",friends:"Friends' spots"}[k]}: ${o.note}`}}
+ if(k==="depth"&&matchMedia("(max-width:899px)").matches)$("depthinfo").classList.add("hint");   // phone: the legend comes back
+ renderOvNote();
  try{localStorage.setItem("la-fish-overlays",JSON.stringify(Object.keys(OVLAYER)))}catch(e){}
  if(k==="wind")windMapRefresh();
 }

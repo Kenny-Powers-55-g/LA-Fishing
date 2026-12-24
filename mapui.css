@@ -121,6 +121,7 @@ html[data-theme="dark"] .basetiles.sattiles{filter:brightness(.8)!important}
 .hud .ramp{display:flex;gap:2px}.hud .ramp i{width:22px;height:16px;border-radius:3px;background:var(--f);color:var(--i);display:grid;place-items:center;font:700 9.5px/1 "JetBrains Mono",var(--font-ui);font-style:normal;letter-spacing:0}
 .hud .ring{width:14px;height:14px;border-radius:4px;box-shadow:0 0 0 2px var(--con-bg),0 0 0 4px var(--con-hi);margin-left:4px}
 #depthinfo{background:color-mix(in srgb,var(--con-bg) 90%,transparent)!important;color:var(--con-mu)!important;border:1px solid var(--con-line)!important}
+#depthinfo .dnow{color:var(--con-ink)!important}
 .pin span{border-radius:7px!important;font-family:"JetBrains Mono",var(--font-ui)!important;letter-spacing:-.04em}
 /* desktop: the map fills the screen; the panel floats over it */
 @media(min-width:900px){
@@ -130,6 +131,7 @@ html[data-theme="dark"] .basetiles.sattiles{filter:brightness(.8)!important}
  main .card{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px 2px!important}
  .leaflet-left{left:calc(var(--side) + 24px)!important}
  #depthinfo{left:calc(var(--side) + 24px)!important}
+ #mapcard:has(.legend:not(:empty)) #depthinfo{left:calc(var(--side) + 80px)!important}   /* beside the zoom buttons, not over them */
  #mapcard .leaflet-top.leaflet-left+*{}
  .tropbar,.offline-banner{width:var(--side)!important;left:12px}
 }

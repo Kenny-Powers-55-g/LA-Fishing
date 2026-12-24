@@ -25,6 +25,7 @@ from .coastal import (_layer_year, _lumcon, current_stations, deadzone, diversio
     LUMCON_PAGE, lumcon_posted, marine_forecast, offshore_warnings, RADAR_MS)
 from .features import OCEAN, ocean_features, sargassum
 from .collect import collect, save
+from .outlook import tide_stations
 
 
 # ---------------------------------------------------------------- history
@@ -212,6 +213,21 @@ def carry_forecasts(fc, now, path="forecast.json"):
 
 SPOT_BUDGET_S = 20 * 60          # stop starting new spots after this long (the workflow step allows 35 minutes)
 
+def latest_json(out):
+    """latest.json's text: indented, but each hourly tide curve's values on one line (72 numbers a station would
+    otherwise take a line each)."""
+    curves, flat = out.get("tidecurves"), {}
+    if isinstance(curves, dict):
+        out = {**out, "tidecurves": {k: dict(c) for k, c in curves.items()}}
+        for i, c in enumerate(out["tidecurves"].values()):
+            if isinstance(c.get("v"), list):
+                flat[f"@@tidecurve{i}@@"] = json.dumps(c["v"], separators=(",", ":"))
+                c["v"] = f"@@tidecurve{i}@@"
+    text = json.dumps(out, indent=2)
+    for k, v in flat.items():
+        text = text.replace(f'"{k}"', v, 1)
+    return text
+
 def run_once():
     now, cache, results = datetime.now(UTC), {}, []
     disk = load_station_cache()
@@ -291,6 +307,11 @@ def run_once():
         storm_passes(results, cache, now)
     except Exception:                          # a nice-to-have reading; never fail the run
         log.exception("storm passes failed")
+    try:
+        cache["tidestations"], cache["tidecurves"] = tide_stations(now, cache)
+    except Exception:                          # depth right now falls back to each spot's highs and lows
+        log.exception("tide stations failed")
+        cache["tidestations"], cache["tidecurves"] = None, None
     save_station_cache(cache)
     fc = {"generated": now.isoformat(), "spots": {r["id"]: r["forecast"] for r in results if r.get("forecast")}}
     carry_forecasts(fc, now)
@@ -315,9 +336,10 @@ def run_once():
     os.replace("forecast.json.tmp", "forecast.json")
     tmp = OUT + ".tmp"
     with open(tmp, "w") as f:
-        json.dump({"generated": now.isoformat(), "rivers": cache.get("rivers") or {}, "marine": cache.get("marine") or {},
+        f.write(latest_json({"generated": now.isoformat(), "rivers": cache.get("rivers") or {}, "marine": cache.get("marine") or {},
                    "tropical": cache.get("tropical"), "diversions": cache.get("diversions") or {},
-                   "spots": results}, f, indent=2)
+                   "tidestations": cache.get("tidestations"), "tidecurves": cache.get("tidecurves"),
+                   "spots": results}))
     os.replace(tmp, OUT)
     # Lightweight health summary for the UI and operators
     status = {

@@ -96,8 +96,22 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .overlays label{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
 #ovnote{flex-basis:100%}
 .legendline{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin:0 4px 0 8px}
-.dsws{display:inline-flex;vertical-align:middle;margin:0 4px;border-radius:2px;overflow:hidden}
-.dsw{display:inline-block;width:9px;height:9px}
+.dsws{display:inline-flex;vertical-align:middle;margin:0 4px}
+.dsc{display:inline-flex;flex-direction:column;align-items:flex-end;width:17px}
+.dsw{display:block;width:17px;height:8px}
+.dsc i{font-style:normal;font-size:9px;line-height:1.2;margin-right:-3px;color:var(--mu)}
+/* depth layer: shade at low tide or right now (a segmented switch, like the wind units) */
+.dmode{display:flex;width:max-content;border-radius:10px;background:var(--fill);padding:2px;margin:0 0 6px}
+.dmode button{min-height:32px;padding:0 12px;border:0;background:transparent;color:var(--tx);font:600 var(--fs-caption) var(--sys,system-ui);border-radius:8px;cursor:pointer}
+.dmode button[aria-pressed="true"]{background:var(--ac);color:var(--onac);box-shadow:0 1px 4px rgba(0,0,0,.18)}   /* stands out in dark mode too */
+/* a tap's depth: the depth, its source, the tide details folded away, the position */
+#depthinfo .dnow,#depthinfo .dsrc,#depthinfo .dpos{display:block}
+#depthinfo .dnow{font-size:var(--fs-label);color:var(--tx);margin-bottom:2px}
+#depthinfo .dpos{opacity:.75;margin-top:2px}
+#depthinfo .dmore{margin:2px 0}
+#depthinfo .dmore summary{cursor:pointer;font-weight:600;min-height:24px;line-height:24px}
+#depthinfo .myspotform input{flex:1 1 90px;min-width:0;min-height:36px}   /* the name and the button on one line */
+#depthinfo .myspotform button{min-height:36px}
 .lyr-new{font-size:var(--fs-caption);color:var(--mu);margin-left:4px;text-transform:uppercase;letter-spacing:.04em}
 .marinefc{padding:10px 14px;margin:12px 0;font-size:var(--fs-label);display:grid;gap:6px}
 .marinefc .head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -279,8 +293,14 @@ section.card:has(.panel-tabs){background:transparent;border:0}
   border-radius:18px 18px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));z-index:1301;animation:sheetin .22s ease-out}
  .lp-show{display:block;position:sticky;bottom:0;width:100%;min-height:48px;margin:12px 0 0;z-index:2;box-shadow:0 -8px 16px var(--surface,#fff)}
  .legend{bottom:30px}
- #depthinfo{bottom:30px;max-width:calc(100% - 24px)}
- #mapcard:has(.legend:not(:empty)) #depthinfo{display:none}
+ #depthinfo{bottom:30px;max-width:calc(100% - 122px);max-height:calc(100% - 42px);overflow-y:auto}   /* clear of the map buttons; a long depth reading scrolls */
+ body:not(.mapfull) #mapcard .legend:has(.dmode){max-width:calc(100% - 122px);left:12px;right:auto}   /* the half map: beside the Layers buttons, */
+ body:not(.mapfull) #mapcard .legend .dlong{display:none}                                     /* and short */
+ body:not(.mapfull) #mapcard .legend .dmode button{min-height:28px}
+ #mapcard:has(#depthinfo:not(.hint):not(:empty)) .leaflet-control-zoom{display:none}            /* a tap's box takes the zoom buttons' place: pinch to zoom */
+ body.mapfull #depthinfo{max-width:calc(100% - 24px)}
+ #mapcard:has(#depthinfo:not(.hint)) .legend{display:none}       /* a tap's depth shows where the legend was */
+ #mapcard:has(.legend:not(:empty)) #depthinfo{top:auto;bottom:30px;left:12px}
 }
 .log-form .row2>*{min-width:0}.log-form select,.log-form input,.log-form textarea{width:100%}
 .cmp select,.ss select,.depth-bar input[type=number],.myspotform input{padding:5px 8px;min-width:120px}
@@ -744,6 +764,7 @@ select option,select optgroup{background-color:var(--card);color:var(--tx)}
  body.mapfull main,body.mapfull .tropbar,body.mapfull .offline-banner{display:none!important}
  body.mapfull #mapcard{z-index:6}
  body.mapfull #mapcard .legend,body.mapfull #depthinfo{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+ body.mapfull #mapcard:has(.legend:not(:empty)) #depthinfo{bottom:calc(74px + env(safe-area-inset-bottom,0px))}   /* above the bottom bar with a legend on too */
  body.mapfull #mfchip{top:68px}
  body.mapfull #bnav [data-panel].on{color:var(--mu)}
  body.mapfull #bnav [data-nav="map"]{color:var(--ac)}

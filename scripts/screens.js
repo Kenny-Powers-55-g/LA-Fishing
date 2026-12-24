@@ -10,7 +10,9 @@
 //   PAGES=a,b       pages for "pages" mode (default below)
 //   DATA=dir        a folder checked first for data files (latest.json etc.)
 //   FULL=1          full-height screenshots in "pages" mode
-//   NOW=iso time    stop the page clock there (for comparing two versions shot by shot)
+//   NOW=iso time    stop the page clock there (for comparing two versions shot by shot; map tiles that fade in,
+//                   like the depth layer's, stay invisible with the clock stopped)
+//   START=iso time  start the page clock there and let it run (for data from another time, e.g. tides)
 //
 // Files are served from this repo. Anything not found here (latest.json, forecast.json, spots/, fish/ ...,
 // which the hourly job builds) is fetched from the live site, so run `python ingest.py once` and
@@ -31,6 +33,7 @@ const liveCache = new Map();
 
 async function serve(route) {
   const u = new URL(route.request().url());
+  if (/supabase\.co$/.test(u.hostname) || /\/count\.js$/.test(u.pathname)) return route.abort();   // never touch live Supabase or the visit count (not account.js)
   if (u.origin !== "https://oc.test")   // map tiles and libraries only; outside data calls would fail CORS from this test origin
     return TILES.test(u.href) && ["image", "script", "stylesheet", "font"].includes(route.request().resourceType()) ? route.continue() : route.abort();
   const p = decodeURIComponent(u.pathname.slice(1)) || "index.html";
@@ -78,6 +81,7 @@ const STEPS = {
   depthmap: async p => { await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
     await p.check('[data-ov="depth"]'); await p.keyboard.press("Escape"); await pause(p, 300);
     await p.evaluate(() => { MAP.setView([29.30, -89.98], 12); }); await pause(p, 3000); },
+  depthlow: async p => { await STEPS.depthmap(p); await p.click('#ovnote [data-dmode="low"]'); await pause(p, 2500); },   // "At low tide" shading
   depthtap: async p => { await STEPS.depthmap(p); await p.evaluate(() => { MAP.setView([29.3600, -89.9400], 14); depthAt(L.latLng(29.3600, -89.9400)); });
     await pause(p, 3000); },   // Barataria Bay, inside the depth pilot
   habitattap: async p => { await habitat(p); await p.evaluate(() => { MAP.setView([30.0621, -89.3736], 14); depthAt(L.latLng(30.0621, -89.3736)); });
@@ -148,6 +152,7 @@ async function shoot(browser, j) {
   await ctx.route("**/*", serve);
   const page = await ctx.newPage();
   if (process.env.NOW) await page.clock.setFixedTime(new Date(process.env.NOW));
+  else if (process.env.START) { await page.clock.install({ time: new Date(process.env.START) }); await page.clock.resume(); }
   page.on("pageerror", e => errs.push(`${j.name}: ${e.message}`));
   page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::/.test(m.text())) errs.push(`${j.name}: console ${m.text()}`); });
   if (mode === "map") {

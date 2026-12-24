@@ -1,0 +1,17 @@
+{
+ "about": "Old NOAA surveys (before 1970) in BlueTopo read shallower than the modern surveys they border (subsidence and sea-level rise since the 1930s). Per survey: the median of (modern survey depth - old depth) over pixels where the two meet in the 2026-12-24 tiles, kept only with at least 5,000 pairs, an interquartile range of 3.5 ft or less and a median of 0.3-4 ft (the Mississippi delta front, where the bottom really moved, is left alone). The build deepens that survey and its fill-ins by this many feet. Made by scripts/depth_old_offsets.py from the built tiles, before this correction (python scripts/depth_old_offsets.py <tile dir> <json>, then keep the rows that pass); depth_build.py applies it.",
+ "ft": {
+  "H05411": 2.0,
+  "H05766": 1.5,
+  "H05767": 2.0,
+  "H05938": 3.3,
+  "H05954": 1.5,
+  "H05955": 1.4,
+  "H06154": 2.4,
+  "H06155": 2.0,
+  "H06173": 2.6,
+  "H08712": 1.8,
+  "H08739": 1.4,
+  "H08795": 0.5
+ }
+}

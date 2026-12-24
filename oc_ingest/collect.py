@@ -15,7 +15,7 @@ from .depth import (bottom_depth, clarity_from_vis, color_label, depth_extra, kd
 from .marine import (_BUOY_LOCK, buoy_obs, get_alerts, marine, spot_alerts, near_buoys, river_index, SAL_RADIUS_MI,
     TEMP_RADIUS_MI, water_level_anomaly)
 from .coastal import hypoxia_flag, marine_zone, tidal_current
-from .outlook import build_forecast, stage_at, surf_waves, tide_pts
+from .outlook import build_forecast, stage_at, surf_waves, tide_pts, TIDES_BACK_H
 from .features import weed_near
 
 
@@ -210,9 +210,10 @@ def collect(spot, now, cache):
             cache[tkey] = tide_pts(spot["tide"], now, cache)
         pts = cache[tkey]
     tide, trange = stage_at(pts, now) if pts else (None, None)
-    # highs and lows for the page: the whole 7-day forecast, so the hour-by-hour view can draw the tide any day
+    # highs and lows for the page: the whole 7-day forecast, so the hour-by-hour view can draw the tide any day, and
+    # back to 18 h ago, so the page can always find the high or low before now (a daily tide's are 14-17 h apart)
     tides = [{"t": t.isoformat(), "v": round(v, 2), "type": k} for t, v, k in pts
-             if now - timedelta(hours=7) <= t <= now + timedelta(hours=180)] or None
+             if now - timedelta(hours=TIDES_BACK_H) <= t <= now + timedelta(hours=180)] or None
     if tide:
         src["tide"] = {"source": f"coops-predictions:{spot['tide']}", "age_min": 0}
 
@@ -363,7 +364,7 @@ def collect(spot, now, cache):
             "updated": now.isoformat(),
             "zone": "offshore" if spot.get("marine") else "inshore",
             "alerts": spot_alerts(spot, cache),
-            "tides": tides,
+            "tides": tides, "tide_st": spot["tide"],
             "current": {k: v for k, v in tcur.items() if k != "_ev"} if tcur else None,
             "fronts": find_fronts(wx["series"], now) if wx and wx.get("series") else [],
             "wxdays": wx.get("days") if wx else None,     # daily mean wind and pressure, ten days back to the forecast's end

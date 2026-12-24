@@ -100,6 +100,17 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
         if pr=="conductivity": return {"data":[{"t":f(now-timedelta(minutes=12)),"v":"24.0"}]}
         if pr=="water_level": return {"data":[{"t":f(now-timedelta(minutes=6)),"v":"1.45"}]}
         if pr=="wind": return {"data":[{"t":f(now-timedelta(minutes=12)),"s":"9.7"}]}
+        if pr=="predictions" and p.get("interval")=="h":
+            bump("tidesh")
+            bad = STATE.get("tidesh_bad")                 # a passing failure: no answer, an error or a short list
+            if bad == "none": return None
+            if bad == "error": return {"error":{"message":"Internal error"}}
+            if bad == "short": return {"predictions":[{"t":f(now),"v":"0.500"}]}
+            if p["station"] in ("8760172","8761108","8761487","8761993","8762481","8763206","8765551"):   # subordinate
+                return {"error":{"message":"No Predictions data was found. Please make sure the Datum input is valid."}}
+            t0=datetime.strptime(p["begin_date"],"%Y%m%d %H:%M").replace(tzinfo=UTC)
+            t1=datetime.strptime(p["end_date"],"%Y%m%d %H:%M").replace(tzinfo=UTC)
+            return {"predictions":[{"t":f(t0+timedelta(hours=k)),"v":"%.3f"%(0.6+0.5*math.cos(2*math.pi*k/24.8))} for k in range(int((t1-t0)/timedelta(hours=1))+1)]}
         if pr=="predictions" and p.get("interval")=="6":
             bump("tides6")
             t0=datetime.strptime(p["begin_date"],"%Y%m%d %H:%M").replace(tzinfo=UTC)
