@@ -513,26 +513,46 @@ function radarOverlay(){
  clearInterval(RADAR_TIMER);RADAR_TIMER=setInterval(()=>{if(OVLAYER.radar&&OVLAYER.radar.layer===lyr)lyr.redraw();else clearInterval(RADAR_TIMER)},3e5);
  return{layer:lyr,note:`<span class="legendline" style="border-color:#2ecc40"></span>rain <span class="legendline" style="border-color:#e0161b"></span>heavy storms · NWS radar, refreshed every 5 min (about 10 min behind)`};
 }
+// The NWS radar service sends colours, not numbers: identify gives a pixel as "R, G, B, A". radarDbz turns one
+// back into dBZ with the service's colour scale, a straight-line blend between these colours every 0.5 dBZ.
+// Matched pixel by pixel against the raw NOAA MRMS readings for the same 2-minute frame (Dec 2026, -10 to 54.5
+// dBZ, every step exact). Above 55 dBZ the service darkens the red, then goes to pink, purple and white: any
+// colour like that counts as 60. Colours the scale doesn't have (non-rain echoes) give null.
+const RADAR_RAMP=[[-10,210,212,180],[0,148,155,181],[5,99,118,168],[10,67,94,159],[15,94,173,207],[20,82,214,162],
+ [25,14,214,20],[30,11,136,15],[35,9,94,9],[40,255,226,0],[45,255,177,0],[50,255,0,0],[55,178,0,0]];
+const RADAR_LUT=(()=>{const t=[];for(let i=0;i<RADAR_RAMP.length-1;i++){const a=RADAR_RAMP[i],b=RADAR_RAMP[i+1];
+ for(let d=a[0];d<b[0];d+=.5){const f=(d-a[0])/(b[0]-a[0]);t.push([d,...[1,2,3].map(k=>a[k]+(b[k]-a[k])*f)])}}
+ t.push(RADAR_RAMP[RADAR_RAMP.length-1]);return t})();
+function radarDbz(px){
+ const m=String(px??"").match(/^\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(\d+))?/);if(!m)return null;   // "NoData", empty
+ const [r,g,b]=[+m[1],+m[2],+m[3]],a=m[4]==null?255:+m[4];if(a===0)return null;
+ let best=null,bd=1e9;for(const [d,R,G,B] of RADAR_LUT){const e=(r-R)**2+(g-G)**2+(b-B)**2;if(e<bd){bd=e;best=d}}
+ if(bd<=12**2)return best;
+ if((r>=110&&g<=60&&b<=60)||(r>=140&&b>=140&&g<r-40)||(r>=230&&g>=230&&b>=230))return 60;  // dark red, pink/purple, white
+ return null}
 const RADAR_NEAR={};
 async function radarNear(spot){
  const el=$("radarnear");if(!el||!spot||spot.lat==null)return;
  const key=spot.id,hit=RADAR_NEAR[key];
  const show=r=>{if(sel!==key||!$("radarnear"))return;const e=$("radarnear");
   if(r==null){e.textContent="";return}
-  e.innerHTML=r>=50?`<span class="gono nogo">Thunderstorms on radar within 10 miles (${r} dBZ). Lightning is likely: get off the water.</span>`
-   :r>=40?`<span class="gono caution">Heavy rain or storm cells on radar within 10 miles (${r} dBZ). Watch for lightning.</span>`
+  e.innerHTML=r>=50?`<span class="gono nogo">Thunderstorms on radar within 10 miles. Lightning is likely: get off the water.</span>`
+   :r>=40?`<span class="gono caution">Heavy rain or storm cells on radar within 10 miles. Watch for lightning.</span>`
    :r>=20?`Rain showers on radar within 10 miles.`:`No rain on radar within 10 miles right now.`};
- if(hit&&Date.now()-hit.t<3e5){show(hit.v);return}
- const pts=[[0,0]];for(let a=0;a<8;a++){const r=a*Math.PI/4;pts.push([.145*Math.cos(r),.145*Math.sin(r)/Math.cos(spot.lat*Math.PI/180)])}
+ if(hit&&Date.now()-hit.t<3e5){hit.p.then(show);return}   // also joins a check that's still running
+ // the spot, 4 points 5 miles out and 8 points 10 miles out
+ const k=Math.cos(spot.lat*Math.PI/180),pts=[[0,0]];
+ for(let a=0;a<4;a++){const r=a*Math.PI/2+Math.PI/4;pts.push([.0725*Math.cos(r),.0725*Math.sin(r)/k])}
+ for(let a=0;a<8;a++){const r=a*Math.PI/4;pts.push([.145*Math.cos(r),.145*Math.sin(r)/k])}
  const one=async([dy,dx])=>{const la=spot.lat+dy,lo=spot.lon+dx;
-  const u=`${RADAR}/identify?geometry=${lo},${la}&geometryType=esriGeometryPoint&sr=4326&layers=all&tolerance=1&mapExtent=${lo-1},${la-1},${lo+1},${la+1}&imageDisplay=400,400,96&returnGeometry=false&f=json`;
-  const j=await(await fetch(u)).json();let best=null;
-  for(const r of j.results||[])for(const [k,v] of Object.entries(r.attributes||{}))if(/pixel|value/i.test(k)){const n=parseFloat(v);if(!isNaN(n)&&n>-30&&n<90)best=Math.max(best??n,n)}
+  const u=`${RADAR}/identify?geometry=${lo.toFixed(4)},${la.toFixed(4)}&geometryType=esriGeometryPoint&sr=4326&layers=all:3&tolerance=1&mapExtent=${lo-1},${la-1},${lo+1},${la+1}&imageDisplay=400,400,96&returnGeometry=false&f=json`;
+  const j=await(await fetch(u)).json();if(!j||!Array.isArray(j.results))throw 0;
+  let best=null;for(const r of j.results){const d=radarDbz((r.attributes||{})["Service Pixel Value"]);if(d!=null)best=Math.max(best??d,d)}
   return best};
- try{const vals=(await Promise.all(pts.map(p=>one(p).catch(()=>undefined))));
-  if(vals.every(v=>v===undefined))throw 0;
-  const v=Math.round(Math.max(0,...vals.filter(x=>x!=null)));RADAR_NEAR[key]={t:Date.now(),v};show(v)}
- catch(e){show(null)}
+ const p=(async()=>{const vals=await Promise.all(pts.map(p=>one(p).catch(()=>undefined)));
+  if(vals.every(v=>v===undefined)){delete RADAR_NEAR[key];return null}          // service down: try again next time
+  return Math.round(Math.max(0,...vals.filter(x=>x!=null)))})();
+ RADAR_NEAR[key]={t:Date.now(),p};show(await p);
 }
 // ---- Tidal current at the nearest NOAA current station ----
 function currentPanel(spot){
