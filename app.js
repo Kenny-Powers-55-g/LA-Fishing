@@ -110,13 +110,15 @@ function tipsFor(spot,c){
   if(wd>=300||wd<=60)t.push(`${windCompass(wd)} wind at ${ws} mph pushes water out of the marsh, so tides can run lower than predicted. Fish deeper drains, bayou mouths and channel edges.`);
   else if(wd>=110&&wd<=220)t.push(`${windCompass(wd)} wind at ${ws} mph pushes Gulf water in, so tides can run higher than predicted. Fish flooded grass edges and the backs of ponds.`);
  }
- if(inshore&&ws>=15)t.push(`Breezy: fish a protected shoreline where you can hold the boat and the water is usually cleaner.`);
+ if(inshore&&ws>=15)t.push(`${ws>=20?"Windy":"Breezy"}: fish a protected shoreline where you can hold the boat and the water is usually cleaner.`);
  const fp=c.fphase;
  if(fp&&fp.ph==="pre")t.push(`Cold front due ${whenTxt(Date.parse(fp.f.t))}${fp.f.drop_f?` (about ${fp.f.drop_f}°F cooler behind it)`:""}. Fish usually feed hard in the day before a front: go early, and be off the water before the wind shift and storms.`);
  else if(fp&&fp.ph==="passing")t.push(`A cold front is passing: expect a sudden wind shift to the north, gusts and possible storms. Watch the radar.`);
  else if(fp&&/^post[12]/.test(fp.ph)){
   t.push(`The front came through ${whenTxt(Date.parse(fp.f.t))}${fp.f.drop_f?`, about ${fp.f.drop_f}°F cooler`:""}. Clear skies and a cold north wind slow fish down: fish slower and deeper, and the afternoon warm-up is often best.`);
-  if(inshore&&(fp.f.nwind||0)>=15)t.push(`North wind${fp.f.nwind?` up to ${fp.f.nwind} mph`:""} behind the front pushes water out of the marsh, so tides run low and shallow ponds drain. Fish the deeper bayous, drains and channel edges where shrimp and bait get flushed out.`);
+  if(inshore&&(fp.f.nwind||0)>=15)t.push(c.wl_anom!=null&&c.wl_anom>=0.4
+   ?`North wind up to ${fp.f.nwind} mph behind the front will push this high water back out of the marsh. It can drop fast: watch your way back out of shallow ponds, and fish the drains as it falls.`
+   :`North wind up to ${fp.f.nwind} mph behind the front pushes water out of the marsh, so tides run low and shallow ponds drain. Fish the deeper bayous, drains and channel edges where shrimp and bait get flushed out.`);
  }
  else if(c.front!=null&&c.front<=-10)t.push(`Air temperature dropped ${-c.front}°F in 24 hours. After a front, fish slower and deeper; the afternoon warm-up is often best.`);
  else if(c.pres==="Falling")t.push(`Pressure is falling: fish often feed ahead of a front. Go early and keep an eye on the weather.`);
@@ -1446,7 +1448,7 @@ function render(){
   ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${LV_TXT[B.lv]}${B.old?"":" now"} for a ${B.boat}: ${esc(B.why)}. Open wind and waves">${LV_TXT[B.lv]}${B.old?"":" now"} · ${B.boat}</button> <span class="note">${B.why?esc(B.why):""}</span></div>`:"")(BN)}
   ${BW&&!BW.safe&&BW.lv!=null&&boat()!=="none"?`<div class="gorow"><span class="ww-b l${BW.lv}">${LV_TXT[BW.lv]} at best time</span> <span class="note">${esc(winPlain(winTxt(BW)))}, when fishing scores highest</span></div>`:""}
   ${r.gate?`<span class="pill" style="background:var(--surface-2);color:var(--ink-2);border:var(--bw) solid var(--line-strong)">Not applicable</span> <span class="note">${esc(r.gate)}</span>`
-  :`<span class="pill${NG?" nogo":""}" data-s="${SCN(r.total)}">${lab(r.total)}${NG?" fishing, but not for your boat now":""}</span>${r.wind?` <span class="pill windsc" data-s="${SCN(r.wind.score)}" title="Wind and waves score for ${esc(p.name)}: ${esc(r.wind.txt)}. Scored on its own; not part of the fishing score.">Wind &amp; waves ${r.wind.score}</span>`:""}
+  :`<span class="pill${NG?" nogo":""}" data-s="${SCN(r.total)}">${lab(r.total)}${NG?" fishing, but not for your boat now":""}</span>${r.wind?` <span class="pill windsc" data-s="${SCN(r.wind.score)}" title="Wind and waves score for ${esc(p.name)}: ${esc(r.wind.txt)}. How the water is for a boat, scored on its own. The fishing score counts wind only for how it moves the fish.">Wind &amp; waves ${r.wind.score}</span>`:""}
      <span class="conf ${confClass(r.coverage)}${(scoreAge(r,q)||0)>180?" stale":""}" title="How many of the readings this score uses are available, and how old they are"><span class="dot"></span>${confLabel(r.coverage)}${scoreAge(r,q)!=null?` · ${ageTxt(scoreAge(r,q))}`:""}</span>
      <span class="moon" title="Moon">${mi.txt}</span>${r.tuned?` <span class="tuned" title="Weights adjusted from your catch log. Turn off under My catches.">Tuned to your catches</span>`:""}${r.comm?` <span class="tuned" title="Weights adjusted a little from ${r.comm.caught+r.comm.slow} anonymous trips${r.comm.area!=="all"?" in "+esc(areaName(r.comm.area)):""}. See Community reports under My catches.">Community-tuned</span>`:""}
      <p class="verdict">${verdictTxt(r)}</p>`}</div></div>`;

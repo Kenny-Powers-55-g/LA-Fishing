@@ -22,7 +22,7 @@ from .places import (arcgis_geojson, boem_platforms, nearby_structure, nearest_l
     RIG_SOURCES, static_layers)
 from .tropical import NHC_MS, NHC_SLOTS, previous_tropical, TROPICAL, tropical
 from .coastal import (_layer_year, _lumcon, current_stations, deadzone, diversions, HYPOXIA_SERVICES,
-    LUMCON_PAGE, lumcon_posted, marine_forecast, RADAR_MS)
+    LUMCON_PAGE, lumcon_posted, marine_forecast, offshore_warnings, RADAR_MS)
 from .features import OCEAN, ocean_features, sargassum
 from .collect import collect, save
 
@@ -265,6 +265,7 @@ def run_once():
         except Exception:
             log.exception("marine forecast %s failed", z)
     cache["marine"] = marine
+    offshore_warnings(results, marine)
     try:
         cache["tropical"] = tropical(now) or previous_tropical(now)
     except Exception:

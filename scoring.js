@@ -60,12 +60,18 @@ const windO=w=>({k:"wind",l:"Wind",w,f:v=>trap(v,[-1,0,9,20]),t:v=>v+" mph"});
 const presO=w=>({k:"pres",l:"Pressure trend",w,f:E({Falling:1,Steady:.75,Rising:.45}),t:v=>v});
 // Water visibility in feet; good from `good` ft up (pelagics like clean blue water)
 const visO=(w,good)=>({k:"vis",l:"Water visibility",w,f:v=>trap(v,[good*0.3,good,9999,10000]),t:v=>v+" ft"});
+// Usual salinity (ppt) at spots with no salinity gauge, so a missing reading doesn't let freshwater fish
+// score at the jetties: freshwater gates use the reading, else this, else nothing (never gated)
+const SAL_TYP={swpass:20,chandeleur:25,rockefeller:8,lakecharles:5,sabine:8,pont:4,atch:0};
+const salG=c=>c.sal!=null?c.sal:c.salTyp!=null?c.salTyp:-1;
 const SEV=/Gale|Storm|Hurricane|Tropical|Tornado|Hazardous Seas|Special Marine/i;
 const offGate=c=>c.alerts&&SEV.test(c.alerts)?"Severe marine warning in effect: "+c.alerts.split("|").filter(x=>SEV.test(x)).join(", "):c.wave!=null&&c.wave>=8?`Seas too rough (${c.wave} ft waves)`:c.wind!=null&&c.wind>=30?`Wind too strong (${c.wind} mph)`:null;
 const LIM="Season, size and bag limits change every year and differ in state and federal waters. Confirm with LDWF and NOAA Fisheries before you go.";
 // Spots where an offshore fish is also caught from inshore waters (barrier islands, passes, beaches),
 // and offshore spots shallow enough for inshore fish (Ship Shoal and the nearshore rigs)
 const COAST=["chandeleur","barat","fourchon","timbalier","pelto","cameron","swpass","calc","cocodrie","blackbay","marshisland","gibeach","elmers","fourchonbeach","holly","rutherford"];
+// Inshore spots at the passes, jetties, barrier islands and beaches, where big spawning reds school
+const BULL=new Set(["barat","venice","swpass","empire","fourchon","gibeach","elmers","fourchonbeach","timbalier","pelto","chandeleur","blackbay","rigolets","chef","marshisland","cameron","holly","rutherford"]);
 const NEAR=["shipshoal","off_westdelta","off_mainpass","off_eugene","off_vermilion","off_cameron"];
 // Freshwater spots where spotted bass and striped or hybrid bass are actually found
 const SPOT_BASS=["pearl","tchefuncte","ouachita","toledo","vernon","kincaid","caney","springbayou"];
@@ -89,7 +95,7 @@ const SP={
   {k:"pres",l:"Pressure trend",w:1,f:E({Falling:.9,Steady:1,Rising:.5}),t:v=>v},
   {k:"trange",l:"Tide swing",w:1.5,f:v=>trap(v,[0.3,1.0,2.8,4]),t:v=>v+" ft"},
   dtemp(1),front(1.5),rain(2,2.5),light(1),moon(0.8),depth(1.5,[1,4,15,30])]},
- bass:{name:"Largemouth Bass",gate:c=>c.sal!=null&&c.sal>11?"Too salty for largemouth bass":null,factors:[
+ bass:{name:"Largemouth Bass",gate:c=>salG(c)>11?"Too salty for largemouth bass":null,factors:[
   {k:"temp",l:"Water temp",w:4,f:v=>trap(v,[40,58,86,97]),t:v=>v+"°F"},
   {k:"pres",l:"Pressure trend",w:2,f:E({Falling:1,Steady:.7,Rising:.3}),t:v=>v},
   {k:"sal",l:"Salinity",w:1.5,f:v=>trap(v,[-1,0,8,11.5]),t:v=>v+" ppt"},
@@ -125,25 +131,25 @@ const SP={
   {k:"sal",l:"Salinity",w:1,f:v=>trap(v,[0.5,5,30,45]),t:v=>v+" ppt"},
   {k:"wind",l:"Wind",w:1,f:v=>trap(v,[-1,0,10,24]),t:v=>v+" mph"},
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:.8,Stained:1,Muddy:.55}),t:v=>v},trange,rain(1,5),depth(1.2,[2, 4, 18, 35])]},
- crappie:{name:"Crappie",gate:c=>c.sal!=null&&c.sal>3?"Too salty for crappie":null,factors:[
+ crappie:{name:"Crappie",gate:c=>salG(c)>3?"Too salty for crappie":null,factors:[
   {k:"temp",l:"Water temp",w:4,f:v=>trap(v,[40,54,76,94]),t:v=>v+"°F"},
   {k:"pres",l:"Pressure trend",w:2,f:E({Falling:.85,Steady:.85,Rising:.55}),t:v=>v},
   {k:"wind",l:"Wind",w:2,f:v=>trap(v,[-1,0,7,18]),t:v=>v+" mph"},
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:.8,Stained:1,Muddy:.35}),t:v=>v},
   {k:"level",l:"Water level trend",w:1,f:E({Steady:.85,Falling:.65,Rising:.55}),t:v=>v},front(2),dtemp(1),depth(1.2,[3, 6, 15, 30])]},
- catfish:{night:true,name:"Catfish",gate:c=>c.sal!=null&&c.sal>15?"Too salty for catfish":null,factors:[{k:"sal",l:"Salinity",w:1,f:v=>trap(v,[-1,0,6,14]),t:v=>v+" ppt"},
+ catfish:{night:true,name:"Catfish",gate:c=>salG(c)>15?"Too salty for catfish":null,factors:[{k:"sal",l:"Salinity",w:1,f:v=>trap(v,[-1,0,6,14]),t:v=>v+" ppt"},
   {k:"temp",l:"Water temp",w:3,f:v=>trap(v,[36,50,86,97]),t:v=>v+"°F"},
   {k:"level",l:"Water level trend",w:2,f:E({Rising:1,Steady:.75,Falling:.5}),t:v=>v},
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:.6,Stained:1,Muddy:1}),t:v=>v},
   {k:"wind",l:"Wind",w:1,f:v=>trap(v,[-1,0,10,24]),t:v=>v+" mph"},dtemp(1),light(1,NIGHT),depth(1.2,[3, 8, 25, 50])]},
- bream:{name:"Bream (Bluegill)",tip:"Bream bed in shallow, firm-bottom pockets from April to August, in waves every couple of weeks; many anglers look for beds around the full moon. Crickets, worms or small jigs under a light cork.",gate:c=>c.sal!=null&&c.sal>5.6?"Too salty for bream":null,factors:[
+ bream:{name:"Bream (Bluegill)",tip:"Bream bed in shallow, firm-bottom pockets from April to August, in waves every couple of weeks; many anglers look for beds around the full moon. Crickets, worms or small jigs under a light cork.",gate:c=>salG(c)>5.6?"Too salty for bream":null,factors:[
   {k:"temp",l:"Water temp",w:4,f:v=>trap(v,[50,68,86,96]),t:v=>v+"°F"},
   {k:"wind",l:"Wind",w:1.5,f:v=>trap(v,[-1,0,7,16]),t:v=>v+" mph"},
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:1,Stained:.9,Muddy:.4}),t:v=>v},
   {k:"level",l:"Water level trend",w:1,f:E({Steady:1,Falling:.7,Rising:.6}),t:v=>v},
   {k:"pres",l:"Pressure trend",w:1,f:E({Falling:.9,Steady:1,Rising:.6}),t:v=>v},
   moon(1.5),light(1),front(1.5),dtemp(1),depth(1,[0,1,8,20]),seas(1.5,[.2,.3,.6,.9,1,1,1,.9,.7,.5,.3,.2])]},
- bullred:{near:NEAR,name:"Bull Redfish",tip:"Big spawning reds school at the passes, beachfronts and rigs near shore from late summer into fall. Heavy tackle, cracked crab or cut mullet on the bottom on a strong outgoing tide. Release the big ones carefully; check LDWF for the size limit.",gate:c=>c.sal!=null&&c.sal<4?"Bull reds school in salty water at the passes and beaches":null,factors:[
+ bullred:{near:NEAR,name:"Bull Redfish",tip:"Big spawning reds school at the passes, beachfronts and rigs near shore from late summer into fall. Heavy tackle, cracked crab or cut mullet on the bottom on a strong outgoing tide. Release the big ones carefully; check LDWF for the size limit.",gate:c=>c.zone!=="offshore"&&c.spot&&!BULL.has(c.spot)?"Bull reds school at the passes, jetties and beaches, not in the inside lakes and bays":c.sal!=null&&c.sal<4?"Bull reds school in salty water at the passes and beaches":null,factors:[
   {k:"temp",l:"Water temp",w:2,f:v=>trap(v,[46,60,84,93]),t:v=>v+"°F"},
   {k:"tide",l:"Tide movement",w:3,f:E({Outgoing:1,Incoming:.85,Slack:.12}),t:v=>v},
   {k:"trange",l:"Tide swing",w:2,f:v=>trap(v,[0.3,1.1,3,4.5]),t:v=>v+" ft"},
@@ -215,21 +221,21 @@ const SP={
   {k:"wind",l:"Wind",w:1.5,f:v=>trap(v,[-1,0,10,20]),t:v=>v+" mph"},
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:1,Stained:.75,Muddy:.35}),t:v=>v},
   trange,light(1,NIGHT),depth(1.2,[6,10,35,60]),seas(1.5,[1,1,.9,.7,.5,.5,.5,.5,.6,.8,1,1])]},
- whitebass:{name:"White Bass",tip:"White bass run up rivers and creeks in late winter and spring, then school over open-water points and sandbars. Small jigs, spoons and inline spinners; find one and you have found a school.",gate:c=>c.sal!=null&&c.sal>3?"Too salty for white bass":null,factors:[
+ whitebass:{name:"White Bass",tip:"White bass run up rivers and creeks in late winter and spring, then school over open-water points and sandbars. Small jigs, spoons and inline spinners; find one and you have found a school.",gate:c=>salG(c)>3?"Too salty for white bass":null,factors:[
   {k:"temp",l:"Water temp",w:3.5,f:v=>trap(v,[44,54,72,88]),t:v=>v+"°F"},
   {k:"level",l:"Water level trend",w:2,f:E({Rising:1,Steady:.75,Falling:.5}),t:v=>v},
   {k:"clar",l:"Water clarity",w:1.5,f:E({Clear:.9,Stained:1,Muddy:.4}),t:v=>v},
   {k:"wind",l:"Wind",w:1.5,f:v=>trap(v,[-1,2,10,20]),t:v=>v+" mph"},
   {k:"pres",l:"Pressure trend",w:1,f:E({Falling:1,Steady:.7,Rising:.4}),t:v=>v},
   front(1.5),dtemp(1),light(1),depth(1,[3,6,20,35]),seas(1.5,[.6,.9,1,1,.7,.5,.5,.5,.6,.7,.6,.5])]},
- striper:{name:"Striped / Hybrid Bass",tip:"Stripers and hybrids chase shad in open water, most active at dawn, dusk and on overcast days when the water is cool. Watch for surfacing schools and gulls; live shad, spoons and swimbaits.",gate:c=>c.spot&&!STRIPER.includes(c.spot)?"Few or no striped or hybrid bass here":c.sal!=null&&c.sal>10?"Too salty here for stripers":null,factors:[
+ striper:{name:"Striped / Hybrid Bass",tip:"Stripers and hybrids chase shad in open water, most active at dawn, dusk and on overcast days when the water is cool. Watch for surfacing schools and gulls; live shad, spoons and swimbaits.",gate:c=>c.spot&&!STRIPER.includes(c.spot)?"Few or no striped or hybrid bass here":salG(c)>10?"Too salty here for stripers":null,factors:[
   {k:"temp",l:"Water temp",w:3.5,f:v=>trap(v,[42,54,75,86]),t:v=>v+"°F"},
   {k:"cloud",l:"Cloud cover",w:1,f:v=>.55+.45*trap(v,[-1,30,100,101]),t:v=>v+"%"},
   {k:"wind",l:"Wind",w:1.5,f:v=>trap(v,[-1,3,14,24]),t:v=>v+" mph"},
   {k:"pres",l:"Pressure trend",w:1.5,f:E({Falling:1,Steady:.8,Rising:.5}),t:v=>v},
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:1,Stained:.9,Muddy:.4}),t:v=>v},
   front(1.5),dtemp(1),light(2),moon(0.6),depth(1.2,[8,15,40,70])]},
- spotbass:{name:"Spotted Bass",tip:"Spotted bass like clearer water, current and hard bottom: points, bluff banks and river bends. Smaller baits than for largemouth; finesse worms, small crankbaits and jigs.",gate:c=>c.spot&&!SPOT_BASS.includes(c.spot)?"Spotted bass are uncommon here; they live in clearer rivers, creeks and hill-country lakes":c.sal!=null&&c.sal>5?"Too salty for spotted bass":null,factors:[
+ spotbass:{name:"Spotted Bass",tip:"Spotted bass like clearer water, current and hard bottom: points, bluff banks and river bends. Smaller baits than for largemouth; finesse worms, small crankbaits and jigs.",gate:c=>c.spot&&!SPOT_BASS.includes(c.spot)?"Spotted bass are uncommon here; they live in clearer rivers, creeks and hill-country lakes":salG(c)>5?"Too salty for spotted bass":null,factors:[
   {k:"temp",l:"Water temp",w:4,f:v=>trap(v,[44,58,80,92]),t:v=>v+"°F"},
   {k:"clar",l:"Water clarity",w:2,f:E({Clear:1,Stained:.8,Muddy:.3}),t:v=>v},
   {k:"pres",l:"Pressure trend",w:2,f:E({Falling:1,Steady:.8,Rising:.45}),t:v=>v},
@@ -237,26 +243,26 @@ const SP={
   {k:"wind",l:"Wind",w:1,f:v=>trap(v,[-1,2,12,24]),t:v=>v+" mph"},
   {k:"cloud",l:"Cloud cover",w:0.8,f:v=>.6+.4*trap(v,[-1,40,101,102]),t:v=>v+"%"},
   dtemp(1.5),front(2),rain(1,3),light(1),depth(1.2,[3,6,20,35])]},
- chinquapin:{name:"Chinquapin (Redear)",tip:"Chinquapin bed a little deeper than bluegill, on shell and firm bottom, starting in March in south Louisiana and peaking in April; many anglers fish the full moons. Worms fished right on the bottom.",gate:c=>c.sal!=null&&c.sal>6?"Too salty for chinquapin":null,factors:[
+ chinquapin:{name:"Chinquapin (Redear)",tip:"Chinquapin bed a little deeper than bluegill, on shell and firm bottom, starting in March in south Louisiana and peaking in April; many anglers fish the full moons. Worms fished right on the bottom.",gate:c=>salG(c)>6?"Too salty for chinquapin":null,factors:[
   {k:"temp",l:"Water temp",w:4,f:v=>trap(v,[52,64,82,93]),t:v=>v+"°F"},
   {k:"wind",l:"Wind",w:1.5,f:v=>trap(v,[-1,0,10,20]),t:v=>v+" mph"},
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:1,Stained:.9,Muddy:.4}),t:v=>v},
   {k:"level",l:"Water level trend",w:1,f:E({Steady:1,Falling:.7,Rising:.6}),t:v=>v},
   {k:"pres",l:"Pressure trend",w:1,f:E({Falling:.9,Steady:1,Rising:.6}),t:v=>v},
   moon(.75),light(1),front(1.5),dtemp(1),depth(1,[1,2,10,20]),seas(1.5,[.1,.2,.6,1,1,.8,.6,.5,.5,.4,.2,.1])]},
- choupique:{name:"Choupique (Bowfin)",tip:"Choupique hold in weedy, shallow backwater and bite all year; spring is best, when the males guard nests and hit anything near them. Cut bait, live bait or a spinnerbait slow-rolled along the grass; use strong line.",gate:c=>c.sal!=null&&c.sal>6?"Too salty for choupique":null,factors:[
+ choupique:{name:"Choupique (Bowfin)",tip:"Choupique hold in weedy, shallow backwater and bite all year; spring is best, when the males guard nests and hit anything near them. Cut bait, live bait or a spinnerbait slow-rolled along the grass; use strong line.",gate:c=>salG(c)>6?"Too salty for choupique":null,factors:[
   {k:"temp",l:"Water temp",w:2.5,f:v=>trap(v,[42,56,82,94]),t:v=>v+"°F"},
   {k:"level",l:"Water level trend",w:1.5,f:E({Rising:1,Steady:.9,Falling:.6}),t:v=>v},
   {k:"wind",l:"Wind",w:1,f:v=>trap(v,[-1,0,12,24]),t:v=>v+" mph"},
   {k:"clar",l:"Water clarity",w:.5,f:E({Clear:.8,Stained:1,Muddy:.9}),t:v=>v},
   dtemp(1),front(1.5),light(1.5),depth(1,[1,2,8,15])]},
- gar:{name:"Garfish",tip:"Gar bask near the surface on hot, calm, sunny days in slow water. Cut mullet or shad under a float, or a rope lure; give them time to run before you set the hook.",gate:c=>c.sal!=null&&c.sal>18?"Too salty for garfish here":null,factors:[
+ gar:{name:"Garfish",tip:"Gar bask near the surface on hot, calm, sunny days in slow water. Cut mullet or shad under a float, or a rope lure; give them time to run before you set the hook.",gate:c=>salG(c)>18?"Too salty for garfish here":null,factors:[
   {k:"temp",l:"Water temp",w:3.5,f:v=>trap(v,[58,72,92,98]),t:v=>v+"°F"},
   {k:"wind",l:"Wind",w:2,f:v=>trap(v,[-1,0,8,18]),t:v=>v+" mph"},
   {k:"cloud",l:"Cloud cover",w:1,f:v=>.55+.45*trap(v,[-1,0,50,101]),t:v=>v+"%"},
   {k:"level",l:"Water level trend",w:1,f:E({Steady:1,Rising:.8,Falling:.7}),t:v=>v},
   dtemp(1),front(1.5),light(1,E({Daytime:1,Dawn:.7,Dusk:.8,Night:.5})),depth(1,[2,4,15,30]),seas(1.5,[.1,.1,.3,.6,.9,1,1,1,.9,.6,.3,.1])]},
- gaspergou:{name:"Gaspergou (Freshwater Drum)",tip:"Gaspergou feed on the bottom in rivers and big lakes, often where there is current. Crawfish tails, worms or cut bait on a simple bottom rig.",gate:c=>c.sal!=null&&c.sal>8?"Too salty for gaspergou":null,factors:[
+ gaspergou:{name:"Gaspergou (Freshwater Drum)",tip:"Gaspergou feed on the bottom in rivers and big lakes, often where there is current. Crawfish tails, worms or cut bait on a simple bottom rig.",gate:c=>salG(c)>8?"Too salty for gaspergou":null,factors:[
   {k:"temp",l:"Water temp",w:3,f:v=>trap(v,[48,62,84,94]),t:v=>v+"°F"},
   {k:"level",l:"Water level trend",w:2,f:E({Rising:1,Steady:.75,Falling:.55}),t:v=>v},
   {k:"clar",l:"Water clarity",w:1,f:E({Clear:.7,Stained:1,Muddy:.9}),t:v=>v},
@@ -878,7 +884,7 @@ let COND_CACHE=new WeakMap();
 function condFor(spot,ts=Date.now(),depth=userDepth()){
  const key=Math.floor(ts/6e4)+"|"+(depth??"");let m=COND_CACHE.get(spot);
  if(m&&m.key===key&&m.src===spot.conditions)return m.c;
- const c={...spot.conditions,zone:spot.zone,spot:spot.base||spot.id,area:areaOfC(spot),alerts:(spot.alerts||[]).map(a=>a.event).join("|"),light:lightNow(spot,ts),moon:moonInfo(spot,ts),mon:monthOf(ts)};
+ const c={...spot.conditions,zone:spot.zone,spot:spot.base||spot.id,salTyp:SAL_TYP[spot.base||spot.id],area:areaOfC(spot),alerts:(spot.alerts||[]).map(a=>a.event).join("|"),light:lightNow(spot,ts),moon:moonInfo(spot,ts),mon:monthOf(ts)};
  if(depth!=null)c.depth=depth;
  if(spot.zone==="offshore"&&spot.depth_ft>0)c.bdepth=spot.depth_ft;
  addCtx(c,spot,ts);COND_CACHE.set(spot,{key,src:spot.conditions,c});return c;
@@ -887,7 +893,7 @@ function score(spId,spot,ts=Date.now(),depth=userDepth()){return scoreC(spId,con
 // Conditions for forecast hour i (shared by the outlook and the best-window finder)
 const FC_KEYS=["temp","wind","cloud","pres","tide","trange","front","dtemp","rain","clar","wave","cur","tcur"];
 function fcConditions(spot,f,i,ts,depth){
- const c={...spot.conditions,zone:spot.zone,spot:spot.base||spot.id,area:areaOfC(spot),light:lightNow(spot,ts),moon:moonInfo(spot,ts),mon:monthOf(ts)};
+ const c={...spot.conditions,zone:spot.zone,spot:spot.base||spot.id,salTyp:SAL_TYP[spot.base||spot.id],area:areaOfC(spot),light:lightNow(spot,ts),moon:moonInfo(spot,ts),mon:monthOf(ts)};
  if(depth!=null)c.depth=depth;
  if(spot.zone==="offshore"&&spot.depth_ft>0)c.bdepth=spot.depth_ft;
  for(const k of FC_KEYS)c[k]=f[k]?f[k][i]:null;

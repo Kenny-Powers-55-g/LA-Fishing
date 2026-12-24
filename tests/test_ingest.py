@@ -817,6 +817,26 @@ class MarineForecastFolders(unittest.TestCase):
         finally:
             ingest.get_text = saved
 
+    def test_offshore_warning_headline_becomes_an_alert(self):
+        fakes.install(ingest)
+        saved = ingest.get_text
+        ingest.get_text = lambda url, params=None, quiet_404=False: (
+            "FZNT24 KNHC\n233 PM EST Wed Dec 23 2026\nGMZ056-240745-\nN Central Gulf Offshore Waters-\n233 PM EST Wed Dec 23 2026\n\n"
+            "...GALE WARNING...\n\n.TONIGHT...W winds 25 to 30 kt.\n$$") if "/offshore/" in url else None
+        try:
+            fc = ingest.marine_forecast("GMZ056", {})
+        finally:
+            ingest.get_text = saved
+        self.assertEqual(fc["issued"], "233 PM EST Wed Dec 23 2026")
+        res = [{"mzone": "GMZ056", "alerts": []}, {"mzone": "GMZ056", "alerts": None},
+               {"mzone": "GMZ553", "alerts": []}]
+        marine = {"GMZ056": fc, "GMZ553": dict(fc, zone="GMZ553")}
+        ingest.offshore_warnings(res, marine)
+        ingest.offshore_warnings(res, marine)                 # never added twice
+        self.assertEqual([a["event"] for a in res[0]["alerts"]], ["Gale Warning"])
+        self.assertEqual([a["event"] for a in res[1]["alerts"]], ["Gale Warning"])
+        self.assertEqual(res[2]["alerts"], [])                # coastal zones: the alert feed has them
+
 
 class FullRun(unittest.TestCase):
     """Runs the whole pipeline once against canned data and checks what the page will read."""

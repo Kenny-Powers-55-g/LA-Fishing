@@ -305,5 +305,16 @@ const at = d => Date.parse(d + "T18:00:00Z");
   if (!api.REDFISH_ADJ.lafitte || api.REDFISH_ADJ.lafitte.length !== 12) fail("redfish's monthly levels need a row of 12 months per history spot");
 }
 
+// ---- Freshwater fish and bull reds stay where they live ----
+{
+  const api = load(), d = at("2026-12-23");
+  const c = { zone: "inshore", temp: 60, wind: 8, clar: "Stained", tide: "Outgoing", trange: 2, mon: 12, area: "barataria" };
+  // no salinity reading at the jetties: the spot's usual salinity gates freshwater fish
+  for (const k of ["crappie", "bass", "catfish"]) if (!api.scoreC(k, { ...c, spot: "swpass", salTyp: 20 }, {}, d).gate) fail(`${k} must not be scored at Southwest Pass with no salinity reading`);
+  if (api.scoreC("crappie", { ...c, spot: "verret" }, {}, d).gate) fail("crappie must still be scored where salinity is unknown and no usual value is set");
+  if (!api.scoreC("bullred", { ...c, spot: "borgne", sal: 10 }, {}, d).gate) fail("bull reds must not be scored in Lake Borgne");
+  if (api.scoreC("bullred", { ...c, spot: "barat", sal: 25 }, {}, d).gate) fail("bull reds must be scored at Grand Isle");
+}
+
 console.log(bad ? `${bad} problem(s)` : "scoring rules OK");
 process.exit(bad ? 1 : 0);

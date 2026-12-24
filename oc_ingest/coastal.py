@@ -311,7 +311,8 @@ def marine_forecast(zone, cache):
         lines = [l.rstrip() for l in txt.splitlines()]
         zi = next((i for i, l in enumerate(lines) if l.upper().startswith(zone.upper())), None)
         name = next((l.strip().rstrip("-").strip() for l in lines[zi + 1:zi + 4] if l.strip()), zone) if zi is not None else zone
-        issued = next((l.strip() for l in lines if " CST " in l or " CDT " in l), "")
+        # Offshore products come from the hurricane center in Miami, so their time is Eastern
+        issued = next((l.strip() for l in lines if re.search(r"^\d{3,4} [AP]M [CE][SD]T ", l.strip())), "")
         periods, cur = [], None
         for l in lines:
             if l.startswith(".") and not l.startswith("..") and "..." in l:     # ".TODAY...text" (not a "...HEADLINE...")
@@ -331,3 +332,25 @@ def marine_forecast(zone, cache):
                "url": f"https://forecast.weather.gov/shmrn.php?mz={z}"}
     cache[key] = out
     return out
+
+# Warnings in NWS offshore zone forecasts (GMZ0xx). weather.gov's alert feed doesn't carry the offshore zones'
+# gale, storm or hurricane-force warnings, so they are taken from the forecast headline instead.
+OFF_WARN = re.compile(r"(HURRICANE FORCE WIND|HURRICANE|TROPICAL STORM|STORM|GALE) (WARNING|WATCH)|HAZARDOUS SEAS (WARNING|WATCH)")
+
+def offshore_warnings(results, marine):
+    """Add an offshore zone's warning headline to its spots' alerts (only GMZ0xx zones; coastal zones' warnings
+    come through the alert feed already)."""
+    for r in results:
+        z = r.get("mzone") or ""
+        fc = marine.get(z)
+        if not z.upper().startswith("GMZ0") or not fc or not fc.get("headline"):
+            continue
+        m = OFF_WARN.search(fc["headline"].upper())
+        if not m:
+            continue
+        ev = m.group(0).title()
+        al = r.get("alerts")
+        if al is None:
+            al = r["alerts"] = []
+        if not any(a.get("event", "").lower() == ev.lower() for a in al):
+            al.insert(0, {"event": ev, "severity": "Severe", "ends": None, "source": "NWS offshore forecast " + z})

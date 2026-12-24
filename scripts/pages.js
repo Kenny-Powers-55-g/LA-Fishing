@@ -28,10 +28,13 @@ const FEATURED = ["redfish", "trout", "flounder", "sheepshead", "drum", "bass", 
 // Surf beaches are fished from the sand: no boat verdict there
 const SHORE = s => /\(surf\)/i.test(s.name || "");
 // "Sat 12 PM–3 PM" -> "Today 12 PM–3 PM" / "Tomorrow …" (pages are rewritten every hour, in Louisiana time)
-function dayWord(t, now) {
+// `at` (the window's start, when known) is matched by date, so next week's same weekday isn't "Today".
+function dayWord(t, now, at) {
   const m = /^([A-Z][a-z]{2}) (.*)$/.exec(t || ""); if (!m) return t || "";
-  const wd = ms => new Date(ms).toLocaleDateString("en-US", { weekday: "short" });
-  return m[1] === wd(now) ? "Today " + m[2] : m[1] === wd(now + 864e5) ? "Tomorrow " + m[2] : t;
+  const day = ms => new Date(ms).toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "short", year: "numeric", month: "numeric", day: "numeric" });
+  const wd = ms => new Date(ms).toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "short" });
+  const is = d => at != null ? day(at) === day(d) : m[1] === wd(d) && Math.abs(d - now) < 864e5 * 1.5;
+  return is(now) ? "Today " + m[2] : is(now + 864e5) ? "Tomorrow " + m[2] : t;
 }
 const crumbs = (T, items) => `<nav class="crumbs" aria-label="Breadcrumb">${items.map(([n, h], i) => i < items.length - 1 ? `<a href="${h}">${esc(n)}</a>` : `<span aria-current="page">${esc(n)}</span>`).join(" › ")}</nav>
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: items.map(([n, , u], i) => ({ "@type": "ListItem", position: i + 1, name: n, item: T.base + u })) }).replace(/</g, "\\u003c")}</script>`;
@@ -111,7 +114,7 @@ function main() {
   }
   // Best 3 safe hours in the next day and a half, for the answer boxes
   const bestTime = (s, k) => { let w = null; try { w = api.bestWindowFor(s, k, 36); } catch (e) {} if (!w) return null;
-    return { when: dayWord(api.winTxt(w).replace(/, [^,]* for your boat$/, ""), now), boat: SHORE(s) ? "Fished from the beach" : w.lv != null ? api.LV_TXT[w.lv] + " for a small boat" : null }; };
+    return { when: dayWord(api.winTxt(w).replace(/, [^,]* for your boat$/, ""), now, +new Date(w.from)), boat: SHORE(s) ? "Fished from the beach" : w.lv != null ? api.LV_TXT[w.lv] + " for a small boat" : null }; };
   // The best window of each of the next 7 days, as in the app's 7-day view
   const week = (s, k) => {
     const f = FCJ && FCJ.spots && FCJ.spots[s.id]; if (!f) return [];
@@ -155,7 +158,7 @@ ${top ? `<div class="answer"><p class="answer-k">${FEATURED.includes(top[0]) ? "
 <p class="answer-v"><b>${esc(api.SP[top[0]].name)}: ${top[1].v}</b> <span class="band b-${band(top[1].v).toLowerCase()}">${band(top[1].v)}</span></p>
 <dl><dt>Best time</dt><dd>${esc(bt ? bt.when : "Open the map for hours")}</dd>${bt && bt.boat ? `<dt>Boating</dt><dd>${esc(bt.boat)}</dd>` : ""}${top[1].why ? `<dt>Why</dt><dd>${esc(top[1].why)}</dd>` : ""}</dl>
 <a class="btn" href="../map.html#${top[0]}/${s.id}">Open ${esc(s.name)} in the map</a></div>` : `<p>No fish has enough readings to score here right now. <a href="../map.html#redfish/${s.id}">Open it in the map</a>.</p>`}
-${wk.length ? `<h2>Next 7 days for ${esc(api.SP[top[0]].name.toLowerCase())}</h2><table class="days"><tr><th>Day</th><th>Best time</th><th>Score</th><th>Boat</th></tr>${wk.map(w => `<tr><td>${esc(dayWord(new Date(w.from).toLocaleDateString("en-US", { weekday: "short" }) + " x", now).replace(/ x$/, ""))}</td><td>${esc(api.winTxt(w, false).replace(/, [^,]* for your boat$/, ""))}</td><td>${tile(w.v)}</td><td>${boatCell(boatTxt(s, w))}</td></tr>`).join("")}</table>` : ""}
+${wk.length ? `<h2>Next 7 days for ${esc(api.SP[top[0]].name.toLowerCase())}</h2><table class="days"><tr><th>Day</th><th>Best time</th><th>Score</th><th>Boat</th></tr>${wk.map(w => `<tr><td>${esc(dayWord(new Date(w.from).toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "short" }) + " x", now, +new Date(w.from)).replace(/ x$/, ""))}</td><td>${esc(api.winTxt(w, false).replace(/, [^,]* for your boat$/, ""))}</td><td>${tile(w.v)}</td><td>${boatCell(boatTxt(s, w))}</td></tr>`).join("")}</table>` : ""}
 ${reading.length ? `<h2>Conditions now</h2><table>${reading.map(([l, v]) => `<tr><td>${esc(l)}</td><td>${esc(v)}</td></tr>`).join("")}</table>` : ""}
 ${list.length ? `<h2>Scores by fish</h2><table><tr><th>Fish</th><th>Score</th><th>Why</th></tr>${list.slice(0, 14).map(([k, r]) => `<tr><td><a href="../fish/${k}.html">${esc(api.SP[k].name)}</a></td><td>${tile(r.v)}</td><td>${esc(r.why)}</td></tr>`).join("")}</table>` : ""}
 ${near.length ? `<h2>Nearby spots</h2><ul class="near">${near.map(({ x, mi, t }) => `<li><a href="${x.id}.html">${esc(x.name)}</a>, about ${Math.round(mi)} miles${t ? `: ${esc(api.SP[t[0]].name.toLowerCase())} ${t[1].v} (${band(t[1].v)})` : ""}</li>`).join("")}</ul>` : ""}
