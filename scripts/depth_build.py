@@ -1,4 +1,10 @@
-"""Build the map's depth tiles (pilot: Barataria Bay and Grand Isle) from NOAA BlueTopo and USGS CoNED.
+"""Build the map's depth tiles (the Louisiana coast, 65 boxes from `regions`) from NOAA BlueTopo and USGS CoNED.
+
+Old NOAA surveys (before 1970) are deepened by scripts/depth_old_offsets.json (each one's measured gap to the newer
+surveys it borders) and their pixels smoothed among themselves (their fill-ins step in whole fathoms).
+
+Datum points for every region: scripts/depth_datum_points.json (NOAA VDatum one per 0.1 degree where it answers, about
+east of 91.2 W; NOAA CO-OPS open-coast station datums west of that). One set for the whole coast, so neighbours match.
 
 Not part of the hourly update: run by hand (or a one-off workflow) when the sources change. Needs numpy, rasterio,
 pyogrio, shapely and pillow (pip install numpy rasterio pyogrio shapely pillow), unlike ingest.py.
@@ -41,6 +47,8 @@ The tiles are published from their own repository, Kenny-Powers-55-g/LA-Fishing-
 sources.json there), check with `DEPTH=<clone> node tests/check_depth.js`, then commit and push that repository.
 """
 import argparse, json, math, os, re, sys
+_OLD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "depth_old_offsets.json")
+OLD_FIX = json.load(open(_OLD))["ft"] if os.path.exists(_OLD) else {}
 from concurrent.futures import ThreadPoolExecutor
 
 ZMIN, ZMAX = 10, 14
@@ -133,6 +141,34 @@ def vdatum(w, s, e, n, path, step=0.05):
     json.dump({"source": "NOAA VDatum (NAVD88 to MLLW, metres; MLLW height of NAVD88 0)", "points": out}, open(path, "w"))
     print(f"vdatum: {len(out)} of {len(pts)} points converted")
 
+def smooth_among(z, mask, b=8, r=5):
+    """Mean of z over the masked pixels within about (2r+1)*b pixels, from b-pixel block means (cheap on big grids)."""
+    import numpy as np
+    H, W = z.shape; h, w = -(-H // b), -(-W // b)
+    zz = np.zeros((h * b, w * b)); mm = np.zeros((h * b, w * b))
+    zz[:H, :W] = np.where(mask, z, 0); mm[:H, :W] = mask
+    s = zz.reshape(h, b, w, b).sum(axis=(1, 3)); n = mm.reshape(h, b, w, b).sum(axis=(1, 3))
+    def box(a):
+        a = np.pad(a, r).cumsum(0).cumsum(1); a = np.pad(a, ((1, 0), (1, 0)))
+        k = 2 * r + 1
+        return a[k:, k:] - a[:-k, k:] - a[k:, :-k] + a[:-k, :-k]
+    S, N = box(s), box(n)
+    avg = np.where(N > 0, S / np.maximum(N, 1), np.nan)
+    return np.kron(avg, np.ones((b, b)))[:H, :W].astype("float32")
+
+def flat_surface(z, r=2, tol=0.005):
+    """True where z is level to within tol over the (2r+1)-square around each pixel (a hydro-flattened lake)."""
+    import numpy as np
+    hi = z.copy(); lo = z.copy(); H, W = z.shape
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dx or dy:
+                sh = np.full_like(z, np.nan)
+                sh[max(0, dy):H + min(0, dy), max(0, dx):W + min(0, dx)] = z[max(0, -dy):H + min(0, -dy), max(0, -dx):W + min(0, -dx)]
+                np.fmax(hi, sh, out=hi); np.fmin(lo, sh, out=lo)
+                del sh
+    return (hi - lo) < tol            # NaN anywhere in z compares False
+
 def offset_grid(points, xs, ys, k=12):
     """MLLW offset (m) over the target grid by inverse-distance weighting of the nearest k datum points (lat/lon
     degrees). Nearest-k, so one coast-wide point set gives neighbouring regions the same offset at their shared
@@ -150,11 +186,36 @@ def offset_grid(points, xs, ys, k=12):
     return (wgt * P[:, 2]).sum(-1) / wgt.sum(-1)
 
 # ---------------------------------------------------------------- sources
+PLAIN = [   # raw ids and titles -> words (the tap shows them)
+    (r"^US US graph ([HFWD])-?(\d{5})\b.*", r"NOAA hydrographic survey \1\2"),
+    (r"^US US graph FE-?(\d+)\b.*", r"NOAA field examination FE\1"),
+    (r"^US US (graph|reprt)\b.*", "NOAA chart update report"),
+    (r"^E\d{5}\b.*", "US Army Corps of Engineers channel survey"),
+    (r"^B\d{5}\b.*", "NOAA-registered outside survey"),
+    (r"^([HFWD]\d{5})[A-Z]?$", r"NOAA hydrographic survey \1"),
+    (r"^NGOM\d? - Selected areas of land.*", "USGS land elevation"),
+    (r"^([A-Z][a-z]+(?: [A-Z][a-z]+)?), [A-Z][a-z]+.*(?:Coastal )?Digital Elevation Model.*", r"NOAA coastal elevation model (\1)"),
+    (r"^Chandeleur Islands Topobathy$", "USGS Chandeleur Islands lidar"),
+    (r"^\d{4} USACE NCMP Topobathy Lidar.*", "US Army Corps of Engineers coastal lidar"),
+    (r"^Coastal Bathymetry Data Collected in (\d{4}) nearshore from West Ship Isl.*", r"USGS nearshore survey, Ship Island"),
+    (r"^Mardi_Gras_Pass$", "Mardi Gras Pass survey"),
+    (r"^Pearl River Single-Beam Sonar Data$", "Pearl River sonar survey"),
+]
+def plain(n):
+    """A source's name as the tap shows it ("filled in from ..." kept in front)."""
+    pre = "filled in from " if n.startswith("filled in from ") else ""
+    n = n[len(pre):].replace(".interpolated", "")
+    for pat, rep in PLAIN:
+        if re.match(pat, n):
+            n = re.sub(pat, rep, n); break
+    return pre + n.replace("_", " ")
+
 class Sources:
     """The list written to sources.json; index 0 is unused (B = 0 never means a source)."""
     def __init__(self):
         self.items, self.ix = [None], {}
     def add(self, key, item):
+        item["n"] = plain(item["n"])
         if key not in self.ix:
             if len(self.items) >= 256:
                 raise SystemExit("more than 255 sources: split the area")
@@ -249,6 +310,7 @@ def build(a):
 
     # BlueTopo: coarser tiles first, so a finer one (4 m inside 8 m) overwrites them
     bt_z = np.full((H, W), np.nan, "float32"); bt_c = np.zeros((H, W), "int32"); bt_year = np.zeros((H, W), "int16")
+    bt_old = np.zeros((H, W), bool)
     tifs = sorted((f for f in os.listdir(a.bt) if f.endswith(".tif")), key=lambda f: -rasterio.open(os.path.join(a.bt, f)).res[0])
     for f in tifs:
         p = os.path.join(a.bt, f)
@@ -265,14 +327,21 @@ def build(a):
         for v in np.unique(c[ok]):
             sid, org, year, interp = rat.get(v, ("", "", None, True))
             name = survey_name(sid, org)
+            m = ok & (c == v)
+            if year and year < 1970 and not interp:
+                bt_old |= m                                     # smoothed below: their fill-ins step in whole fathoms
+                hid = re.search(r"\b([HFWD]\d{5})\b", sid)
+                fix = OLD_FIX.get(hid.group(1)) if hid else None
+                if fix:
+                    z[m] -= fix / FT                            # deeper: the bottom has sunk since (scripts/depth_old_offsets.json)
+                    name = f"{name}, deepened {fix:g} ft to match newer surveys"
             if interp:
                 ix = src.add("bt-gen", {"n": "NOAA BlueTopo estimate between surveys", "k": "estimated", "via": "NOAA BlueTopo"})
-            elif ".interpolated" in sid or re.search(r"\binterp\b", sid, re.I):   # filled in between a survey's soundings
+            elif ".interpolated" in sid or re.search(r"(?<![a-z])interp(?![a-z])", sid, re.I):   # filled in between soundings (ids use _)
                 ix = src.add(f"bti:{name}:{year}", {"n": f"filled in from {name}", "y": year, "k": "estimated", "via": "NOAA BlueTopo"})
                 interp = True
             else:
                 ix = src.add(f"bt:{name}:{year}", {"n": name, "y": year, "k": "survey", "via": "NOAA BlueTopo"})
-            m = ok & (c == v)
             cid[m] = ix; yr[m] = (year or 0) if not interp else -1
         bt_z[ok] = z[ok]; bt_c[ok] = cid[ok]; bt_year[ok] = yr[ok]
         print(f"BlueTopo {f}: {int(ok.sum())} px")
@@ -341,11 +410,19 @@ def build(a):
     print(f"  CoNED model water surface (not a bottom): {int(surface.sum())} px")
     # BlueTopo's estimates don't go where CoNED's land lidar says land or marsh (rule 3): its 1930s fill-ins
     # painted depth over marsh there (w9070n2915). Its measured soundings still count everywhere.
-    cn_land = (cn_c > 0) & (kind[cn_c] == "none")
+    # But land lidar hydro-flattens lakes to one exact level (Lake Charles -0.12 m, Prien Lake -0.15 m, spread 0.00):
+    # that's water with no bottom, so BlueTopo's estimate counts there. Marsh varies (spread 0.05-0.13 m).
+    # The same goes for a model's surface pixels: flat ones are water (Black Bay), uneven ones marsh (w9070n2915).
+    cn_land = ((cn_c > 0) & (kind[cn_c] == "none") | surface) & ~flat_surface(cn_z)
     est_bt = ~use_bt & ~use_cn & ~est_cn & ~cn_land & (bt_c > 0) & ~np.isnan(bt_z)
     z = np.full((H, W), np.nan, "float32"); c = np.zeros((H, W), "int32")
     for m, zz, cc in ((use_bt, bt_z, bt_c), (use_cn, cn_z, cn_c), (est_cn, cn_z, cn_c), (est_bt, bt_z, bt_c)):
         z[m] = zz[m]; c[m] = cc[m]
+    # Old surveys' fill-ins sit in flat terraces a fathom (6 ft) apart: smooth those pixels among themselves, ~0.8 km
+    old = (use_bt | est_bt) & bt_old
+    if old.any():
+        z[old] = smooth_among(z, old)[old]
+        print(f"  old survey pixels smoothed: {int(old.sum())} px")
     pts = json.load(open(a.vdatum))["points"]
     if not pts:
         raise SystemExit("build: no datum points (VDatum has none here: add CO-OPS station points to the --vdatum json)")
@@ -387,10 +464,10 @@ def build(a):
             nvalid = valid.sum(axis=(1, 3))
             mean = np.where(nvalid >= 2, (blk * valid).sum(axis=(1, 3)) / np.maximum(nvalid, 1), 0)
             D = np.round(mean).astype("uint16")
-            # the source: a survey's only if at least half the valid children are survey (else low zooms showed
+            # the source: a survey's only if more than half the valid children are survey (else low zooms showed
             # nearly every estimate as a survey), then the highest index of that kind
             ns = (valid & surv[cb]).sum(axis=(1, 3))
-            want = (2 * ns >= nvalid)[:, None, :, None]
+            want = (2 * ns > nvalid)[:, None, :, None]          # a tie goes to the estimate, so hatching survives
             key = np.where(valid & (surv[cb] == want), cb.astype("int32") + 256, 0)
             C = np.where(nvalid >= 2, key.max(axis=(1, 3)) % 256, 0).astype("uint8")
         k = 2 ** (ZMAX - zoom)
