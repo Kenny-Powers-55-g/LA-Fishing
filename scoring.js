@@ -621,8 +621,10 @@ SP.trout.limits=["divert"];
 // still capped at 100. The LA Creel dockside interviews have too few freeze-day trips to test it, so it is a judgment
 // from the sources, like the shrimp calendar. SPOT_DEEP_FT: the deepest water (ft below mean lower low water) within 2 km of each coastal spot,
 // from the depth layer's zoom-12 tiles (LA-Fishing-depth); spots with no depth data, and your own pins, are left out.
+// The Mississippi River channel doesn't count (scripts/spot_depth.py): it is across the levee at Myrtle Grove and
+// Pointe a la Hache, and fresh and cold in a freeze, so those two are shallow here.
 const COLD_SNAP={air:28,days:5,deep:15,x:{deep:1.1,shallow:.85}};
-const SPOT_DEEP_FT={calc:6,barat:140,venice:84,pont:18,atch:1,cocodrie:16,dulac:26,fourchon:37,gibeach:19,elmers:20,fourchonbeach:37,houma:23,swpass:67,borgne:12,rigolets:109,chef:117,maurepas:13,shellbeach:38,hopedale:40,delacroix:5,biloximarsh:11,chandeleur:14,blackbay:6,palh:96,empire:148,lafitte:18,salvador:10,cataouatche:7,myrtlegrove:178,leeville:28,goldenmeadow:13,timbalier:8,pelto:11,mechant:6,fourleague:22,atchbay:13,vermilion:10,marshisland:120,intracoastal:16,cameron:66,holly:13,rutherford:14,lakecharles:47,sabine:8};
+const SPOT_DEEP_FT={calc:6,barat:140,venice:34,pont:18,atch:1,cocodrie:16,dulac:26,fourchon:37,gibeach:19,elmers:20,fourchonbeach:37,houma:23,swpass:67,borgne:12,rigolets:109,chef:117,maurepas:13,shellbeach:38,hopedale:40,delacroix:5,biloximarsh:11,chandeleur:14,blackbay:6,palh:2,empire:16,lafitte:18,salvador:10,cataouatche:7,myrtlegrove:2,leeville:28,goldenmeadow:13,timbalier:8,pelto:11,mechant:6,fourleague:22,atchbay:13,vermilion:10,marshisland:120,intracoastal:16,cameron:66,holly:13,rutherford:14,lakecharles:47,sabine:8};
 SP.trout.coldsnap=SP.redfish.coldsnap=true;
 function coldSnapInfo(c){if(c.freeze==null||c.deep==null)return null;const deep=c.deep>=COLD_SNAP.deep,d=c.freeze,
  when=d===0?"Hard freeze":d===1?"A day after a hard freeze":`${d} days after a hard freeze`;

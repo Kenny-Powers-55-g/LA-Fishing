@@ -344,7 +344,8 @@ const at = d => Date.parse(d + "T18:00:00Z");
   for (const k of ["flounder", "drum", "sheepshead", "whitetrout"])
     if (api.scoreC(k, { ...c, freeze: 1, deep: 6 }, q, d).total !== api.scoreC(k, c, q, d).total) fail(`${k} has no cold-snap mode`);
   // the depth table: coastal spots from the depth layer; deep passes and channels, shallow open bays
-  for (const [id, deep] of [["barat", true], ["calc", false], ["lafitte", true], ["timbalier", false]])
+  // The Mississippi River next to Myrtle Grove and Pointe a la Hache doesn't count: across the levee, fresh and cold
+  for (const [id, deep] of [["barat", true], ["calc", false], ["lafitte", true], ["timbalier", false], ["myrtlegrove", false], ["palh", false], ["empire", true], ["venice", true]])
     if ((api.SPOT_DEEP_FT[id] >= api.COLD_SNAP.deep) !== deep) fail(`${id} should be ${deep ? "deep" : "shallow"} in SPOT_DEEP_FT`);
   const cc = api.addCtx({ zone: "inshore", mon: 1 }, { id: "barat", zone: "inshore", wxdays: days }, d);
   if (cc.freeze !== 1 || cc.deep !== 140) fail(`the page's conditions should carry the freeze and the spot's depth (${cc.freeze}, ${cc.deep})`);
