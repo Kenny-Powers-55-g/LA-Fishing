@@ -213,6 +213,21 @@ def carry_forecasts(fc, now, path="forecast.json"):
 
 SPOT_BUDGET_S = 20 * 60          # stop starting new spots after this long (the workflow step allows 35 minutes)
 
+def latest_json(out):
+    """latest.json's text: indented, but each hourly tide curve's values on one line (72 numbers a station would
+    otherwise take a line each)."""
+    curves, flat = out.get("tidecurves"), {}
+    if isinstance(curves, dict):
+        out = {**out, "tidecurves": {k: dict(c) for k, c in curves.items()}}
+        for i, c in enumerate(out["tidecurves"].values()):
+            if isinstance(c.get("v"), list):
+                flat[f"@@tidecurve{i}@@"] = json.dumps(c["v"], separators=(",", ":"))
+                c["v"] = f"@@tidecurve{i}@@"
+    text = json.dumps(out, indent=2)
+    for k, v in flat.items():
+        text = text.replace(f'"{k}"', v, 1)
+    return text
+
 def run_once():
     now, cache, results = datetime.now(UTC), {}, []
     disk = load_station_cache()
@@ -320,10 +335,10 @@ def run_once():
     os.replace("forecast.json.tmp", "forecast.json")
     tmp = OUT + ".tmp"
     with open(tmp, "w") as f:
-        json.dump({"generated": now.isoformat(), "rivers": cache.get("rivers") or {}, "marine": cache.get("marine") or {},
+        f.write(latest_json({"generated": now.isoformat(), "rivers": cache.get("rivers") or {}, "marine": cache.get("marine") or {},
                    "tropical": cache.get("tropical"), "diversions": cache.get("diversions") or {},
                    "tidestations": cache.get("tidestations"), "tidecurves": cache.get("tidecurves"),
-                   "spots": results}, f, indent=2)
+                   "spots": results}))
     os.replace(tmp, OUT)
     # Lightweight health summary for the UI and operators
     status = {

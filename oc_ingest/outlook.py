@@ -44,36 +44,42 @@ def tide_pts(station, now, cache=None):
 # Hourly predictions for "depth right now": between a high and a low the tide isn't a cosine everywhere (Atchafalaya
 # Bay and Calcasieu stand for hours the highs and lows don't show: up to 1 ft off), so the page draws it from these.
 HOUR = timedelta(hours=1)
-CURVE_BACK, CURVE_HOURS = 18, 72                # from 18 h before now to 54 h after
+CURVE_BACK, CURVE_AHEAD = 18, 54                # latest.json: the 72 hours from 18 h before now (to 53 h after)
+FETCH_BACK, FETCH_AHEAD = 18, 72                # asked once a UTC day: 18 h before the day starts to 72 h after
+CURVE_MIN_AHEAD = 24                            # a kept curve that no longer reaches 24 h ahead isn't used
+HOURLY_TRIES = 3                                # a bad or missing answer is asked again on later runs, 3 times a day
 
 def tide_hourly(station, now, cache=None):
-    """Predicted tide each hour (ft above MLLW) from 18 h before now to 54 h after: {"t0": ISO hour, "v": [hundredths
-    of a ft]} (72 values), or None. Asked once a UTC day per station (the whole day's window, 18 h before it starts to
-    54 h after it ends) and kept in the station cache ("hourly"). Subordinate stations have no hourly predictions
-    (CO-OPS answers with an error): that's kept for the day too, so they aren't asked every run."""
+    """Predicted tide each hour (ft above MLLW) for the 72 hours from 18 h before now: {"t0": ISO hour, "v":
+    [hundredths of a ft]}, or None. Fewer late in the UTC day, or from yesterday's curve, but always to 24 h ahead. Asked once a UTC day per station (from 18 h
+    before the day starts to 72 h after it starts, so yesterday's curve still reaches 24 h past any hour of today)
+    and kept in the station cache ("hourly"). A bad, short or missing answer isn't kept for the day: the last good
+    curve stays and the station is asked again on later runs, up to 3 tries a day ("tries"). Subordinate stations
+    have no hourly predictions (CO-OPS answers with an error) and aren't asked (tide_stations)."""
     day = now.date().isoformat()
     kept = tide_kept(cache, "hourly", station) if cache is not None else None
-    if not (kept and kept.get("day") == day):
+    kept = kept if isinstance(kept, dict) else None
+    tries = kept.get("tries", 0) if kept and kept.get("day") == day else 0
+    if not (kept and kept.get("day") == day and ("tries" not in kept or tries >= HOURLY_TRIES)):
         d0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        b0 = d0 - FETCH_BACK * HOUR
         j = get_json(COOPS, dict(station=station, product="predictions", datum="MLLW", interval="h",
-                                 begin_date=(d0 - CURVE_BACK * HOUR).strftime("%Y%m%d %H:%M"),
-                                 end_date=(d0 + (24 + CURVE_HOURS - CURVE_BACK) * HOUR).strftime("%Y%m%d %H:%M"),
+                                 begin_date=b0.strftime("%Y%m%d %H:%M"),
+                                 end_date=(d0 + FETCH_AHEAD * HOUR).strftime("%Y%m%d %H:%M"),
                                  units="english", time_zone="gmt", format="json", application=APP))
-        if j is None:                                   # no answer: yesterday's still covers most of today
-            if not kept or "t0" not in kept:
-                return None
-        else:
-            try:
-                pts = [(parse_gmt(p["t"]), fnum(p["v"])) for p in j.get("predictions") or []]
-            except (TypeError, KeyError, ValueError):
-                pts = []
-            if len(pts) < CURVE_HOURS or any(b[0] - a[0] != HOUR for a, b in zip(pts, pts[1:])) or any(v is None for _, v in pts):
-                kept = {"day": day}                     # none here (a subordinate station): don't ask again today
-            else:
-                kept = {"day": day, "t0": pts[0][0].strftime("%Y-%m-%d %H:%M"), "v": [round(v * 100) for _, v in pts]}
-            if cache is not None:
-                tide_keep(cache, "hourly", station, kept)
-    if "t0" not in kept:
+        try:
+            pts = [(parse_gmt(p["t"]), fnum(p["v"])) for p in (j or {}).get("predictions") or []]
+        except (TypeError, KeyError, ValueError, AttributeError):
+            pts = []
+        if (len(pts) >= FETCH_BACK + FETCH_AHEAD and pts[0][0] <= b0 and all(v is not None for _, v in pts)
+                and all(b[0] - a[0] == HOUR for a, b in zip(pts, pts[1:]))):
+            kept = {"day": day, "t0": pts[0][0].strftime("%Y-%m-%d %H:%M"), "v": [round(v * 100) for _, v in pts]}
+        else:                                           # no answer or a bad one: keep the last good curve, try later
+            last = {k: kept[k] for k in ("t0", "v") if k in kept} if kept else {}
+            kept = {"day": day, "tries": tries + 1, **last}
+        if cache is not None:
+            tide_keep(cache, "hourly", station, kept)
+    if not kept or "t0" not in kept or not isinstance(kept.get("v"), list):
         return None
     try:
         t0 = parse_gmt(kept["t0"])
@@ -81,8 +87,8 @@ def tide_hourly(station, now, cache=None):
         return None
     start = now.replace(minute=0, second=0, microsecond=0) - CURVE_BACK * HOUR
     i = round((start - t0) / HOUR)
-    v = kept["v"][max(0, i):max(0, i) + CURVE_HOURS]
-    if i < 0 or len(v) < CURVE_HOURS:
+    v = kept["v"][max(0, i):max(0, i) + CURVE_BACK + CURVE_AHEAD]
+    if i < 0 or len(v) < CURVE_BACK + CURVE_MIN_AHEAD + 1:
         return None
     return {"t0": (t0 + i * HOUR).isoformat(), "v": v}
 
