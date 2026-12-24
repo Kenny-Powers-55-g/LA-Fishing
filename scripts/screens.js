@@ -10,7 +10,9 @@
 //   PAGES=a,b       pages for "pages" mode (default below)
 //   DATA=dir        a folder checked first for data files (latest.json etc.)
 //   FULL=1          full-height screenshots in "pages" mode
-//   NOW=iso time    stop the page clock there (for comparing two versions shot by shot)
+//   NOW=iso time    stop the page clock there (for comparing two versions shot by shot; map tiles that fade in,
+//                   like the depth layer's, stay invisible with the clock stopped)
+//   START=iso time  start the page clock there and let it run (for data from another time, e.g. tides)
 //
 // Files are served from this repo. Anything not found here (latest.json, forecast.json, spots/, fish/ ...,
 // which the hourly job builds) is fetched from the live site, so run `python ingest.py once` and
@@ -150,6 +152,7 @@ async function shoot(browser, j) {
   await ctx.route("**/*", serve);
   const page = await ctx.newPage();
   if (process.env.NOW) await page.clock.setFixedTime(new Date(process.env.NOW));
+  else if (process.env.START) { await page.clock.install({ time: new Date(process.env.START) }); await page.clock.resume(); }
   page.on("pageerror", e => errs.push(`${j.name}: ${e.message}`));
   page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::/.test(m.text())) errs.push(`${j.name}: console ${m.text()}`); });
   if (mode === "map") {
