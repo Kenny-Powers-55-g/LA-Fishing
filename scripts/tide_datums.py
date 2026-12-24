@@ -82,13 +82,11 @@ def region_of(lat, lon, folders):
             return rid
     return None
 
-def idw(points, lat, lon):
-    """As depth_build.offset_grid: inverse squared distance, longitudes scaled by cos(latitude). Metres."""
-    num = den = 0.0
-    for la, lo, v in points:
-        d2 = (lat - la) ** 2 + ((lon - lo) * math.cos(math.radians(la))) ** 2 + 1e-6
-        num += v / d2; den += 1 / d2
-    return num / den
+def idw(points, lat, lon, k=12):
+    """As depth_build.offset_grid: inverse squared distance over the nearest k points, longitudes scaled by
+    cos(latitude). Metres."""
+    d = sorted(((lat - la) ** 2 + ((lon - lo) * math.cos(math.radians(la))) ** 2 + 1e-6, v) for la, lo, v in points)[:k]
+    return sum(v / d2 for d2, v in d) / sum(1 / d2 for d2, v in d)
 
 def main():
     ap = argparse.ArgumentParser()

@@ -914,7 +914,7 @@ class FullRun(unittest.TestCase):
         for s in st.values():
             self.assertEqual(set(s), {"id", "name", "lat", "lon", "kind", "basin", "c"})
         self.assertTrue(st["8761899"]["basin"])                        # Lafitte
-        self.assertAlmostEqual(st["8761305"]["c"], 0.66, places=2)     # Shell Beach: its MLLW is below VDatum's
+        self.assertAlmostEqual(st["8761305"]["c"], 0.67, places=2)     # Shell Beach: its MLLW is below VDatum's
         self.assertIsNone(st["8761724"]["c"])                          # Grand Isle: no NAVD88 datum
         cv = self.latest["tidecurves"]
         self.assertNotIn("8760172", cv)                                # subordinate: highs and lows only

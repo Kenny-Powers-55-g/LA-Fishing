@@ -22,7 +22,7 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.393,
+   "tiles_navd_mllw": 0.334,
    "region": "w9025n2915",
    "c": null
   },
@@ -34,7 +34,7 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": -0.302,
+   "tiles_navd_mllw": -0.314,
    "region": "w8980n2875",
    "c": null
   },
@@ -46,7 +46,7 @@
    "kind": "harmonic",
    "basin": true,
    "navd_mllw": 0.23,
-   "tiles_navd_mllw": -0.049,
+   "tiles_navd_mllw": -0.047,
    "region": "w9025n2995",
    "c": 0.28
   },
@@ -58,7 +58,7 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.443,
+   "tiles_navd_mllw": 0.452,
    "region": "w9070n2915",
    "c": null
   },
@@ -70,7 +70,7 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.343,
+   "tiles_navd_mllw": 0.381,
    "region": "w9025n2875",
    "c": null
   },
@@ -82,9 +82,9 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": 0.72,
-   "tiles_navd_mllw": 0.059,
+   "tiles_navd_mllw": 0.052,
    "region": "w8980n2955",
-   "c": 0.66
+   "c": 0.67
   },
   {
    "id": "8761402",
@@ -94,7 +94,7 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": -0.175,
+   "tiles_navd_mllw": -0.187,
    "region": "w8980n2995",
    "c": null
   },
@@ -106,7 +106,7 @@
    "kind": "subordinate",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.014,
+   "tiles_navd_mllw": 0.008,
    "region": "w8980n2995",
    "c": null
   },
@@ -118,7 +118,7 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.257,
+   "tiles_navd_mllw": 0.258,
    "region": "w8935n2995",
    "c": null
   },
@@ -130,7 +130,7 @@
    "kind": "subordinate",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.241,
+   "tiles_navd_mllw": 0.246,
    "region": "w8890n2995",
    "c": null
   },
@@ -142,7 +142,7 @@
    "kind": "subordinate",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.132,
+   "tiles_navd_mllw": 0.13,
    "region": "w8980n2955",
    "c": null
   },
@@ -154,7 +154,7 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": -0.9,
-   "tiles_navd_mllw": 0.141,
+   "tiles_navd_mllw": 0.148,
    "region": "w8980n2955",
    "c": null
   },
@@ -166,9 +166,9 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": 0.74,
-   "tiles_navd_mllw": 0.097,
+   "tiles_navd_mllw": 0.086,
    "region": "w8980n2915",
-   "c": 0.64
+   "c": 0.65
   },
   {
    "id": "8761899",
@@ -178,7 +178,7 @@
    "kind": "harmonic",
    "basin": true,
    "navd_mllw": null,
-   "tiles_navd_mllw": -0.275,
+   "tiles_navd_mllw": -0.23,
    "region": "w9025n2955",
    "c": null
   },
@@ -190,7 +190,7 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.263,
+   "tiles_navd_mllw": 0.357,
    "region": "w9025n2915",
    "c": null
   },
@@ -202,7 +202,7 @@
    "kind": "harmonic",
    "basin": true,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.422,
+   "tiles_navd_mllw": 0.24,
    "region": "w9070n2915",
    "c": null
   },
@@ -214,7 +214,7 @@
    "kind": "subordinate",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.396,
+   "tiles_navd_mllw": 0.392,
    "region": "w9070n2875",
    "c": null
   },
@@ -226,7 +226,7 @@
    "kind": "subordinate",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.496,
+   "tiles_navd_mllw": 0.509,
    "region": "w9115n2875",
    "c": null
   },
@@ -238,7 +238,7 @@
    "kind": "harmonic",
    "basin": true,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.429,
+   "tiles_navd_mllw": 0.39,
    "region": "w9070n2915",
    "c": null
   },
@@ -250,9 +250,9 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": 1.44,
-   "tiles_navd_mllw": 0.487,
+   "tiles_navd_mllw": 0.633,
    "region": "w9115n2915",
-   "c": 0.95
+   "c": 0.81
   },
   {
    "id": "8763535",
@@ -262,7 +262,7 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.575,
+   "tiles_navd_mllw": 0.6,
    "region": "w9115n2915",
    "c": null
   },
@@ -286,7 +286,7 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.761,
+   "tiles_navd_mllw": 1.103,
    "region": "w9205n2955",
    "c": null
   },
@@ -298,7 +298,7 @@
    "kind": "subordinate",
    "basin": false,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.954,
+   "tiles_navd_mllw": 1.147,
    "region": "w9205n2955",
    "c": null
   },
@@ -310,9 +310,9 @@
    "kind": "harmonic",
    "basin": false,
    "navd_mllw": 1.22,
-   "tiles_navd_mllw": 1.22,
+   "tiles_navd_mllw": 0.815,
    "region": "w9250n2955",
-   "c": 0.0
+   "c": 0.41
   },
   {
    "id": "8765785",
@@ -370,7 +370,7 @@
    "kind": "subordinate",
    "basin": true,
    "navd_mllw": null,
-   "tiles_navd_mllw": -0.107,
+   "tiles_navd_mllw": -0.111,
    "region": "w9025n3035",
    "c": null
   },
@@ -382,7 +382,7 @@
    "kind": "harmonic",
    "basin": true,
    "navd_mllw": null,
-   "tiles_navd_mllw": 0.137,
+   "tiles_navd_mllw": 0.131,
    "region": "w9025n2915",
    "c": null
   },
