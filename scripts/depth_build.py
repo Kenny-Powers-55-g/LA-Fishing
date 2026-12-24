@@ -251,12 +251,15 @@ def build(a):
         p = os.path.join(a.bt, f)
         rat = bt_rat(p + ".aux.xml")
         with rasterio.open(p) as d:
-            z = np.full((H, W), np.nan, "float32"); c = np.zeros((H, W), "float32")
+            # contributor 0 is "NBS Generalization" (the between-surveys estimate), so nodata here is -1: with 0,
+            # GDAL nudges real zeros to 1.4e-45 and they matched nothing (Black Bay lost its estimates)
+            z = np.full((H, W), np.nan, "float32"); c = np.full((H, W), -1, "float32")
             reproject(rasterio.band(d, 1), z, dst_transform=dst_t, dst_crs="EPSG:3857", dst_nodata=np.nan, resampling=Resampling.bilinear)
-            reproject(rasterio.band(d, 3), c, dst_transform=dst_t, dst_crs="EPSG:3857", dst_nodata=0, resampling=Resampling.nearest)
-        ok = ~np.isnan(z)
+            reproject(rasterio.band(d, 3), c, dst_transform=dst_t, dst_crs="EPSG:3857", dst_nodata=-1, resampling=Resampling.nearest)
+        c = np.rint(c).astype("int32")
+        ok = ~np.isnan(z) & (c >= 0)
         cid = np.zeros((H, W), "int32"); yr = np.zeros((H, W), "int16")
-        for v in np.unique(c[ok]).astype(int):
+        for v in np.unique(c[ok]):
             sid, org, year, interp = rat.get(v, ("", "", None, True))
             name = survey_name(sid, org)
             if interp:
