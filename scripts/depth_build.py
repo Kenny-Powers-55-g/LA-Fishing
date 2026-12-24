@@ -15,6 +15,9 @@ Sources, per pixel, in this order:
   2. otherwise an estimate: CoNED's gap-filled model there (Void Fill, CUDEM, the 2010 coastal DEM, its channel
      filter), else BlueTopo's own interpolation ("NBS Generalization");
   3. CoNED areas from land lidar only (water surface, not bottom) get no depth.
+  4. with --lakes (scripts/depth_lakes.py): USGS sonar of the lower Atchafalaya Basin lakes (Six Mile Lake, Grand
+     Lake...), which CoNED only has as a water surface. Those depths are below the river's usual low level at Morgan
+     City, not MLLW: their sources say "ref": "atch" (and "refgage", that level on USGS gauge 07381600).
 Heights are NAVD88; they're moved to MLLW (low tide, the datum charts use) with NOAA VDatum offsets sampled over
 the box (--vdatum, from scripts/depth_build.py vdatum), then written as feet below MLLW.
 
@@ -429,6 +432,28 @@ def build(a):
     xs = left + res * (np.arange(0, W, 32) + 16); ys = top - res * (np.arange(0, H, 32) + 16)
     off = np.kron(offset_grid(pts, xs, ys), np.ones((32, 32)))[:H, :W].astype("float32")
     depth = -(z + off) * FT                                             # feet below MLLW
+    if a.lakes:
+        # USGS sonar of the lower Atchafalaya Basin lakes (scripts/depth_lakes.py): not tidal, so measured below the
+        # river's usual low level at Morgan City, not MLLW (sources carry "ref": "atch"; the page says so). Its tracks
+        # win over estimates and over surveys before 2018; its fill between tracks only goes where there's no survey.
+        lz = np.full((H, W), np.nan, "float32"); lk = np.zeros((H, W), "float32")
+        with rasterio.open(a.lakes) as d:
+            reproject(rasterio.band(d, 1), lz, dst_transform=dst_t, dst_crs="EPSG:3857", dst_nodata=np.nan, resampling=Resampling.nearest)
+            reproject(rasterio.band(d, 2), lk, dst_transform=dst_t, dst_crs="EPSG:3857", dst_nodata=0, resampling=Resampling.nearest)
+            tg = d.tags()
+        lft = float(tg["ref_navd88_ft"]) - lz * FT
+        ref = {"ref": "atch", "refgage": float(tg["ref_gage_ft"]), "via": "USGS (Kroes 2022)"}
+        cur = np.where(np.isnan(depth) | (depth < 0.1), 0, c)
+        surv_new = (cur > 0) & (kind[cur] == "survey") & (yr_of[cur] >= 2018)
+        meas = (lk == 1) & ~np.isnan(lft) & ~surv_new
+        filled = (lk == 2) & ~np.isnan(lft) & ~((cur > 0) & (kind[cur] == "survey"))
+        if meas.any() or filled.any():
+            name = "USGS sonar survey of the Atchafalaya Basin lakes, 2014-17"
+            ix1 = src.add("atch-sonar", {"n": name, "k": "survey", **ref})
+            ix2 = src.add("atch-fill", {"n": "filled in from " + name, "k": "estimated", **ref})
+            depth[meas] = lft[meas]; c[meas] = ix1
+            depth[filled] = lft[filled]; c[filled] = ix2
+        print(f"  Atchafalaya lakes sonar: {int(meas.sum())} px tracks, {int(filled.sum())} px filled in")
     has = ~np.isnan(depth) & (depth >= 0.1)
     # Only pixels inside the region's own box are written, judged by pixel centre at every zoom (so neighbours
     # share edge tiles and each pixel is drawn by exactly one region). The halving below works on the whole grid
@@ -499,7 +524,7 @@ if __name__ == "__main__":
     ap.add_argument("cmd", choices=["regions", "fetch", "vdatum", "build", "index"])
     ap.add_argument("box", nargs="*", type=float, metavar="W S E N")
     ap.add_argument("--path"); ap.add_argument("--scheme"); ap.add_argument("--region")
-    ap.add_argument("--bt"); ap.add_argument("--coned"); ap.add_argument("--meta"); ap.add_argument("--vdatum")
+    ap.add_argument("--bt"); ap.add_argument("--coned"); ap.add_argument("--meta"); ap.add_argument("--vdatum"); ap.add_argument("--lakes", help="build: the Atchafalaya lakes grid from depth_lakes.py")
     ap.add_argument("--out", default="../la-fishing-depth"); ap.add_argument("--date", default="")
     ap.add_argument("--step", type=float, default=0.1, help="vdatum: point spacing, degrees (offsets vary slowly)")
     a, extra = ap.parse_known_args()
