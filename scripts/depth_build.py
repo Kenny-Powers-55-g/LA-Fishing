@@ -186,11 +186,36 @@ def offset_grid(points, xs, ys, k=12):
     return (wgt * P[:, 2]).sum(-1) / wgt.sum(-1)
 
 # ---------------------------------------------------------------- sources
+PLAIN = [   # raw ids and titles -> words (the tap shows them)
+    (r"^US US graph ([HFWD])-?(\d{5})\b.*", r"NOAA hydrographic survey \1\2"),
+    (r"^US US graph FE-?(\d+)\b.*", r"NOAA field examination FE\1"),
+    (r"^US US (graph|reprt)\b.*", "NOAA chart update report"),
+    (r"^E\d{5}\b.*", "US Army Corps of Engineers channel survey"),
+    (r"^B\d{5}\b.*", "NOAA-registered outside survey"),
+    (r"^([HFWD]\d{5})[A-Z]?$", r"NOAA hydrographic survey \1"),
+    (r"^NGOM\d? - Selected areas of land.*", "USGS land elevation"),
+    (r"^([A-Z][a-z]+(?: [A-Z][a-z]+)?), [A-Z][a-z]+.*(?:Coastal )?Digital Elevation Model.*", r"NOAA coastal elevation model (\1)"),
+    (r"^Chandeleur Islands Topobathy$", "USGS Chandeleur Islands lidar"),
+    (r"^\d{4} USACE NCMP Topobathy Lidar.*", "US Army Corps of Engineers coastal lidar"),
+    (r"^Coastal Bathymetry Data Collected in (\d{4}) nearshore from West Ship Isl.*", r"USGS nearshore survey, Ship Island"),
+    (r"^Mardi_Gras_Pass$", "Mardi Gras Pass survey"),
+    (r"^Pearl River Single-Beam Sonar Data$", "Pearl River sonar survey"),
+]
+def plain(n):
+    """A source's name as the tap shows it ("filled in from ..." kept in front)."""
+    pre = "filled in from " if n.startswith("filled in from ") else ""
+    n = n[len(pre):].replace(".interpolated", "")
+    for pat, rep in PLAIN:
+        if re.match(pat, n):
+            n = re.sub(pat, rep, n); break
+    return pre + n.replace("_", " ")
+
 class Sources:
     """The list written to sources.json; index 0 is unused (B = 0 never means a source)."""
     def __init__(self):
         self.items, self.ix = [None], {}
     def add(self, key, item):
+        item["n"] = plain(item["n"])
         if key not in self.ix:
             if len(self.items) >= 256:
                 raise SystemExit("more than 255 sources: split the area")
@@ -312,7 +337,7 @@ def build(a):
                     name = f"{name}, deepened {fix:g} ft to match newer surveys"
             if interp:
                 ix = src.add("bt-gen", {"n": "NOAA BlueTopo estimate between surveys", "k": "estimated", "via": "NOAA BlueTopo"})
-            elif ".interpolated" in sid or re.search(r"\binterp\b", sid, re.I):   # filled in between a survey's soundings
+            elif ".interpolated" in sid or re.search(r"(?<![a-z])interp(?![a-z])", sid, re.I):   # filled in between soundings (ids use _)
                 ix = src.add(f"bti:{name}:{year}", {"n": f"filled in from {name}", "y": year, "k": "estimated", "via": "NOAA BlueTopo"})
                 interp = True
             else:
