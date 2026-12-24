@@ -9,8 +9,12 @@ let bad = 0;
 const fail = m => { bad++; console.error("FAIL: " + m); };
 const near = (a, b, tol = 0.005) => a != null && b != null && Math.abs(a - b) <= tol;
 
-const api = require("../scripts/scoring")(["tideNowAt", "tideLevel", "tideExt", "tideNowText", "depthPilotText", "depthViewAt",
-  "depthNote", "stationTide", "stationLow", "stationAnom", "inRings", "TIDE_NEAR_MI"], { globals: { setTimeout: () => 0, clearTimeout() {} } });
+let fetches = 0, fetchOk = false;
+const RINGS = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "river.json"), "utf8"));
+const api = require("../scripts/scoring")(["tideNowAt", "tideHere", "tideLevel", "tideExt", "tideNowText", "depthPilotText", "depthViewAt",
+  "depthNote", "stationTide", "stationLow", "stationAnom", "inRings", "TIDE_NEAR_MI", "depthTideNow", "depthTideShift", "depthTideGrid",
+  "riverRings", "clock"], { globals: { setTimeout: () => 0, clearTimeout() {},
+  fetch: () => { fetches++; return Promise.resolve(fetchOk ? { ok: true, json: () => Promise.resolve(RINGS) } : { ok: false, json: () => Promise.reject(0) }); } } });
 
 const H = 36e5, M = 6e4, T0 = Date.parse("2026-12-23T12:00:00Z");
 const iso = t => new Date(t).toISOString();
@@ -55,6 +59,17 @@ function data(over = {}) {
   const dip = Array.from({ length: 72 }, (_, i) => 100 + Math.abs(i - 30) * 10);
   const lw = api.stationLow(ST[1], { ...d, tidecurves: { "8761819": { t0: iso(T0 - 18 * H), v: dip } } }, T0);
   if (!lw || Math.abs(lw.t - (T0 + 12 * H)) > 1 || !near(lw.v, 1)) fail(`next low from the curve: ${JSON.stringify(lw)}`);
+  // the dip's bottom between hours: lowest hour 30, but the bottom 0.4 h later (30.4) or earlier (29.6)
+  const dipAt = b => Array.from({ length: 72 }, (_, i) => 100 + 4 * (i - b) ** 2);        // a parabola: its bottom exactly at b
+  const cvAt = b => ({ ...d, tidecurves: { "8761819": { t0: iso(T0 - 18 * H), v: dipAt(b) } } }), hr = h => T0 - 18 * H + h * H;
+  const late = api.stationLow(ST[1], cvAt(30.4), hr(30.2));       // now between the lowest hour and the bottom: still ahead
+  if (!late || !(late.t > hr(30.2)) || Math.abs(late.t - hr(30.4)) > 0.01 * H) fail(`a bottom after now in the hour now is in: ${late && (late.t - hr(0)) / H}`);
+  const early = api.stationLow(ST[1], cvAt(29.6), hr(29.8));      // the bottom (29.6) just passed: none ahead in the curve
+  if (early && !(early.t > hr(29.8))) fail(`a low in the past: ${(early.t - hr(0)) / H}`);
+  if (early) fail(`the next dip is past the curve's end, so no low: ${(early.t - hr(0)) / H}`);
+  const two = Array.from({ length: 72 }, (_, i) => 100 + Math.round(60 * Math.cos(2 * Math.PI * (i - 29.6 - 12.4) / 24.8)));   // bottoms at 29.6, 54.4
+  const nx = api.stationLow(ST[1], { ...d, tidecurves: { "8761819": { t0: iso(T0 - 18 * H), v: two } } }, hr(29.8));
+  if (!nx || Math.abs(nx.t - hr(54.4)) > 0.1 * H) fail(`a passed bottom is skipped for the next one: ${nx && (nx.t - hr(0)) / H}`);
 }
 
 // ---- The nearest station, by the station's own position, within the limits ----
@@ -95,7 +110,7 @@ function data(over = {}) {
   if (!old || !near(old.anom, 0.64) || old.anomAge !== 240 || old.range !== 1) fail(`4 h old reading: ${JSON.stringify(old)}`);
   const stale = api.tideNowAt(29.27, -89.96, data({ generated: iso(T0 - 7 * H) }), T0);
   if (!stale || stale.anom !== null || stale.anomAge !== null || !near(stale.total, 1.8) || stale.range !== 1) fail(`7 h old reading: ${JSON.stringify(stale)}`);
-  if (!/tide table only: wind can move this a foot or more$/.test(api.tideNowText(stale))) fail(`stale text: ${api.tideNowText(stale)}`);
+  if (api.tideNowText(stale) !== "tide +1.8 ft at Grand Isle, under 1 mi away (tide table only: wind can move this a foot or more)") fail(`stale text: ${api.tideNowText(stale)}`);
   // Bay Gardene: no reading of its own; Grand Isle's is 20 miles off, Shell Beach's 19: borrows Shell Beach's
   const g = api.tideNowAt(29.6, -89.62, d, T0);
   if (!g || g.anomFrom !== "Shell Beach" || !near(g.anom, -0.42)) fail(`Bay Gardene borrows the nearest reading: ${JSON.stringify(g)}`);
@@ -111,45 +126,88 @@ function data(over = {}) {
   const d = data(), tn = api.tideNowAt(29.27, -89.96, d, T0);
   const survey = { k: "survey", n: "CPRA monitoring survey LA-0252", y: 2017 }, est = { k: "estimated", n: "NOAA BlueTopo estimate between surveys", via: "NOAA BlueTopo" };
   const plain = api.depthPilotText({ ft: 8.2, src: survey }, null);
-  if (plain !== "about 8 ft at average low tide (CPRA monitoring survey LA-0252, 2017). Check your depth finder.") fail(`no station list: today's text, got ${plain}`);
-  // 8.2 + 1.8 + 0.64 = 10.64 now; the 6 am low (T0 + 18 h) is over 12 h ahead: left out
+  if (plain !== "about 8 ft at average low tide (CPRA monitoring survey LA-0252, 2017). Check your depth finder. Not for navigation.") fail(`no station list: today's text, got ${plain}`);
+  // 8.2 + 1.8 + 0.64 = 10.64 now; the one tide number is what's added (1.8 + 0.64 = +2.4); the 6 am low (T0 + 18 h)
+  // is over 12 h ahead: left out
   const t1 = api.depthPilotText({ ft: 8.2, src: survey }, tn);
-  if (t1 !== "About 11 ft right now (±0.5 ft): tide +1.8 ft at Grand Isle, under 1 mi away; water 0.6 ft above the tide table 30 min ago. About 8 ft at average low tide (CPRA monitoring survey LA-0252, 2017). Wind and old surveys can make it shallower. Not for navigation.")
+  if (t1 !== "About 11 ft right now (tide ±0.5 ft): tide +2.4 ft at Grand Isle, under 1 mi away (counting the water 0.6 ft above the tide table 30 min ago). About 8 ft at average low tide (CPRA monitoring survey LA-0252, 2017). Wind and old surveys can make it shallower. Not for navigation.")
     fail(`tap text: ${t1}`);
   const soon = api.tideNowAt(29.27, -89.96, data({ generated: iso(T0 + 8 * H - 20 * M) }), T0 + 8 * H);   // the low 10 h away: 8.2 + 0.2 + 0.64
   const t2 = soon && api.depthPilotText({ ft: 8.2, src: survey }, soon);
-  if (!t2 || !/\. About 8 ft at average low tide \(CPRA monitoring survey LA-0252, 2017\) · about 9 ft at the \d{1,2}:\d{2}\s?(am|pm) low\. Wind/.test(t2)) fail(`the next low within 12 h: ${t2}`);
+  if (!t2 || !/\. About 8 ft at average low tide \(CPRA monitoring survey LA-0252, 2017\) · about 9 ft at the 12:00 am CT low\. Wind/.test(t2)) fail(`the next low within 12 h, in Louisiana's time: ${t2}`);
+  if (api.clock(Date.parse("2026-07-04T20:31:00Z")) !== "3:31 pm CT" || api.clock(T0) !== "6:00 am CT") fail(`clock times in CT: ${api.clock(Date.parse("2026-07-04T20:31:00Z"))}`);
   const t3 = api.depthPilotText({ ft: 0.3, src: est }, { ...tn, tide: -0.9, total: -0.9, anom: null, anomAge: null, low: null });
-  if (!/^Dry or under 1 ft right now \(±0\.5 ft\): tide -0\.9 ft at Grand Isle, under 1 mi away; tide table only: wind can move this a foot or more\. Under 1 ft at average low tide, estimated: no survey right here \(NOAA BlueTopo estimate between surveys\)/.test(t3)) fail(`never a negative depth: ${t3}`);
+  if (!/^Dry or under 1 ft right now \(tide ±0\.5 ft\): tide -0\.9 ft at Grand Isle, under 1 mi away \(tide table only: wind can move this a foot or more\)\. Under 1 ft at average low tide, estimated: no survey right here \(NOAA BlueTopo estimate between surveys\)/.test(t3)) fail(`never a negative depth: ${t3}`);
   const t4 = api.depthPilotText({ ft: 0.3, src: survey }, { ...tn, total: 0.3, low: null });
   if (!/^Under 1 ft right now/.test(t4)) fail(`0.6 ft now reads under 1 ft: ${t4}`);
   if (/-\d+ ft right now|about -/.test(t3 + t4)) fail("a depth must never be negative");
   const t5 = api.depthPilotText({ ft: 0.4, src: survey }, { ...tn, low: { t: T0 + 2 * H, v: -1.5 } });
   if (!/ · dry or under 1 ft at the .* low\./.test(t5)) fail(`a low below the bottom reads dry or under 1 ft: ${t5}`);
   const t6 = api.depthPilotText({ ft: 8.2, src: survey }, { ...api.tideNowAt(29.4, -90.04, d, T0), low: null });
-  if (!/: tide \+0\.4 ft at Hackberry Bay, under 1 mi away; water 0\.6 ft above the tide table at Grand Isle 30 min ago\./.test(t6)) fail(`borrowed reading: ${t6}`);
-  if (api.depthPilotText({ ft: 8.2, src: survey }, "far") !== "about 8 ft at average low tide (CPRA monitoring survey LA-0252, 2017); add 0-2 ft for the tide (no tide station near enough here). Check your depth finder.")
-    fail("no station near enough: the low tide depth and 0-2 ft for the tide");
-  if (!/On the Mississippi River the depth follows the river stage, not the tide\./.test(api.depthPilotText({ ft: 48, src: survey }, "river"))) fail("on the river: river stage, not tide");
+  // Hackberry Bay: 0.4 + 0.64 - 0.2 = +0.84, named as on this map's level
+  if (!/^About 9 ft right now \(tide ±0\.5 ft\): tide \+0\.8 ft at Hackberry Bay, under 1 mi away \(on this map's low-tide level, counting the water 0\.6 ft above the tide table at Grand Isle 30 min ago\)\./.test(t6)) fail(`borrowed reading: ${t6}`);
+  // Shell Beach: 1.0 - 0.42 - 0.66 = -0.08; the numbers in the text add up: 3.2 - 0.1 = about 3
+  const sb = api.depthPilotText({ ft: 3.2, src: survey }, { ...api.tideNowAt(29.87, -89.67, d, T0), low: null });
+  if (!/^About 3 ft right now \(tide ±0\.5 ft\): tide -0\.1 ft at Shell Beach, under 1 mi away \(on this map's low-tide level, counting the water 0\.4 ft below the tide table 27 min ago\)\. About 3 ft at average low tide/.test(sb)) fail(`Shell Beach: ${sb}`);
+  const far = api.depthPilotText({ ft: 8.2, src: survey }, "far"), nod = api.depthPilotText({ ft: 8.2, src: survey }, "nodata");
+  if (far !== "about 8 ft at average low tide (CPRA monitoring survey LA-0252, 2017). No tide station near enough here: the tide usually adds 0-2 ft; strong north winds can leave less. Check your depth finder. Not for navigation.")
+    fail(`no station near enough: ${far}`);
+  if (!/\. No tide prediction here right now: the tide usually adds 0-2 ft; strong north winds can leave less\. Check your depth finder\. Not for navigation\.$/.test(nod)) fail(`stations near, none predicting now: ${nod}`);
+  const riv = api.depthPilotText({ ft: 48, src: survey }, "river");
+  if (!/\. On the Mississippi River the depth follows the river stage, not the tide\. Check your depth finder\. Not for navigation\.$/.test(riv)) fail(`on the river: ${riv}`);
+  for (const t of [plain, t1, t2, t3, t4, t5, t6, sb, far, nod, riv]) if (!/ Not for navigation\.$/.test(t)) fail(`every tap text ends "Not for navigation.": ${t}`);
+  // which of those a tap gets: none listed (older data), none near, near but none predicting now
+  if (api.tideHere(29.27, -89.96, { ...d, tidestations: undefined }, T0) !== null) fail("no station list: null");
+  if (api.tideHere(28.5, -89.95, d, T0) !== "far") fail("no station within reach: far");
+  if (api.tideHere(29.27, -89.96, { ...d, tidecurves: {}, spots: [] }, T0) !== "nodata") fail("stations near, none with a prediction now: nodata");
+  if (!api.tideHere(29.27, -89.96, d, T0).id) fail("a station near: its tide");
 }
 
 // ---- Map shading: right now, or at low tide ----
 {
   const d = data();
   const v = api.depthViewAt(29.3, -89.98, null, d, T0);
-  if (v.mode !== "now" || !near(v.shift, 2.4, 1e-9) || v.tn.id !== "8761724") fail(`default with a station nearby: right now, +2.4 ft at Grand Isle; got ${v.mode} ${v.shift}`);
+  if (v.mode !== "now" || v.want !== "now" || v.tn.id !== "8761724") fail(`default with a station nearby: right now, Grand Isle; got ${v.mode}`);
   const lo = api.depthViewAt(29.3, -89.98, "low", d, T0);
-  if (lo.mode !== "low" || lo.shift !== 0) fail("the low tide choice adds nothing");
+  if (lo.mode !== "low" || lo.tn) fail("the low tide choice");
   const far = api.depthViewAt(28.5, -89.98, null, d, T0);
-  if (far.mode !== "low" || far.shift !== 0 || far.want !== "now") fail("no station near the map centre: shade at low tide");
+  if (far.mode !== "now" || far.tn !== null) fail("no station near the map centre: still right now (shaded at low tide where none is near)");
   const regs = [{ id: "w9025n2915" }], n1 = api.depthNote(regs, v), n2 = api.depthNote(regs, far), n3 = api.depthNote(regs, lo);
-  if (!/data-dmode="now" aria-pressed="true"/.test(n1) || !/Depth right now, ft \(±0\.5 ft\)/.test(n1) || !/tide \+1\.8 ft at Grand Isle, 3 mi from the map centre; water 0\.6 ft above the tide table 30 min ago/.test(n1)) fail(`legend right now: ${n1}`);
+  if (!/data-dmode="now" aria-pressed="true"/.test(n1) || !/Depth right now, ft: /.test(n1) || !/ · shaded with the tide at the nearest station \(map centre: tide \+2\.4 ±0\.5 ft at Grand Isle, 6:00 am CT\); tap for details · /.test(n1)) fail(`legend right now: ${n1}`);
   if (!/hatched = estimated/.test(n1) || !/hatched = estimated/.test(n3)) fail("the legend must keep the estimated hatching");
-  if (!/Depth at average low tide, ft:/.test(n2) || !/no tide station within 12 miles of the map centre/.test(n2)) fail(`legend with no station nearby: ${n2}`);
-  if (!/data-dmode="low" aria-pressed="true"/.test(n3) || /no tide station/.test(n3)) fail(`legend at low tide: ${n3}`);
+  if (!/data-dmode="now" aria-pressed="true"/.test(n2) || !/Depth right now, ft:/.test(n2) || !/none within 12 miles of the map centre, so it's shown at low tide here/.test(n2)) fail(`legend with no station nearby: ${n2}`);
+  if (!/data-dmode="low" aria-pressed="true"/.test(n3) || /nearest station/.test(n3) || !/Depth at average low tide, ft:/.test(n3)) fail(`legend at low tide: ${n3}`);
   const old = api.depthNote(regs, api.depthViewAt(29.3, -89.98, null, { ...d, tidestations: undefined }, T0));
-  if (/data-dmode|no tide station/.test(old) || !/Depth at average low tide, ft:/.test(old)) fail(`older data with no stations: no switch, low tide: ${old}`);
+  if (/data-dmode|nearest station/.test(old) || !/Depth at average low tide, ft:/.test(old)) fail(`older data with no stations: no switch, low tide: ${old}`);
+
+  // each part of the map: its own nearest station, the same as a tap there
+  const T = api.depthTideNow(d, T0);
+  if (!T || !near(T.tot["8761724"], 2.4, 1e-9) || !near(T.tot["8761305"], -0.1, 1e-9) || T.tot["8761108"] == null) fail(`tide per station: ${JSON.stringify(T && T.tot)}`);
+  if (api.depthTideNow({ ...d, tidestations: undefined }, T0) !== null) fail("no station list: no tide shading");
+  for (const [la, lo, ft] of [[29.27, -89.96, 5], [29.4, -90.04, 5], [29.87, -89.67, 5], [29.6, -89.62, 5], [29.45, -90.4, 22], [29.5, -89.7, 5]]) {
+    const tn = api.tideNowAt(la, lo, d, T0, ft), sh = api.depthTideShift(la, lo, T, ft > 15);
+    if (!near(sh, Math.round(tn.total * 10) / 10, 1e-9)) fail(`shading and tap disagree at ${la}, ${lo}: ${sh} vs ${tn.total}`);
+  }
+  if (api.depthTideShift(29.45, -90.4, T, false) !== 0 || api.depthTideShift(28.5, -89.95, T, true) !== 0) fail("no station in reach: shaded at low tide (0)");
+  // a zoom 10 tile over Grand Isle and Hackberry Bay: each block its own station
+  const z = 10, K = 2 ** z, tx = Math.floor((-90 + 180) / 360 * K), r = 29.33 * Math.PI / 180, ty = Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * K);
+  const g = api.depthTideGrid(tx, ty, z, T), vals = new Set(Array.from(g).map(x => Math.round(x * 10) / 10));
+  if (g.length !== 128 || !vals.has(2.4) || !vals.has(0.8)) fail(`one tile, two stations: ${[...vals]}`);
+  // the far tile, out in the Gulf: every block at low tide inshore, Grand Isle's within 40 miles over deep water
+  const gy = Math.floor((1 - Math.log(Math.tan(28.8 * Math.PI / 180) + 1 / Math.cos(28.8 * Math.PI / 180)) / Math.PI) / 2 * K);
+  const gg = api.depthTideGrid(tx, gy, z, T);
+  if ([...gg].some((x, i) => i % 2 === 0 && x !== 0) || ![...gg].some((x, i) => i % 2 === 1 && near(x, 2.4, 1e-6))) fail("Gulf tile: low tide unless deep");
 }
+
+// ---- The river outline: a failed fetch isn't kept ----
+(async () => {
+  fetches = 0; fetchOk = false;
+  const a = await api.riverRings();
+  fetchOk = true;
+  const b = await api.riverRings(), c = await api.riverRings();
+  if (a !== null || !b || !Array.isArray(b.rings) || fetches !== 2 || c !== b) fail(`river.json: a failed fetch is tried again, a good one kept (${fetches} fetches)`);
+  finish();
+})();
 
 // ---- The Mississippi River outline (river.json) ----
 {
@@ -172,5 +230,7 @@ function data(over = {}) {
     fail(`tide_stations.json: ${JSON.stringify(s)}`);
 }
 
-if (bad) { console.error(`${bad} tide check(s) failed`); process.exit(1); }
-console.log("tide: all checks passed");
+function finish() {
+  if (bad) { console.error(`${bad} tide check(s) failed`); process.exit(1); }
+  console.log("tide: all checks passed");
+}
