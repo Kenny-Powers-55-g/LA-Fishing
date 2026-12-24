@@ -2,7 +2,7 @@
 
 Run with:  python -m unittest discover -s tests -v
 """
-import json, os, shutil, sys, tempfile, unittest
+import json, math, os, shutil, sys, tempfile, unittest
 from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -898,6 +898,32 @@ class FullRun(unittest.TestCase):
         self.assertEqual(self.spots["bullwinkle"]["depth_src"], "NOAA NCEI bathymetry")
         # inshore water never gets a single-point model lookup; Barataria gets its sampled area depth and range
         self.assertEqual((self.spots["barat"]["depth_src"], self.spots["barat"]["depth_range"]), ("area published", "3-13"))
+
+    def test_tides_reach_back_to_the_last_high_or_low(self):
+        # a daily tide's highs and lows are 14-17 h apart: the one before now must still be in the list
+        t = [ingest.parse_iso(x["t"]) for x in self.spots["barat"]["tides"]]
+        now = ingest.parse_iso(self.latest["generated"])
+        self.assertTrue(any(now - timedelta(hours=18) <= x < now - timedelta(hours=7) for x in t), t[:3])
+        self.assertTrue(all(x >= now - timedelta(hours=18) for x in t))
+        self.assertEqual(self.spots["barat"]["tide_st"], "8761724")
+
+    def test_tide_stations_and_hourly_curves(self):
+        st = {s["id"]: s for s in self.latest["tidestations"]}
+        self.assertIn("8761724", st)
+        self.assertIn("8761819", st)                                   # Hackberry Bay: no spot uses it, but it's listed
+        for s in st.values():
+            self.assertEqual(set(s), {"id", "name", "lat", "lon", "kind", "basin", "c"})
+        self.assertTrue(st["8761899"]["basin"])                        # Lafitte
+        self.assertAlmostEqual(st["8761305"]["c"], 0.66, places=2)     # Shell Beach: its MLLW is below VDatum's
+        self.assertIsNone(st["8761724"]["c"])                          # Grand Isle: no NAVD88 datum
+        cv = self.latest["tidecurves"]
+        self.assertNotIn("8760172", cv)                                # subordinate: highs and lows only
+        now = ingest.parse_iso(self.latest["generated"])
+        g = cv["8761724"]
+        self.assertEqual(len(g["v"]), 72)
+        self.assertEqual(ingest.parse_iso(g["t0"]), now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=18))
+        self.assertTrue(all(isinstance(v, int) for v in g["v"]))
+        self.assertEqual(set(cv), {i for i, s in st.items() if s["kind"] == "harmonic"})
 
     def test_tides_and_forecast(self):
         self.assertTrue(self.spots["barat"]["tides"])
@@ -1836,6 +1862,24 @@ class FewerRequests(unittest.TestCase):
         self.assertEqual(marine.six_minute_tide("8761724", t, cache), 0.8)
         self.assertEqual(marine.six_minute_tide("8761724", t + timedelta(minutes=3), cache), 0.8)
         self.assertEqual(fakes.CALLS.get("tides6"), 1)
+
+    def test_hourly_tide_kept_for_the_day(self):
+        from oc_ingest import outlook
+        fakes.install(ingest)
+        now, cache = fakes.now.replace(hour=1, minute=20, second=0, microsecond=0), {}
+        a = outlook.tide_hourly("8761724", now, cache)
+        self.assertEqual(len(a["v"]), 72)
+        self.assertEqual(a["t0"], (now.replace(minute=0) - timedelta(hours=18)).isoformat())
+        self.assertAlmostEqual(a["v"][0] / 100, 0.6 + 0.5 * math.cos(2 * math.pi / 24.8), places=2)   # the fake's hour 1
+        disk = json.loads(json.dumps(cache["tidepred"]))                   # as saved and loaded
+        b = outlook.tide_hourly("8761724", now + timedelta(hours=20), {"tidepred": disk})
+        self.assertEqual(fakes.CALLS.get("tidesh"), 1)                      # asked once for the whole UTC day
+        self.assertEqual(b["v"][:52], a["v"][20:])                          # the same day's curve, 20 h on
+        self.assertIsNone(outlook.tide_hourly("8760172", now, cache))       # subordinate: none,
+        self.assertIsNone(outlook.tide_hourly("8760172", now + timedelta(minutes=10), cache))
+        self.assertEqual(fakes.CALLS.get("tidesh"), 2)                      # and not asked again that day
+        outlook.tide_hourly("8761724", now + timedelta(days=1), cache)
+        self.assertEqual(fakes.CALLS.get("tidesh"), 3)                      # a new day: asked again
 
     def test_alerts_fall_back_to_each_spot(self):
         from oc_ingest import marine

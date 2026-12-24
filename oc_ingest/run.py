@@ -25,6 +25,7 @@ from .coastal import (_layer_year, _lumcon, current_stations, deadzone, diversio
     LUMCON_PAGE, lumcon_posted, marine_forecast, RADAR_MS)
 from .features import OCEAN, ocean_features, sargassum
 from .collect import collect, save
+from .outlook import tide_stations
 
 
 # ---------------------------------------------------------------- history
@@ -290,6 +291,11 @@ def run_once():
         storm_passes(results, cache, now)
     except Exception:                          # a nice-to-have reading; never fail the run
         log.exception("storm passes failed")
+    try:
+        cache["tidestations"], cache["tidecurves"] = tide_stations(now, cache)
+    except Exception:                          # depth right now falls back to each spot's highs and lows
+        log.exception("tide stations failed")
+        cache["tidestations"], cache["tidecurves"] = None, None
     save_station_cache(cache)
     fc = {"generated": now.isoformat(), "spots": {r["id"]: r["forecast"] for r in results if r.get("forecast")}}
     carry_forecasts(fc, now)
@@ -316,6 +322,7 @@ def run_once():
     with open(tmp, "w") as f:
         json.dump({"generated": now.isoformat(), "rivers": cache.get("rivers") or {}, "marine": cache.get("marine") or {},
                    "tropical": cache.get("tropical"), "diversions": cache.get("diversions") or {},
+                   "tidestations": cache.get("tidestations"), "tidecurves": cache.get("tidecurves"),
                    "spots": results}, f, indent=2)
     os.replace(tmp, OUT)
     # Lightweight health summary for the UI and operators

@@ -31,7 +31,7 @@ const liveCache = new Map();
 
 async function serve(route) {
   const u = new URL(route.request().url());
-  if (/supabase\.co$/.test(u.hostname) || /count\.js/.test(u.pathname)) return route.abort();   // never touch live Supabase or the visit count
+  if (/supabase\.co$/.test(u.hostname) || /\/count\.js$/.test(u.pathname)) return route.abort();   // never touch live Supabase or the visit count (not account.js)
   if (u.origin !== "https://oc.test")   // map tiles and libraries only; outside data calls would fail CORS from this test origin
     return TILES.test(u.href) && ["image", "script", "stylesheet", "font"].includes(route.request().resourceType()) ? route.continue() : route.abort();
   const p = decodeURIComponent(u.pathname.slice(1)) || "index.html";

@@ -1,6 +1,7 @@
 """The 7-day outlook: tides, river stage, surf and the forecast rows.
 
 Part of the ingestion worker; see ingest.py for usage."""
+import json, os
 from datetime import timedelta
 
 from .config import APP
@@ -11,6 +12,8 @@ from .coastal import current_at
 
 
 # ---------------------------------------------------------------- 7-day outlook
+TIDES_BACK_H = 18          # latest.json keeps highs and lows from this long ago: a daily tide's are 14-17 h apart
+
 def tide_pts(station, now, cache=None):
     """Predicted highs and lows from yesterday to 9 days ahead: [(time, ft, "H" or "L")]. Predictions don't change,
     so with the run's cache they're fetched once a UTC day per station and kept in the station cache
@@ -37,6 +40,68 @@ def tide_pts(station, now, cache=None):
         except (TypeError, ValueError, KeyError):
             pts = []
     return pts
+
+# Hourly predictions for "depth right now": between a high and a low the tide isn't a cosine everywhere (Atchafalaya
+# Bay and Calcasieu stand for hours the highs and lows don't show: up to 1 ft off), so the page draws it from these.
+HOUR = timedelta(hours=1)
+CURVE_BACK, CURVE_HOURS = 18, 72                # from 18 h before now to 54 h after
+
+def tide_hourly(station, now, cache=None):
+    """Predicted tide each hour (ft above MLLW) from 18 h before now to 54 h after: {"t0": ISO hour, "v": [hundredths
+    of a ft]} (72 values), or None. Asked once a UTC day per station (the whole day's window, 18 h before it starts to
+    54 h after it ends) and kept in the station cache ("hourly"). Subordinate stations have no hourly predictions
+    (CO-OPS answers with an error): that's kept for the day too, so they aren't asked every run."""
+    day = now.date().isoformat()
+    kept = tide_kept(cache, "hourly", station) if cache is not None else None
+    if not (kept and kept.get("day") == day):
+        d0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        j = get_json(COOPS, dict(station=station, product="predictions", datum="MLLW", interval="h",
+                                 begin_date=(d0 - CURVE_BACK * HOUR).strftime("%Y%m%d %H:%M"),
+                                 end_date=(d0 + (24 + CURVE_HOURS - CURVE_BACK) * HOUR).strftime("%Y%m%d %H:%M"),
+                                 units="english", time_zone="gmt", format="json", application=APP))
+        if j is None:                                   # no answer: yesterday's still covers most of today
+            if not kept or "t0" not in kept:
+                return None
+        else:
+            try:
+                pts = [(parse_gmt(p["t"]), fnum(p["v"])) for p in j.get("predictions") or []]
+            except (TypeError, KeyError, ValueError):
+                pts = []
+            if len(pts) < CURVE_HOURS or any(b[0] - a[0] != HOUR for a, b in zip(pts, pts[1:])) or any(v is None for _, v in pts):
+                kept = {"day": day}                     # none here (a subordinate station): don't ask again today
+            else:
+                kept = {"day": day, "t0": pts[0][0].strftime("%Y-%m-%d %H:%M"), "v": [round(v * 100) for _, v in pts]}
+            if cache is not None:
+                tide_keep(cache, "hourly", station, kept)
+    if "t0" not in kept:
+        return None
+    try:
+        t0 = parse_gmt(kept["t0"])
+    except (TypeError, ValueError):
+        return None
+    start = now.replace(minute=0, second=0, microsecond=0) - CURVE_BACK * HOUR
+    i = round((start - t0) / HOUR)
+    v = kept["v"][max(0, i):max(0, i) + CURVE_HOURS]
+    if i < 0 or len(v) < CURVE_HOURS:
+        return None
+    return {"t0": (t0 + i * HOUR).isoformat(), "v": v}
+
+STATIONS_FILE = os.path.join(os.path.dirname(__file__), "tide_stations.json")
+
+def tide_stations(now, cache):
+    """latest.json "tidestations" (the stations "depth right now" picks from: id, name, lat, lon, kind, basin and the
+    datum correction c, from tide_stations.json, built by scripts/tide_datums.py) and "tidecurves" (hourly
+    predictions for the harmonic ones, {station: {"t0", "v"}}). Stations are asked one after another, once a UTC day."""
+    with open(STATIONS_FILE) as f:
+        st = json.load(f)["stations"]
+    out = [{k: s[k] for k in ("id", "name", "lat", "lon", "kind", "basin", "c")} for s in st]
+    curves = {}
+    for s in st:
+        if s["kind"] == "harmonic":
+            c = tide_hourly(s["id"], now, cache)
+            if c:
+                curves[s["id"]] = c
+    return out, curves
 
 def stage_at(pts, t):
     prev = [p for p in pts if p[0] <= t]
