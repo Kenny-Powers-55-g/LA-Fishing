@@ -410,14 +410,16 @@ async function drawDepth(cv,{x,y,z},id,tide=null){
  const g=cv.getContext("2d"),out=g.createImageData(256,256),o=out.data,ox=(x-tx*k)*256/k,oy=(y-ty*k)*256/k,src=m.sources,
   gr=tide?depthTideGrid(x,y,z,tide):null,rv=gr?riverMask(x,y,z):null,deep=TIDE_DEEP_FT*10,   // right now: the river stays at its low-water depth
   sat=typeof MAP!=="undefined"&&MAP&&MAP.getContainer().classList.contains("base-sat"),al=sat?255:215,
-  hp=z<12?12:8,hw=z<12?1:2,hf=z<12?.72:.55,est=src.map(s=>(s||{}).k!=="survey");
+  hp=z<12?12:8,hw=z<12?1:2,hf=z<12?.72:.55,est=src.map(s=>(s||{}).k!=="survey"),
+  rsrc=src.map(s=>!!(s&&s.ref==="atch")),ra=tide?atchRise(src.find(s=>s&&s.ref==="atch")):null,rat=ra?Math.round(ra.add*10):0;
  const rn=new Float32Array(9),rd=new Float32Array(9),cx=new Uint8Array(256),fx=new Float32Array(256);
  for(let i=0;i<256;i++){const gx=(i+.5)/32;cx[i]=gx|0;fx[i]=gx-cx[i]}
  for(let j=0;j<256;j++){const sy=Math.floor(oy+j/k);
   if(gr){const gy=(j+.5)/32,r=gy|0,f=gy-r;for(let c=0;c<9;c++){const a=(r*9+c)*2,b=a+18;rn[c]=gr[a]+(gr[b]-gr[a])*f;rd[c]=gr[a+1]+(gr[b+1]-gr[a+1])*f}}
   for(let i=0;i<256;i++){const s=(sy*256+Math.floor(ox+i/k))*4;if(!px[s+3])continue;
    const q=(j*256+i)*4;let t=px[s]*256+px[s+1];                 // tenths of a ft
-   if(gr&&!(rv&&rv[q+3]>127)){const c=cx[i],w=t>deep?rd:rn;t+=10*(w[c]+(w[c+1]-w[c])*fx[i])}
+   if(rsrc[px[s+2]]){if(tide)t+=rat}                          // Atchafalaya lakes: the river's rise, never the tide
+   else if(gr&&!(rv&&rv[q+3]>127)){const c=cx[i],w=t>deep?rd:rn;t+=10*(w[c]+(w[c+1]-w[c])*fx[i])}
    const col=DEPTH_RGB[DEPTH_LUT[t<0?0:t>20000?20000:Math.round(t)]],e=est[px[s+2]]!==false,
     f=e&&((x*256+i+y*256+j)%hp)<hw?hf:1;                      // estimated: diagonal hatch, lined up across tiles
    o[q]=col[0]*f;o[q+1]=col[1]*f;o[q+2]=col[2]*f;o[q+3]=al}}
@@ -476,7 +478,7 @@ function depthNote(regs,v,zoom=null){
   .map(([k,t])=>`<button type="button" data-dmode="${k}" aria-pressed="${v.mode===k}">${t}</button>`).join("")}</span>`;
  const tn=v.tn,how=v.mode!=="now"?"":tn?` · <span class="dlong">shaded with the tide at the nearest stations (</span>map centre: tide ${ft1(tn.total)} ${pm(tn.range)} at ${esc(tn.name)}, ${clock(tn.at)}<span class="dlong">); tap for details</span>`
   :` · <span class="dlong">shaded with the tide at the nearest stations; </span>none within ${TIDE_NEAR_MI} miles of the map centre, so it's shown at low tide here<span class="dlong">; tap for details</span>`;
- return`${seg}${v.mode==="now"?"Depth right now":"Depth at average low tide"}, ft: <span class="dsws" aria-label="scale from under 1 foot, pale, to over 100 feet, dark indigo">${sw}</span>${how}<span class="dlong"> · hatched = estimated · ${depthExtent(regs)}; not yet inland lakes like Verret, Grand Lake and White Lake</span> · not for navigation`}
+ return`${seg}${v.mode==="now"?"Depth right now":"Depth at average low tide"}, ft: <span class="dsws" aria-label="scale from under 1 foot, pale, to over 100 feet, dark indigo">${sw}</span>${how}<span class="dlong"> · hatched = estimated · ${depthExtent(regs)}; not yet Verret, White Lake and most inland lakes</span> · not for navigation`}
 // Work out the shading again: after a move (the legend names the map centre's station), a 15-minute tick, or a new
 // choice. The tiles are drawn again only when the choice or a station's tide (to the tenth of a foot) changes.
 function depthRefresh(){
@@ -606,10 +608,22 @@ const cap=s=>s[0].toUpperCase()+s.slice(1);
 // survey and year, "Not for navigation."; more: the tide details (folded away), "" for none. tn: the tide here
 // (tideNowAt), or "far" (stations listed, none near enough), "nodata" (stations near, none with a prediction now),
 // "river", or null (no station list).
+// The Atchafalaya at Morgan City above its usual low (the level the basin lakes' sonar depths are measured from):
+// {add, stage, ref, age} in ft and minutes, from the NWS gauge in latest.json; null if unknown or over 6 h old
+function atchRise(s,data=DATA,now=Date.now()){const r=data&&data.rivers&&data.rivers.atch;if(!s||!r||r.stage==null||!r.time)return null;
+ const age=(now-Date.parse(r.time))/6e4;if(!(age>=0&&age<=360))return null;const ref=s.refgage!=null?s.refgage:2.1;
+ return{add:r.stage-ref,stage:r.stage,ref,age:Math.round(age)}}
+function depthLakeText(d,src,rise){const lt=d.ft<1?"under 1 ft at the river's usual low level":`about ${depthFt(d.ft)} ft at the river's usual low level`;
+ const why="These lakes rise and fall with the Atchafalaya, not the tide";
+ if(!rise)return{head:cap(lt),src,more:`${why}. No recent reading from the river gauge at Morgan City: high water can add several feet.`,label:"River"};
+ const a=Math.round(Math.abs(rise.add)*10)/10;
+ return{head:`${cap(depthNowFt(d.ft+rise.add," right now"))} (river ±0.5 ft) · ${lt}`,src,label:"River",
+  more:`${why}. The river at Morgan City is ${rise.stage.toFixed(1)} ft (NWS gauge, ${agoMin(rise.age)}), ${a===0?"right at":`${a.toFixed(1)} ft ${rise.add>0?"above":"below"}`} its usual low of ${rise.ref.toFixed(1)} ft. Wind can pile water up or blow it out.`}}
 function depthPilotText(d,tn){const s=d.src,yr=s.y?`, ${s.y}`:"",old=s.y&&s.y<1990?"; an old survey: depths may have changed":"";
  const lt=d.ft<1?"under 1 ft at average low tide":`about ${depthFt(d.ft)} ft at average low tide`;
  const src=(s.k==="survey"?`${s.n}${yr}${s.via?"; via "+s.via:""}${old}`
   :`Estimated: no survey right here (${s.n}${yr}${s.via&&!s.n.includes("BlueTopo")?"; via "+s.via:""}${old})`)+". Not for navigation.";
+ if(s.ref==="atch")return depthLakeText(d,src,atchRise(s));
  if(tn==="river")return{head:cap(lt),src,more:"On the Mississippi River the depth follows the river stage, not the tide.",label:"River"};
  if(d.ft>=30)return{head:`About ${depthFt(d.ft)} ft`,src,more:""};
  if(tn==="far"||tn==="nodata")return{head:`${cap(lt)}; the tide usually adds 0-2 ft`,src,

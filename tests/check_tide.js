@@ -13,7 +13,7 @@ let fetches = 0, fetchOk = false;
 const RINGS = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "river.json"), "utf8"));
 const api = require("../scripts/scoring")(["tideNowAt", "tideHere", "tideLevel", "tideExt", "tideNowText", "depthPilotText", "depthViewAt",
   "depthNote", "stationTide", "stationLow", "stationAnom", "inRings", "TIDE_NEAR_MI", "depthTideNow", "depthTideBlend", "depthTideGrid", "depthTapHTML",
-  "riverRings", "clock"], { globals: { setTimeout: () => 0, clearTimeout() {},
+  "riverRings", "clock", "atchRise"], { globals: { setTimeout: () => 0, clearTimeout() {},
   fetch: () => { fetches++; return Promise.resolve(fetchOk ? { ok: true, json: () => Promise.resolve(RINGS) } : { ok: false, json: () => Promise.reject(0) }); } } });
 
 const H = 36e5, M = 6e4, T0 = Date.parse("2026-12-23T12:00:00Z");
@@ -164,6 +164,16 @@ function data(over = {}) {
     if (!/ Not for navigation\.$/.test(t.src)) fail(`every tap says "Not for navigation.": ${all(t)}`);
     if (!/^[A-Z]/.test(t.head) || (t.more && !/^[A-Z]/.test(t.more))) fail(`capitalised: ${all(t)}`);
   }
+  // the Atchafalaya basin lakes: below the river's usual low, plus the river's rise at Morgan City
+  const lake = { k: "survey", n: "USGS sonar survey of the Atchafalaya Basin lakes, 2014-17", ref: "atch", refgage: 2.1, via: "USGS (Kroes 2022)" };
+  const rd = { rivers: { atch: { stage: 3.3, time: iso(T0 - 50 * M) } } };
+  const rise = api.atchRise(lake, rd, T0);
+  if (!rise || !near(rise.add, 1.2) || rise.age !== 50) fail(`the river's rise: ${JSON.stringify(rise)}`);
+  if (api.atchRise(lake, { rivers: { atch: { stage: 3.3, time: iso(T0 - 7 * H) } } }, T0) !== null) fail("a river reading over 6 h old isn't used");
+  if (api.atchRise(lake, {}, T0) !== null) fail("no river reading: null");
+  const lk = api.depthPilotText({ ft: 9.4, src: lake }, tn);   // DATA has no river here: shown at the usual low
+  if (lk.head !== "About 9 ft at the river's usual low level" || lk.label !== "River" || !/rise and fall with the Atchafalaya, not the tide\. No recent reading/.test(lk.more)
+    || lk.src !== "USGS sonar survey of the Atchafalaya Basin lakes, 2014-17; via USGS (Kroes 2022). Not for navigation.") fail(`lake tap: ${all(lk)}`);
   // which of those a tap gets: none listed (older data), none near, near but none predicting now
   if (api.tideHere(29.27, -89.96, { ...d, tidestations: undefined }, T0) !== null) fail("no station list: null");
   if (api.tideHere(28.5, -89.95, d, T0) !== "far") fail("no station within reach: far");
@@ -187,7 +197,7 @@ function data(over = {}) {
   const n1 = api.depthNote(regs, v, 12), n2 = api.depthNote(regs, far, 12), n3 = api.depthNote(regs, lo, 12);
   if (!/data-dmode="now" aria-pressed="true"/.test(n1) || !/Depth right now, ft: /.test(n1) || !/ · shaded with the tide at the nearest stations \(map centre: tide \+2\.4 ±0\.5 ft at Grand Isle, 6:00 am CT\); tap for details/.test(n1.replace(/<[^>]+>/g, ""))) fail(`legend right now: ${n1}`);
   if (!/hatched = estimated/.test(n1) || !/hatched = estimated/.test(n3)) fail("the legend must keep the estimated hatching");
-  if (!/Louisiana coast to about 28\.75° N and 88\.45° W; not yet inland lakes/.test(n1)
+  if (!/Louisiana coast to about 28\.75° N and 88\.45° W; not yet Verret, White Lake and most inland lakes/.test(n1)
     || !/<span class="dlong">shaded with/.test(n1)) fail(`the legend says where the depths end: ${n1}`);
   if (!/data-dmode="now" aria-pressed="true"/.test(n2) || !/Depth right now, ft:/.test(n2) || !/none within 12 miles of the map centre, so it's shown at low tide here/.test(n2.replace(/<[^>]+>/g, ""))) fail(`legend with no station nearby: ${n2}`);
   if (!/data-dmode="low" aria-pressed="true"/.test(n3) || /nearest station/.test(n3) || !/Depth at average low tide, ft:/.test(n3)) fail(`legend at low tide: ${n3}`);
