@@ -31,6 +31,7 @@ const liveCache = new Map();
 
 async function serve(route) {
   const u = new URL(route.request().url());
+  if (/supabase\.co$/.test(u.hostname) || /count\.js/.test(u.pathname)) return route.abort();   // never touch live Supabase or the visit count
   if (u.origin !== "https://oc.test")   // map tiles and libraries only; outside data calls would fail CORS from this test origin
     return TILES.test(u.href) && ["image", "script", "stylesheet", "font"].includes(route.request().resourceType()) ? route.continue() : route.abort();
   const p = decodeURIComponent(u.pathname.slice(1)) || "index.html";
@@ -78,6 +79,7 @@ const STEPS = {
   depthmap: async p => { await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
     await p.check('[data-ov="depth"]'); await p.keyboard.press("Escape"); await pause(p, 300);
     await p.evaluate(() => { MAP.setView([29.30, -89.98], 12); }); await pause(p, 3000); },
+  depthlow: async p => { await STEPS.depthmap(p); await p.click('#ovnote [data-dmode="low"]'); await pause(p, 2500); },   // "At low tide" shading
   depthtap: async p => { await STEPS.depthmap(p); await p.evaluate(() => { MAP.setView([29.3600, -89.9400], 14); depthAt(L.latLng(29.3600, -89.9400)); });
     await pause(p, 3000); },   // Barataria Bay, inside the depth pilot
   habitattap: async p => { await habitat(p); await p.evaluate(() => { MAP.setView([30.0621, -89.3736], 14); depthAt(L.latLng(30.0621, -89.3736)); });
