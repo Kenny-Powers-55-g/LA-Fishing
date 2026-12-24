@@ -133,18 +133,21 @@ def vdatum(w, s, e, n, path, step=0.05):
     json.dump({"source": "NOAA VDatum (NAVD88 to MLLW, metres; MLLW height of NAVD88 0)", "points": out}, open(path, "w"))
     print(f"vdatum: {len(out)} of {len(pts)} points converted")
 
-def offset_grid(points, xs, ys):
-    """MLLW offset (m) over the target grid by inverse-distance weighting of the VDatum points (lat/lon degrees)."""
+def offset_grid(points, xs, ys, k=12):
+    """MLLW offset (m) over the target grid by inverse-distance weighting of the nearest k datum points (lat/lon
+    degrees). Nearest-k, so one coast-wide point set gives neighbouring regions the same offset at their shared
+    edge, and dense VDatum points far away don't swamp a lone station."""
     import numpy as np
     lat = np.degrees(2 * np.arctan(np.exp(ys / R)) - math.pi / 2)
     lon = np.degrees(xs / R)
     LO, LA = np.meshgrid(lon, lat)
-    num = np.zeros_like(LO); den = np.zeros_like(LO)
-    for la, lo, v in points:
-        d2 = (LA - la) ** 2 + ((LO - lo) * math.cos(math.radians(la))) ** 2 + 1e-6
-        wgt = 1 / d2
-        num += wgt * v; den += wgt
-    return num / den
+    P = np.array(points, "float64")
+    d2 = (LA[..., None] - P[:, 0]) ** 2 + ((LO[..., None] - P[:, 1]) * np.cos(np.radians(P[:, 0]))) ** 2 + 1e-6
+    if len(P) > k:
+        far = np.partition(d2, k - 1, axis=-1)[..., k - 1:k]
+        d2 = np.where(d2 <= far, d2, np.inf)
+    wgt = 1 / d2
+    return (wgt * P[:, 2]).sum(-1) / wgt.sum(-1)
 
 # ---------------------------------------------------------------- sources
 class Sources:
@@ -264,7 +267,7 @@ def build(a):
             name = survey_name(sid, org)
             if interp:
                 ix = src.add("bt-gen", {"n": "NOAA BlueTopo estimate between surveys", "k": "estimated", "via": "NOAA BlueTopo"})
-            elif ".interpolated" in sid:                 # filled in between a survey's own soundings
+            elif ".interpolated" in sid or re.search(r"\binterp\b", sid, re.I):   # filled in between a survey's soundings
                 ix = src.add(f"bti:{name}:{year}", {"n": f"filled in from {name}", "y": year, "k": "estimated", "via": "NOAA BlueTopo"})
                 interp = True
             else:
@@ -296,7 +299,10 @@ def build(a):
         rows = []
         for i in range(len(geom)):
             t, dt, ty = (vals[names.index(k)][i] for k in ("Title", "Date_Acquired", "Data_Type"))
-            kind = "survey" if "Bathymetry" in str(ty) else "land" if "Topographic" in str(ty) else "model"
+            # Topobathy lidar is measured too (USACE NCMP 2016/2018, USGS Chandeleur Islands 2015); the other
+            # "Topobathy" areas are models (CUDEM, the coastal DEMs, Void Fill) and stay estimates
+            lidar = "Topobathymetric Lidar" in str(ty) or str(t).endswith("Islands Topobathy")
+            kind = "survey" if "Bathymetry" in str(ty) or lidar else "land" if "Topographic" in str(ty) else "model"
             # a year in the title wins: some rows carry an older project date ("BICM: 2015 Bathymetric Survey", dated 2002)
             rows.append((kind, year_of(t) or year_of(dt), str(t), shapely.from_wkb(geom[i])))
         order = {"model": 0, "land": 1, "survey": 2}
