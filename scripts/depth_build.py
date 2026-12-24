@@ -127,24 +127,27 @@ def vdatum(w, s, e, n, path, step=0.05):
         except Exception:                       # noqa: BLE001 - a point VDatum can't convert is just left out
             return [la, lo, None]
     pts = [(round(s + step * i, 3), round(w + step * k, 3))
-           for i in range(int((n - s) / step) + 1) for k in range(int((e - w) / step) + 1)]
+           for i in range(int(round((n - s) / step)) + 1) for k in range(int(round((e - w) / step)) + 1)]
     with ThreadPoolExecutor(4) as ex:
         out = [p for p in ex.map(q, pts) if p[2] is not None]
     json.dump({"source": "NOAA VDatum (NAVD88 to MLLW, metres; MLLW height of NAVD88 0)", "points": out}, open(path, "w"))
     print(f"vdatum: {len(out)} of {len(pts)} points converted")
 
-def offset_grid(points, xs, ys):
-    """MLLW offset (m) over the target grid by inverse-distance weighting of the VDatum points (lat/lon degrees)."""
+def offset_grid(points, xs, ys, k=12):
+    """MLLW offset (m) over the target grid by inverse-distance weighting of the nearest k datum points (lat/lon
+    degrees). Nearest-k, so one coast-wide point set gives neighbouring regions the same offset at their shared
+    edge, and dense VDatum points far away don't swamp a lone station."""
     import numpy as np
     lat = np.degrees(2 * np.arctan(np.exp(ys / R)) - math.pi / 2)
     lon = np.degrees(xs / R)
     LO, LA = np.meshgrid(lon, lat)
-    num = np.zeros_like(LO); den = np.zeros_like(LO)
-    for la, lo, v in points:
-        d2 = (LA - la) ** 2 + ((LO - lo) * math.cos(math.radians(la))) ** 2 + 1e-6
-        wgt = 1 / d2
-        num += wgt * v; den += wgt
-    return num / den
+    P = np.array(points, "float64")
+    d2 = (LA[..., None] - P[:, 0]) ** 2 + ((LO[..., None] - P[:, 1]) * np.cos(np.radians(P[:, 0]))) ** 2 + 1e-6
+    if len(P) > k:
+        far = np.partition(d2, k - 1, axis=-1)[..., k - 1:k]
+        d2 = np.where(d2 <= far, d2, np.inf)
+    wgt = 1 / d2
+    return (wgt * P[:, 2]).sum(-1) / wgt.sum(-1)
 
 # ---------------------------------------------------------------- sources
 class Sources:
@@ -251,17 +254,20 @@ def build(a):
         p = os.path.join(a.bt, f)
         rat = bt_rat(p + ".aux.xml")
         with rasterio.open(p) as d:
-            z = np.full((H, W), np.nan, "float32"); c = np.zeros((H, W), "float32")
+            # contributor 0 is "NBS Generalization" (the between-surveys estimate), so nodata here is -1: with 0,
+            # GDAL nudges real zeros to 1.4e-45 and they matched nothing (Black Bay lost its estimates)
+            z = np.full((H, W), np.nan, "float32"); c = np.full((H, W), -1, "float32")
             reproject(rasterio.band(d, 1), z, dst_transform=dst_t, dst_crs="EPSG:3857", dst_nodata=np.nan, resampling=Resampling.bilinear)
-            reproject(rasterio.band(d, 3), c, dst_transform=dst_t, dst_crs="EPSG:3857", dst_nodata=0, resampling=Resampling.nearest)
-        ok = ~np.isnan(z)
+            reproject(rasterio.band(d, 3), c, dst_transform=dst_t, dst_crs="EPSG:3857", dst_nodata=-1, resampling=Resampling.nearest)
+        c = np.rint(c).astype("int32")
+        ok = ~np.isnan(z) & (c >= 0)
         cid = np.zeros((H, W), "int32"); yr = np.zeros((H, W), "int16")
-        for v in np.unique(c[ok]).astype(int):
+        for v in np.unique(c[ok]):
             sid, org, year, interp = rat.get(v, ("", "", None, True))
             name = survey_name(sid, org)
             if interp:
                 ix = src.add("bt-gen", {"n": "NOAA BlueTopo estimate between surveys", "k": "estimated", "via": "NOAA BlueTopo"})
-            elif ".interpolated" in sid:                 # filled in between a survey's own soundings
+            elif ".interpolated" in sid or re.search(r"\binterp\b", sid, re.I):   # filled in between a survey's soundings
                 ix = src.add(f"bti:{name}:{year}", {"n": f"filled in from {name}", "y": year, "k": "estimated", "via": "NOAA BlueTopo"})
                 interp = True
             else:
@@ -293,7 +299,10 @@ def build(a):
         rows = []
         for i in range(len(geom)):
             t, dt, ty = (vals[names.index(k)][i] for k in ("Title", "Date_Acquired", "Data_Type"))
-            kind = "survey" if "Bathymetry" in str(ty) else "land" if "Topographic" in str(ty) else "model"
+            # Topobathy lidar is measured too (USACE NCMP 2016/2018, USGS Chandeleur Islands 2015); the other
+            # "Topobathy" areas are models (CUDEM, the coastal DEMs, Void Fill) and stay estimates
+            lidar = "Topobathymetric Lidar" in str(ty) or str(t).endswith("Islands Topobathy")
+            kind = "survey" if "Bathymetry" in str(ty) or lidar else "land" if "Topographic" in str(ty) else "model"
             # a year in the title wins: some rows carry an older project date ("BICM: 2015 Bathymetric Survey", dated 2002)
             rows.append((kind, year_of(t) or year_of(dt), str(t), shapely.from_wkb(geom[i])))
         order = {"model": 0, "land": 1, "survey": 2}
@@ -330,7 +339,10 @@ def build(a):
     surface = est_cn & (cn_z > -0.2)
     est_cn &= ~surface
     print(f"  CoNED model water surface (not a bottom): {int(surface.sum())} px")
-    est_bt = ~use_bt & ~use_cn & ~est_cn & (bt_c > 0) & ~np.isnan(bt_z)
+    # BlueTopo's estimates don't go where CoNED's land lidar says land or marsh (rule 3): its 1930s fill-ins
+    # painted depth over marsh there (w9070n2915). Its measured soundings still count everywhere.
+    cn_land = (cn_c > 0) & (kind[cn_c] == "none")
+    est_bt = ~use_bt & ~use_cn & ~est_cn & ~cn_land & (bt_c > 0) & ~np.isnan(bt_z)
     z = np.full((H, W), np.nan, "float32"); c = np.zeros((H, W), "int32")
     for m, zz, cc in ((use_bt, bt_z, bt_c), (use_cn, cn_z, cn_c), (est_cn, cn_z, cn_c), (est_bt, bt_z, bt_c)):
         z[m] = zz[m]; c[m] = cc[m]
@@ -375,7 +387,11 @@ def build(a):
             nvalid = valid.sum(axis=(1, 3))
             mean = np.where(nvalid >= 2, (blk * valid).sum(axis=(1, 3)) / np.maximum(nvalid, 1), 0)
             D = np.round(mean).astype("uint16")
-            key = cb.astype("int32") + 256 * surv[cb]
+            # the source: a survey's only if at least half the valid children are survey (else low zooms showed
+            # nearly every estimate as a survey), then the highest index of that kind
+            ns = (valid & surv[cb]).sum(axis=(1, 3))
+            want = (2 * ns >= nvalid)[:, None, :, None]
+            key = np.where(valid & (surv[cb] == want), cb.astype("int32") + 256, 0)
             C = np.where(nvalid >= 2, key.max(axis=(1, 3)) % 256, 0).astype("uint8")
         k = 2 ** (ZMAX - zoom)
         cut = inbox(k, D.shape[0], D.shape[1])

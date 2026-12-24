@@ -285,7 +285,8 @@ section.card:has(.panel-tabs){background:transparent;border:0}
   border-radius:18px 18px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));z-index:1301;animation:sheetin .22s ease-out}
  .lp-show{display:block;position:sticky;bottom:0;width:100%;min-height:48px;margin:12px 0 0;z-index:2;box-shadow:0 -8px 16px var(--surface,#fff)}
  .legend{bottom:30px}
- #depthinfo{bottom:30px;max-width:calc(100% - 24px)}
+ #depthinfo{bottom:30px;max-width:calc(100% - 122px)}            /* clear of the map buttons on the right */
+ body.mapfull #depthinfo{max-width:calc(100% - 24px)}
  #mapcard:has(#depthinfo:not(.hint)) .legend{display:none}       /* a tap's depth shows where the legend was */
  #mapcard:has(.legend:not(:empty)) #depthinfo{top:auto;bottom:30px;left:12px}
 }
