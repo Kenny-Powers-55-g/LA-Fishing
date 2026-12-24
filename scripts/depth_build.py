@@ -136,6 +136,19 @@ def vdatum(w, s, e, n, path, step=0.05):
     json.dump({"source": "NOAA VDatum (NAVD88 to MLLW, metres; MLLW height of NAVD88 0)", "points": out}, open(path, "w"))
     print(f"vdatum: {len(out)} of {len(pts)} points converted")
 
+def flat_surface(z, r=2, tol=0.005):
+    """True where z is level to within tol over the (2r+1)-square around each pixel (a hydro-flattened lake)."""
+    import numpy as np
+    hi = z.copy(); lo = z.copy(); H, W = z.shape
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dx or dy:
+                sh = np.full_like(z, np.nan)
+                sh[max(0, dy):H + min(0, dy), max(0, dx):W + min(0, dx)] = z[max(0, -dy):H + min(0, -dy), max(0, -dx):W + min(0, -dx)]
+                np.fmax(hi, sh, out=hi); np.fmin(lo, sh, out=lo)
+                del sh
+    return (hi - lo) < tol            # NaN anywhere in z compares False
+
 def offset_grid(points, xs, ys, k=12):
     """MLLW offset (m) over the target grid by inverse-distance weighting of the nearest k datum points (lat/lon
     degrees). Nearest-k, so one coast-wide point set gives neighbouring regions the same offset at their shared
@@ -344,7 +357,10 @@ def build(a):
     print(f"  CoNED model water surface (not a bottom): {int(surface.sum())} px")
     # BlueTopo's estimates don't go where CoNED's land lidar says land or marsh (rule 3): its 1930s fill-ins
     # painted depth over marsh there (w9070n2915). Its measured soundings still count everywhere.
-    cn_land = (cn_c > 0) & (kind[cn_c] == "none")
+    # But land lidar hydro-flattens lakes to one exact level (Lake Charles -0.12 m, Prien Lake -0.15 m, spread 0.00):
+    # that's water with no bottom, so BlueTopo's estimate counts there. Marsh varies (spread 0.05-0.13 m).
+    # The same goes for a model's surface pixels: flat ones are water (Black Bay), uneven ones marsh (w9070n2915).
+    cn_land = ((cn_c > 0) & (kind[cn_c] == "none") | surface) & ~flat_surface(cn_z)
     est_bt = ~use_bt & ~use_cn & ~est_cn & ~cn_land & (bt_c > 0) & ~np.isnan(bt_z)
     z = np.full((H, W), np.nan, "float32"); c = np.zeros((H, W), "int32")
     for m, zz, cc in ((use_bt, bt_z, bt_c), (use_cn, cn_z, cn_c), (est_cn, cn_z, cn_c), (est_bt, bt_z, bt_c)):
@@ -390,10 +406,10 @@ def build(a):
             nvalid = valid.sum(axis=(1, 3))
             mean = np.where(nvalid >= 2, (blk * valid).sum(axis=(1, 3)) / np.maximum(nvalid, 1), 0)
             D = np.round(mean).astype("uint16")
-            # the source: a survey's only if at least half the valid children are survey (else low zooms showed
+            # the source: a survey's only if more than half the valid children are survey (else low zooms showed
             # nearly every estimate as a survey), then the highest index of that kind
             ns = (valid & surv[cb]).sum(axis=(1, 3))
-            want = (2 * ns >= nvalid)[:, None, :, None]
+            want = (2 * ns > nvalid)[:, None, :, None]          # a tie goes to the estimate, so hatching survives
             key = np.where(valid & (surv[cb] == want), cb.astype("int32") + 256, 0)
             C = np.where(nvalid >= 2, key.max(axis=(1, 3)) % 256, 0).astype("uint8")
         k = 2 ** (ZMAX - zoom)
