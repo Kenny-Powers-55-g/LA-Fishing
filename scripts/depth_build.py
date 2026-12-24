@@ -387,7 +387,11 @@ def build(a):
             nvalid = valid.sum(axis=(1, 3))
             mean = np.where(nvalid >= 2, (blk * valid).sum(axis=(1, 3)) / np.maximum(nvalid, 1), 0)
             D = np.round(mean).astype("uint16")
-            key = cb.astype("int32") + 256 * surv[cb]
+            # the source: a survey's only if at least half the valid children are survey (else low zooms showed
+            # nearly every estimate as a survey), then the highest index of that kind
+            ns = (valid & surv[cb]).sum(axis=(1, 3))
+            want = (2 * ns >= nvalid)[:, None, :, None]
+            key = np.where(valid & (surv[cb] == want), cb.astype("int32") + 256, 0)
             C = np.where(nvalid >= 2, key.max(axis=(1, 3)) % 256, 0).astype("uint8")
         k = 2 ** (ZMAX - zoom)
         cut = inbox(k, D.shape[0], D.shape[1])
