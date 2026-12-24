@@ -105,6 +105,12 @@ self.addEventListener("fetch", e => {
     e.respondWith(caches.open(TILE_CACHE).then(c => c.match(req.url)).then(m => m || fetch(req)));
     return;
   }
+  // its index.json and sources.json: the network (they change with each rebuild), else a copy saved for offline
+  if (u.pathname.startsWith("/LA-Fishing-depth/")) {
+    e.respondWith(fetch(req).catch(() => caches.open(TILE_CACHE).then(c => c.match(req.url))
+      .then(m => m || new Response('{"error":"offline"}', { status: 503, headers: { "Content-Type": "application/json" } }))));
+    return;
+  }
 
   // Data JSON: keyed by pathname so the ?t= cache-buster still finds the saved copy.
   // With nothing saved, answer 503 so the page shows its own "could not load" message.
@@ -113,7 +119,8 @@ self.addEventListener("fetch", e => {
     e.respondWith(networkFirst(req, u.pathname));
     return;
   }
-  if (DATA_RE.test(u.pathname)) {
+  // (not the depth layer's index.json and sources.json: those aren't the forecast, and a slow one mustn't say "refresh failed")
+  if (DATA_RE.test(u.pathname) && !u.pathname.startsWith("/LA-Fishing-depth/")) {
     e.respondWith(networkFirst(req, u.pathname, () =>
       new Response('{"error":"offline"}', { status: 503, headers: { "Content-Type": "application/json" } }), true));
     return;
