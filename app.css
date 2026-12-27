@@ -760,6 +760,7 @@ select option,select optgroup{background-color:var(--card);color:var(--tx)}
  body.mapfull{--maph:calc(100dvh - var(--appbar) - env(safe-area-inset-top,0px));overflow:hidden;min-height:100vh;min-height:100lvh}
  body.mapfull main,body.mapfull .tropbar,body.mapfull .offline-banner{display:none!important}
  body.mapfull #mapcard{z-index:6}
+ body.mapfull #mapcard.layers-open{z-index:1300}   /* the Layers sheet above the bottom bar (1250), or it hid the Show map button */
  body.mapfull #mapcard .legend,body.mapfull #depthinfo{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
  body.mapfull #mapcard:has(.legend:not(:empty)) #depthinfo{bottom:calc(74px + env(safe-area-inset-bottom,0px))}   /* above the bottom bar with a legend on too */
  body.mapfull #mfchip{top:68px}

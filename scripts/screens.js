@@ -68,8 +68,17 @@ const sat = async p => { await p.click("#layersbtn"); await pause(p, 300); await
 const habitat = async p => { await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
   await p.check('[data-ov="oysters"]'); await p.check('[data-ov="grass"]'); await p.keyboard.press("Escape"); await pause(p, 300);
   await p.evaluate(() => { MAP.setView([29.93, -89.62], 11); }); await pause(p, 2500); };
+// The Layers sheet opened from the full map (the Map tab on phones), one layer on. Fails if anything covers its
+// "Show map" button: the bottom bar did on the full map until v130.
+const layersfull = async p => { const nav = await p.$('#bnav [data-nav="map"]'); if (nav && await nav.isVisible()) { await nav.click(); await pause(p, 800); }
+  await p.click("#layersbtn"); await pause(p, 300); if (await p.getAttribute("#morebtn", "aria-expanded") !== "true") await p.click("#morebtn");
+  await p.check('[data-ov="rigs"]'); await pause(p, 800);
+  const covered = await p.evaluate(() => { const b = document.getElementById("layersshow"), r = b.getBoundingClientRect();
+    if (!r.height) return null; const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t === b || b.contains(t) ? null : (t.id || t.className || t.tagName); });
+  if (covered) throw new Error(`"Show map" on the Layers sheet is covered by ${covered}`); };
 const STEPS = {
   overview: async () => {},
+  layersfull,
   habitat,
   structure: async p => { await p.evaluate(() => { MK.calc.fire("click"); }); await pause(p, 800);   // Calcasieu: oyster reef, seed ground, reef
     await p.evaluate(() => { const d = document.querySelector('details[data-sec="struct"]'); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } }); await pause(p, 600); },
