@@ -56,6 +56,23 @@ for (const m of html.matchAll(/<input type="checkbox" (?:data-ov|data-sat)="(\w+
   if (m[1] === "friends") continue;
   if (!new RegExp(`<p class="lyr-x" id="lyx-${m[1]}" hidden>[^<]{20,}</p>`).test(html)) { bad++; console.error(`Layer "${m[1]}" has no plain-language explanation`); }
 }
+// Code that ended up on the end of a // comment never runs (it lost the offline depth tiles and your own pins' forecast once)
+for (const f of fs.readdirSync(path.join(__dirname, "..")).filter(f => f.endsWith(".js")))
+  fs.readFileSync(path.join(__dirname, "..", f), "utf8").split("\n").forEach((l, i) => {
+    const c = (/(?:^|[\s;{}])\/\/(.*)$/.exec(l) || [])[1];
+    if (c && /\w(?:const|let|var)[\s\[{]\S*\s*=|\w(?:for|if|while)\((?:const|let|var|!)|;\s*(?:const|let|var)\s+\w+\s*=/.test(c)) { bad++; console.error(`${f}:${i + 1} has code inside a comment`); }
+  });
+// "Save this area for offline" with the Depth layer on: lists the depth tiles in view
+{
+  const src = /async function depthOfflineUrls[\s\S]*?\n return out\.map[^\n]*\}/.exec(code)[0];
+  const t = (lat, lon, z) => [Math.floor((lon + 180) / 360 * 2 ** z), Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z)];
+  const [x, y] = t(29.25, -90, 12), region = { zmax: 14, have: { 12: new Set([x + "/" + y]) } };
+  const b = { getWest: () => -90.1, getEast: () => -89.9, getSouth: () => 29.2, getNorth: () => 29.3 };
+  const fn = new Function("depthIndex", "depthRegion", "depthPath", "DEPTH_DIR", "MAP", "location", src + ";return depthOfflineUrls")(
+    async () => [{ id: "r", box: [-91, 29, -89, 30] }], async () => region, id => "depth/" + id + "/", "depth/", { getZoom: () => 11 }, { href: "https://x.test/map.html" });
+  fn(b, t).then(u => { if (!u.includes(`https://x.test/depth/r/12/${x}/${y}.png`)) throw new Error("no depth tile in the list: " + u); })
+    .catch(e => { console.error("Saving the Depth layer for offline fails: " + e.message); process.exit(1); });
+}
 // The "Last changed" date written in the page must match MODEL_UPDATED
 {
   const mu = (/const MODEL_UPDATED="(\d{4}-\d\d-\d\d)"/.exec(code) || [])[1];

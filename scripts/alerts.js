@@ -14,7 +14,7 @@ const fs = require("fs"), path = require("path");
 const ROOT = path.join(__dirname, ".."), DIR = process.env.ALERTS_DIR || process.cwd();
 const TZ = "America/Chicago", H = 36e5;
 
-const loadScoring = () => require("./scoring")(["SP", "score", "scoreC", "fcConditions", "lightNow", "setCommunity"]);
+const loadScoring = () => require("./scoring")(["SP", "score", "scoreC", "fcConditions", "lightNow", "setCommunity", "setDATA"]);
 
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")); } catch (e) { return d; } };
 const dayName = ts => new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" }).format(ts);
@@ -145,6 +145,8 @@ async function main() {
     if (fresh.length) await deliver(m.keys, m);
   }
   const api = rules.length ? loadScoring() : null;
+  if (api) await new Promise(r => setTimeout(r, 20));   // let the page's own first load fail (no network) before handing it data, as push.js does
+  if (api) api.setDATA(structuredClone(latest));   // as on the map (see snapshot.js)
   if (api) api.setCommunity(readJSON("community.json", null));   // the same community tuning the page uses
   for (const [ri, rule] of rules.entries()) {
     const sp = api.SP[rule.species];

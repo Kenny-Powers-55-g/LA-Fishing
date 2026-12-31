@@ -92,6 +92,14 @@ function fcWindNow(spot){const f=FC&&FC.spots&&FC.spots[spot.id];if(!f||!f.wind)
 // gauge in a sheltered harbor (Lake Pontchartrain: 3 mph at the lakefront, 16 forecast for the open lake).
 function windShown(spot,c,dir){if(c.wind==null)return null;const fw=fcWindNow(spot),d=dir&&c.wdir!=null?" "+windCompass(c.wdir):"";
  return `${c.wind} mph${d}`+(fw!=null&&Math.abs(fw-c.wind)>=8?` · forecast ${Math.round(fw)}`:"")}
+// "Go" is never said on readings this old (minutes): a warning could have gone out since. (STALE_MIN, in app.js, is when
+// the page calls the data itself old.)
+const GO_MAX_MIN=180;
+const dataAge=()=>DATA&&DATA.generated?(Date.now()-new Date(DATA.generated))/6e4:0;
+// Short, sudden warnings: forecast wind and waves don't show them, so hours before one ends are no-go in the hourly
+// view and the best windows too (one with no end time counts for 2 hours)
+const SUDDEN=/(Tornado|Special Marine|Severe Thunderstorm) Warning/i;
+function suddenUntil(spot){let t=0;for(const a of spot&&spot.alerts||[])if(SUDDEN.test(a.event||""))t=Math.max(t,Date.parse(a.ends)||Date.now()+72e5);return t}
 function boatNow(spot,c){
  if(boat()==="none")return null;               // fishing from the bank: no boat verdict
  const B=BOATS[boat()]||BOATS.small,f=FC&&FC.spots&&FC.spots[spot.id];let w=c.wind,g=null,h=c.wave,hasW=c.wave!=null,fog=null;
@@ -101,17 +109,20 @@ function boatNow(spot,c){
  let lv=seaLevel(B,w,g,h,hasW),why=w==null?"":`wind ${wspd(w)} ${windUnit()}${g!=null&&g>=w+5?`, gusts ${wspd(g)}`:""}${hasW&&h!=null?`, waves ${ftTxt(h)}`:""}`;
  if(fog!=null&&fog<=1&&lv!=null){const lv2=fogLevel(lv,fog);why=(lv2<lv||fog<=DENSE_FOG_MI?`dense fog (visibility ${fogTxt(fog)})`:`patchy fog (visibility ${fogTxt(fog)})`)+(why?", "+why:"");lv=lv2}
  const al=c.alerts||"",tr=DATA&&DATA.tropical;
- if(/Gale|Storm|Hurricane|Tropical|Hazardous Seas/i.test(al)||(spot.zone==="offshore"&&tr&&tr.rank>=4)){lv=0;why="marine warning or storm"}
+ if(SEV.test(al)||(spot.zone==="offshore"&&tr&&tr.rank>=4)){lv=0;why="weather warning or storm"}
  else if(/Small Craft/i.test(al)&&lv!=null){lv=Math.min(lv,1);why="small craft advisory"+(why?", "+why:"")}
  if(/Dense Fog/i.test(al)&&lv!=null&&lv>0){lv=Math.min(lv,1);if(!/fog/.test(why))why="dense fog advisory"+(why?", "+why:"")}
+ // Warnings that couldn't be looked up are not "no warnings"
+ if(spot.alerts==null&&!al&&lv!=null){lv=Math.min(lv,1);why="couldn't check for weather warnings"+(why?", "+why:"")}
  let old=false;
- // Readings more than 6 hours old (the hourly update stopped): never "Go" on them, and say how old they are
- const genAge=DATA&&DATA.generated?(Date.now()-new Date(DATA.generated))/6e4:0;
- if(genAge>=STALE_MIN&&lv!=null){lv=Math.min(lv,1);old=true;why=(why?why+"; ":"")+`readings are ${ageTxt(genAge)}, check the marine forecast before you go`;
+ // Readings 3 hours old or more (the hourly update stopped): never "Go" on them, and say how old they are
+ const genAge=dataAge();
+ if(genAge>=GO_MAX_MIN&&lv!=null){lv=Math.min(lv,1);old=true;why=(why?why+"; ":"")+`readings are ${ageTxt(genAge)}, check the marine forecast before you go`;
   return{lv,why,old,boat:BOAT_SHORT[boat()]||"boat"}}
+ if(genAge>=90&&lv!=null)why=(why?why+"; ":"")+`checked ${ageTxt(genAge).replace(/ old$/," ago")}`;
  if(!f&&lv!=null){const ws=spot.quality&&spot.quality.sources&&spot.quality.sources.wind_mph,gen=DATA&&DATA.generated?Math.max(0,(Date.now()-new Date(DATA.generated))/6e4):0,
    age=ws&&ws.age_min!=null?ws.age_min+gen:gen;old=age>=90;
-  if(why)why+=(old&&!/marine warning|small craft/.test(why)?` (${ageTxt(age).replace(/ old$/," ago")})`:"")+", gusts unknown"}
+  if(why)why+=(old&&!/weather warning|small craft/.test(why)?` (${ageTxt(age).replace(/ old$/," ago")})`:"")+", gusts unknown"}
  return lv==null?null:{lv,why,old,boat:BOAT_SHORT[boat()]||"boat"}}
 const ftTxt=v=>v==null?"":v<1?"under 1 ft":Math.round(v)+" ft";
 function ftRange(a){const v=a.filter(x=>x!=null);if(!v.length)return"";const lo=Math.round(Math.min(...v)),hi=Math.round(Math.max(...v));
@@ -125,7 +136,7 @@ function seaState(){
  el.hidden=false;
  const B=BOATS[boat()]||BOATS.small,S=seaSeries(f),n=S.n,t0=Date.parse(f.start),u=windUnit(),now=Date.now();
  const hasW=S.wave.some(v=>v!=null);
- const L=S.wind.map((w,i)=>fogLevel(seaLevel(B,w,S.gust[i],S.wave[i],hasW),S.fog[i]));
+ const sud=suddenUntil(spot),L=S.wind.map((w,i)=>t0+i*36e5<sud?0:fogLevel(seaLevel(B,w,S.gust[i],S.wave[i],hasW),S.fog[i]));
  const tsOf=i=>t0+i*36e5,dayKey=ctDay;
  let i0=0;while(i0<n-1&&tsOf(i0)<now-18e5)i0++;
  // Now, and the rest of today's daylight (or tomorrow's, after dark)

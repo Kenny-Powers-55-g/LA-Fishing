@@ -11,7 +11,7 @@
 const fs = require("fs"), path = require("path");
 const ROOT = path.join(__dirname, ".."), DIR = process.env.PAGES_DIR || process.cwd();
 
-const loadScoring = () => require("./scoring")(["SP", "score", "closedNow", "regFor", "regSize", "areaOf", "AREAS", "FRESH_SP", "setCommunity", "fcHours", "pickWindow", "bestWindowFor", "winTxt", "LV_TXT", "milesJS", "setFC"]);
+const loadScoring = () => require("./scoring")(["SP", "score", "closedNow", "regFor", "regSize", "areaOf", "AREAS", "FRESH_SP", "setCommunity", "fcHours", "pickWindow", "bestWindowFor", "winTxt", "LV_TXT", "milesJS", "setFC", "setDATA"]);
 
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")); } catch (e) { return d; } };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -97,6 +97,7 @@ function main() {
   const latest = readJSON("latest.json", null);
   if (!latest || !Array.isArray(latest.spots) || !latest.spots.length) { console.log("pages: no latest.json, skipping"); return; }
   const api = loadScoring(), T = template();
+  api.setDATA(structuredClone(latest));   // as on the map (see snapshot.js)
   api.setCommunity(readJSON("community.json", null));
   const FCJ = readJSON("forecast.json", null); api.setFC(FCJ);   // best times, the 7-day list and the boat check
   const now = Date.now(), spots = latest.spots.filter(s => !s.user && SAFE_ID.test(s.id || ""));

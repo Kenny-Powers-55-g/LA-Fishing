@@ -5,7 +5,7 @@ const load = require("../scripts/scoring");
 let bad = 0;
 const fail = m => { bad++; console.error("FAIL: " + m); };
 const storage = new Map([["boat", "small"]]);
-const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "confLabel", "waterAccess"], { storage });
+const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "confLabel", "waterAccess", "goNoGo", "fcHours"], { storage });
 
 // fogLevel: only a quarter mile or less counts, and it caps at caution
 if (api.fogLevel(2, 0.2) !== 1) fail("dense fog should make go into caution");
@@ -26,6 +26,28 @@ B = api.boatNow(spot, { ...spot.conditions, alerts: "" });
 if (!B || B.lv !== 2) fail(`calm and clear should be go, got ${JSON.stringify(B)}`);
 B = api.boatNow(spot, { ...spot.conditions, alerts: "Dense Fog Advisory" });
 if (!B || B.lv !== 1 || !/fog/.test(B.why)) fail(`a Dense Fog Advisory should be caution, got ${JSON.stringify(B)}`);
+
+// Every sudden or severe warning is no-go, however calm the forecast is; warnings that couldn't be looked up are
+// never "Go" (null = unknown, [] = none)
+for (const ev of ["Special Marine Warning", "Tornado Warning", "Severe Thunderstorm Warning", "Gale Warning", "Hazardous Seas Warning"]) {
+  const s = { ...spot, alerts: [{ event: ev }] }, r = api.boatNow(s, { ...spot.conditions, alerts: ev });
+  if (!r || r.lv !== 0) fail(`${ev} should be no-go, got ${JSON.stringify(r)}`);
+  const g = api.goNoGo({ ...s, zone: "offshore" }, { ...spot.conditions, alerts: ev });
+  if (!g || g.lvl !== "nogo") fail(`${ev} should be no-go offshore with no forecast, got ${JSON.stringify(g)}`);
+}
+for (const unknown of [null, undefined]) {
+  B = api.boatNow({ ...spot, alerts: unknown }, { ...spot.conditions, alerts: "" });
+  if (!B || B.lv !== 1 || !/couldn't check/.test(B.why)) fail(`unknown warnings should be caution and say so, got ${JSON.stringify(B)}`);
+  const g = api.goNoGo({ ...spot, zone: "offshore", alerts: unknown }, spot.conditions);
+  if (!g || g.lvl !== "caution") fail(`unknown warnings offshore should be caution, got ${JSON.stringify(g)}`);
+}
+// The hours before a sudden warning ends are no-go for the best time to fish too, and the later ones aren't
+{
+  const long = { start, ...Object.fromEntries(["wind", "gust", "wdir", "temp"].map(k => [k, calm(10)])), wave: Array(10).fill(0.5) };
+  const end = now + 3 * 36e5, s = { ...spot, alerts: [{ event: "Special Marine Warning", ends: new Date(end).toISOString() }] };
+  const hrs = api.fcHours(s, "redfish", long, now - 36e5, now + 9 * 36e5);
+  if (!hrs.length || hrs.some(h => (h.ts < end) !== (h.lv === 0))) fail(`hours before a warning ends should be no-go, got ${JSON.stringify(hrs.map(h => [h.ts < end, h.lv]))}`);
+}
 
 // No-go spots aren't the best spot: a rough 95 loses to a calm 70
 const rough = { ...spot, id: "r", name: "Rough", conditions: { wind: 40, wave: 6 } };
@@ -48,6 +70,11 @@ setTimeout(() => {
   if (api.confLabel(0.9) !== "Old data") fail(`30-hour-old readings should be "Old data", got ${api.confLabel(0.9)}`);
   const R = api.boatNow(rough, { ...rough.conditions, alerts: "" });
   if (!R || R.lv !== 0) fail(`old readings must not lift a no-go, got ${JSON.stringify(R)}`);
+  for (const [h, lv] of [[3.1, 1], [5.5, 1], [2, 2]]) {
+    api.setDATA({ generated: gen(h), spots: [spot] });
+    const o = api.boatNow(spot, { ...spot.conditions, alerts: "" });
+    if (!o || o.lv !== lv || !/ago|old/.test(o.why)) fail(`${h}-hour-old readings in calm wind should be level ${lv} and show their age, got ${JSON.stringify(o)}`);
+  }
   api.setDATA({ generated: gen(1), spots: [spot] });
   const F = api.boatNow(spot, { ...spot.conditions, alerts: "" });
   if (!F || F.lv !== 2) fail(`1-hour-old readings and calm wind should be go, got ${JSON.stringify(F)}`);

@@ -151,10 +151,12 @@ function goNoGo(spot,c){
  if(spot.zone!=="offshore")return null;
  const tr=DATA&&DATA.tropical;
  if(tr&&tr.rank>=4)return{lvl:"nogo",txt:"No-go — tropical storm threat to the coast"};
- if(c.alerts&&/Gale|Storm|Hurricane|Tropical|Hazardous Seas/i.test(c.alerts))return{lvl:"nogo",txt:"No-go — severe marine alert"};
+ if(c.alerts&&SEV.test(c.alerts))return{lvl:"nogo",txt:"No-go — severe weather warning"};
  if(c.wave!=null&&c.wave>=7)return{lvl:"nogo",txt:`No-go — seas ${c.wave} ft`};
  if(c.wind!=null&&c.wind>=28)return{lvl:"nogo",txt:`No-go — wind ${c.wind} mph`};
  if((c.wave!=null&&c.wave>=4)||(c.wind!=null&&c.wind>=20))return{lvl:"caution",txt:"Caution — rough for small craft"};
+ if(spot.alerts==null)return{lvl:"caution",txt:"Caution — couldn't check for weather warnings"};
+ if(dataAge()>=GO_MAX_MIN)return{lvl:"caution",txt:`Caution — readings are ${ageTxt(dataAge())}`};
  return{lvl:"go",txt:"Favorable seas / wind for many boats"};
 }
 function chlColor(chl){
@@ -698,7 +700,8 @@ async function buildOverlay(k){
  if(k==="grass")return grassOverlay(d);
  if(k==="tropical")return tropOverlay(d);
  if(k==="deadzone")return deadzoneOverlay(d);
- if(k==="launches"){const list=(d.launches||[]).filter(x=>!/\b(coast guard|uscg|navy|naval|military|air force|army|national guard|police|sheriff|fire department)\b/i.test(x[2]||"")),R=L.canvas();   // same as NOT_PUBLIC in ingest.pyif(!list.length)return{layer:null,note:"no launches loaded"};
+ if(k==="launches"){const list=(d.launches||[]).filter(x=>!/\b(coast guard|uscg|navy|naval|military|air force|army|national guard|police|sheriff|fire department)\b/i.test(x[2]||"")),R=L.canvas();   // same as NOT_PUBLIC in ingest.py
+  if(!list.length)return{layer:null,note:"no launches loaded"};
   return{layer:L.layerGroup(list.map(([la,lo,n,nt])=>L.circleMarker([la,lo],{renderer:R,radius:5,color:"#0b2233",weight:2,fillColor:OVCOL.launch,fillOpacity:1,bubblingMouseEvents:false})
     .bindTooltip(`Boat launch: ${esc(n)}${nt?` (${esc(nt)})`:""}`))),
    note:`<span class="legendline" style="border-color:${OVCOL.launch}"></span>${list.length.toLocaleString()} public boat launches · © OpenStreetMap contributors`}}
@@ -842,7 +845,7 @@ function compareSpots(){
   ["Tide",x=>x.c.tide||"—"],
   ["Tidal current",x=>x.c.tcur!=null?`${x.c.tcur} kt ${(x.c.tdir||"").toLowerCase()}`:"—"],
   ["Waves",x=>x.c.wave!=null?(x.c.wave<1?"under 1 ft":x.c.wave+" ft"):"—"],
-  ["Alerts",x=>(x.s.alerts||[]).length?`<span style="color:var(--r)">${esc(x.s.alerts.map(a=>a.event).join(", "))}</span>`:"None"]];
+  ["Alerts",x=>(x.s.alerts||[]).length?`<span style="color:var(--r)">${esc(x.s.alerts.map(a=>a.event).join(", "))}</span>`:x.s.alerts?"None":"Couldn't check"]];
  const opt=cur=>DATA.spots.map(s=>`<option value="${s.id}"${s.id===cur?" selected":""}>${esc(s.name)}</option>`).join("");
  el.innerHTML=`<h3>Compare spots: ${SP[sp].name}</h3><div style="overflow-x:auto"><table class="cmp"><tr><th></th>${R.map((x,i)=>`<th><select data-cmp="${i}" aria-label="Spot ${i+1}">${opt(x.s.id)}</select></th>`).join("")}</tr>
   ${rows.map(([l,fn],ri)=>`<tr><td class="note">${l}</td>${R.map(x=>`<td${ri===0&&!x.r.gate&&x.r.total===top?' class="win"':""}>${fn(x)}</td>`).join("")}</tr>`).join("")}</table></div>`;
@@ -903,7 +906,8 @@ async function depthOfflineUrls(b,t){
  const regs=await depthIndex();if(!regs)return[];const out=[DEPTH_DIR+"index.json"],z0=Math.max(10,MAP.getZoom());
  for(const r of regs){const[w,s,e,n]=r.box;if(e<b.getWest()||w>b.getEast()||n<b.getSouth()||s>b.getNorth())continue;
   const m=await depthRegion(r.id);if(!m)continue;out.push(depthPath(r.id)+"sources.json");
-  for(let z=Math.min(z0,m.zmax);z<=Math.min(z0+3,m.zmax);z++){   // the same four zooms as the base map's tilesconst[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z),h=m.have[z]||new Set();
+  for(let z=Math.min(z0,m.zmax);z<=Math.min(z0+3,m.zmax);z++){   // the same four zooms as the base map's tiles
+   const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z),h=m.have[z]||new Set();
    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)if(h.has(x+"/"+y))out.push(depthPath(r.id)+z+"/"+x+"/"+y+".png")}}
  return out.map(u=>new URL(u,location.href).href)}
 // ---- Tropical storms (NHC): banner, map layer, and effect on offshore go / no-go ----
@@ -1777,6 +1781,7 @@ function render(){
  const wcolorHtml=c.wcolor?`<span class="wswatch" style="background:${chlColor(c.chl)}"></span>${c.wcolor}${c.chl!=null?` · ${c.chl} mg/m³`:""}`:null;
  // ---- 1. Safety first: alerts, storms, go / no-go and nearby storms, right under the score
  if(spot.alerts&&spot.alerts.length)h+=`<div class="warn bad"><b>Active weather alerts:</b> ${spot.alerts.map(a=>esc(a.event)+(a.ends?` (until ${new Date(a.ends).toLocaleString([],{timeZone:CT_TZ,weekday:"short",hour:"numeric"})})`:"")).join("; ")}. Check the NWS marine forecast before you go.</div>`;
+ if(!spot.alerts)h+=`<div class="warn bad"><b>Couldn't check for weather warnings</b> in the last update. Check the NWS marine forecast before you go.</div>`;
  if(DATA.tropical&&DATA.tropical.rank>=3)h+=`<div class="warn bad"><b>Tropical:</b> ${esc(DATA.tropical.text)} Long-period swells, higher tides and rough seas can arrive days ahead of a storm.</div>`;
  const gng=boatNow(spot,c)?null:goNoGo(spot,c);           // the header's boat label already says this when the forecast is there
  if(gng)h+=`<div style="margin:10px 0"><span class="gono ${gng.lvl}">${gng.txt}</span></div>`;
@@ -2311,7 +2316,8 @@ async function load(isRefresh){
  render();
  if(linkOK){window.OC_LINK=true;if(innerWidth<900)openSheet()}   // mapui.js opens the spot panel on wider screens
  if(MAP)setTimeout(()=>MAP.invalidateSize(),200);
- fcP.then(()=>{if(!FC){if(DATA&&sel)render();return}      // no forecast (offline): stop "Checking wind…", judge on the last readingfor(const x of DATA.spots)if(x.user&&FC.spots&&FC.spots[x.base])FC.spots[x.id]=FC.spots[x.base];   // your own pins use the nearest spot's forecast
+ fcP.then(()=>{if(!FC){if(DATA&&sel)render();return}      // no forecast (offline): stop "Checking wind…", judge on the last reading
+  for(const x of DATA.spots)if(x.user&&FC.spots&&FC.spots[x.base])FC.spots[x.id]=FC.spots[x.base];   // your own pins use the nearest spot's forecast
   if(DATA&&sel)render()});
 }
 let LAST_LOAD=0,FC_WAIT=false;

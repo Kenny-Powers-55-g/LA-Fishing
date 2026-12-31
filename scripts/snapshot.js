@@ -8,8 +8,9 @@
 const fs = require("fs"), path = require("path");
 const DIR = process.env.SNAPSHOT_DIR || process.cwd();
 const KEEP = 3;
+const RUN = "/2";   // change this when the scores saved here change without a new MODEL_UPDATED (2: scored with all the map's data, Dec 31 2026)
 
-const loadScoring = () => require("./scoring")(["SP", "score", "MODEL_UPDATED", "setCommunity", "bestWindowFor", "winTxt", "LV_TXT", "setFC"]);
+const loadScoring = () => require("./scoring")(["SP", "score", "MODEL_UPDATED", "setCommunity", "bestWindowFor", "winTxt", "LV_TXT", "setFC", "setDATA"]);
 
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")); } catch (e) { return d; } };
 const CT = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
@@ -21,6 +22,7 @@ function main() {
     console.log("snapshot: no latest.json, skipping"); return;
   }
   const api = loadScoring();
+  api.setDATA(structuredClone(latest));      // as on the map: some spots take their settings from the nearest listed spot, and river diversions are read here
   api.setCommunity(readJSON("community.json", null));   // the same community tuning the page uses
   api.setFC(readJSON("forecast.json", null));           // for the card's best time and boat check
   const now = Date.now(), today = {};
@@ -60,7 +62,7 @@ function main() {
   fs.writeFileSync(path.join(DIR, "board.json"), JSON.stringify({ generated: new Date(now).toISOString(), counts: { spots: nSpots, fish: Object.keys(api.SP).length }, spots: board }));
 
   // Scores from an older version of the scoring rules aren't comparable: start the trend history fresh
-  const old = readJSON("scores-daily.json", {}), model = api.MODEL_UPDATED || null;
+  const old = readJSON("scores-daily.json", {}), model = (api.MODEL_UPDATED || "") + RUN;
   const out = { _model: model };
   if (old._model === model)
     for (const d of Object.keys(old).filter(k => /^\d{4}-\d\d-\d\d$/.test(k) && k !== dayKey(now)).sort().slice(-(KEEP - 1)))
