@@ -47,6 +47,19 @@ if (!/fetch\(dataPath\(f\)/.test(code)) { bad++; console.error("Map-layer data i
   const cfg = fs.readFileSync(path.join(__dirname, "..", "config.js"), "utf8"), su = (/supabaseUrl:\s*"([^"]*)"/.exec(cfg) || [])[1];
   if (su) { const o = new URL(su).origin; for (const want of [o, o.replace(/^https:/, "wss:")]) if (!connect.includes(want)) { bad++; console.error(`connect-src doesn't allow ${want} (config.js supabaseUrl)`); } }
 }
+// The street and satellite maps: the policy must let them show (img-src) and be saved for offline (connect-src), and sw.js must
+// hand the saved copies back. OpenStreetMap's own tile server doesn't allow saving and may drop commercial sites: don't go back to it.
+{
+  const csp = (/<meta http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html) || [])[1] || "", sw = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  for (const d of ["img-src", "connect-src"]) if (!((new RegExp(d + "([^;]*)").exec(csp) || [])[1] || "").split(/\s+/).includes("https://basemap.nationalmap.gov")) { bad++; console.error(`${d} doesn't allow the USGS street and satellite maps`); }
+  const re = new RegExp((/const TILE_RE = \/(.*)\/;/.exec(sw) || [])[1] || "$^");
+  if (!re.test("https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/14/6753/4126")) { bad++; console.error("sw.js doesn't hand back saved street map tiles"); }
+  if (/tile\.openstreetmap\.org/.test(code + csp)) { bad++; console.error("The map uses OpenStreetMap's own tile server; use the USGS street map"); }
+  // Which part of the wider map fills a missing square: exact, and always inside the tile it comes from
+  const fn = (/const streetWider=(.*);\n/.exec(code) || [])[1], w = fn && eval(fn);
+  const near = w && w({ x: 4127, y: 6753, z: 14 });
+  if (!near || near.z !== 11 || near.x !== 515 || near.y !== 844 || near.sx !== 224 || near.sy !== 32 || near.size !== 32) { bad++; console.error("streetWider picks the wrong part of the wider map: " + JSON.stringify(near)); }
+}
 for (const m of html.matchAll(/<script src="https:[^"]*"[^>]*>/g))
   if (!/integrity="sha(256|384|512)-/.test(m[0])) { bad++; console.error(`External script without an integrity hash: ${m[0]}`); }
 // First-time-user basics: the plain tab name, the three layer groups, and a plain explanation for every extra layer

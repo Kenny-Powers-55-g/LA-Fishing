@@ -380,10 +380,24 @@ async function marshUrls(b,t,z0,z1){const ix=await marshIndex(),out=new Set([new
  for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const s=marshSrc(ix,{x,y,z},sharp);if(s&&s.name)out.add(new URL(MARSH_DIR+s.name+".png",location.href).href)}}
  return[...out]}
+// The street map: USGS National Map tiles (roads, towns, named bayous and lakes). Public domain, no key.
+// Close up, USGS has no tile for most open water. There we enlarge its wider map instead of leaving a hole;
+// if that won't load either, the square stays blank, so an outage never looks like open water.
+const STREET_URL="https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/";
+const streetWider=c=>{const z=c.z>11?11:9,k=2**(c.z-z),x=Math.floor(c.x/k),y=Math.floor(c.y/k);return{z,x,y,sx:(c.x-x*k)*256/k,sy:(c.y-y*k)*256/k,size:256/k}};
+const StreetLayer=HAS_L&&L.TileLayer.extend({
+ getTileUrl:c=>`${STREET_URL}${c.z}/${c.y}/${c.x}`,
+ createTile(c,done){let tried=false;
+  const el=L.TileLayer.prototype.createTile.call(this,c,(err,t)=>{if(!err||tried||c.z<10)return done(err,t);tried=true;
+   const w=streetWider(c),im=new Image();im.crossOrigin="anonymous";im.onerror=()=>done(err,t);
+   im.onload=()=>{const v=document.createElement("canvas");v.width=v.height=256;v.getContext("2d").drawImage(im,w.sx,w.sy,w.size,w.size,0,0,256,256);el.src=v.toDataURL()};
+   im.src=this.getTileUrl(w)});
+  return el}});
 const BASES={
  marsh:{mk:()=>new MarshLayer({minZoom:4,maxZoom:16,className:"marshtiles",attribution:"Land cover: USGS NLCD 2021. Roads: US Census"}),max:16,
    note:"OceanCast's own map of the marsh, from USGS land cover (2021). Marsh washes out and ponds open up, so it can differ from what you find. Not for navigation."},
- street:{mk:()=>L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxNativeZoom:12,maxZoom:14,className:"basetiles",attribution:"© OpenStreetMap contributors"}),max:14,note:""},
+ street:{mk:()=>new StreetLayer("",{maxNativeZoom:16,maxZoom:17,className:"basetiles streettiles",attribution:"USGS The National Map"}),max:17,
+   note:"Roads, towns, and the names of bayous and lakes, from USGS. Zoom in for street names. To see ramps, turn on Boat launches under More layers. Marsh edges can be out of date. Not for navigation."},
  chart:{mk:()=>new NoaaChart("",{minZoom:2,maxZoom:16,maxNativeZoom:16,className:"basetiles",attribution:"NOAA Office of Coast Survey"}),max:16,
    note:"NOAA nautical chart with soundings and depth contours. Zoom in to read the soundings. Not for navigation."},
  shade:{mk:()=>new NceiShade("",{maxZoom:14,className:"basetiles",attribution:"NOAA NCEI DEM Global Mosaic"}),max:14,
@@ -937,23 +951,25 @@ async function saveMapOffline(){
  const msg=t=>{$("savemapmsg").textContent=t};
  if(!MAP||!BASELAYER||!("caches" in window))return msg("Offline maps aren't supported in this browser.");
  const base=$("basesel").value;
- if(base==="street")return msg("The street map's terms don't allow saving areas. Switch to Nautical chart or Depth shading, then try again.");
- const b=MAP.getBounds(),z0=Math.max(5,MAP.getZoom()),z1=Math.min(z0+3,BASES[base].max);let urls=[];
+ const b=MAP.getBounds(),z0=Math.max(5,MAP.getZoom()),z1=Math.min(z0+3,BASELAYER.options.maxNativeZoom||BASES[base].max),tz=BASELAYER._tileZoom;let urls=[];
  const t=(lat,lon,z)=>[Math.floor((lon+180)/360*2**z),Math.floor((1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*2**z)];
  for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
-  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)urls.push(BASELAYER.getTileUrl({x,y,z}))}
+  BASELAYER._tileZoom=z;   // Leaflet's own tile layers take the zoom from here, not from the tile asked for
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){urls.push(BASELAYER.getTileUrl({x,y,z}));
+   if(base==="street"&&z>9)urls.push(BASELAYER.getTileUrl(streetWider({x,y,z})))}}
+ BASELAYER._tileZoom=tz;urls=[...new Set(urls)];
  if(OVLAYER.depth)urls.push(...await depthOfflineUrls(b,t));
  if(urls.length>1500)return msg(`That's ${urls.length.toLocaleString()} map tiles. Zoom in closer to the area you fish, then try again.`);
- const c=await caches.open(TILE_CACHE);let done=0,ok=0,miss=0,full=false;
+ const c=await caches.open(TILE_CACHE);let done=0,ok=0,miss=0,gone=0,full=false;   // gone: USGS has no tile there (open water), so trying again won't help
  const work=urls.slice(),run=async()=>{while(work.length&&!full){const u=work.pop();
-   try{const r=await fetch(u,{mode:"cors",credentials:"omit"});if(!r.ok){miss++}else{await c.put(u,r);ok++}}
+   try{const r=await fetch(u,{mode:"cors",credentials:"omit"});if(r.status===404&&/nationalmap/.test(u)){gone++}else if(!r.ok){miss++}else{await c.put(u,r);ok++}}
    catch(e){if(e&&e.name==="QuotaExceededError")full=true;else miss++}
    msg(`Saving map… ${++done} of ${urls.length}`)}};
  await Promise.all([run(),run(),run(),run()]);
  const z=`zoom ${z0}–${z1}`;
  if(full)msg(`The phone's storage for this site is full: saved ${ok} of ${urls.length} tiles (${z}). Delete saved map areas, or save a smaller area.`);
  else if(!ok)msg(`Couldn't save any of the ${urls.length} map tiles (no signal, or the map server is down). Try again with a connection.`);
- else msg(`Saved ${ok} of ${urls.length} map tiles for this area (${z}). They'll show with no signal.${miss?` ${miss} couldn't be downloaded; try again for those.`:""}`);
+ else msg(`Saved ${ok} of ${urls.length-gone} map tiles for this area (${z}). They'll show with no signal.${miss?` ${miss} couldn't be downloaded; try again for those.`:""}`);
  showSavedTiles();
 }
 // Depth tiles for "Save this area for offline": every listed tile of the regions in view, down to zoom 14, plus

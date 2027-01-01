@@ -72,6 +72,10 @@ html[data-theme="dark"] .bb-row{background:linear-gradient(170deg,#0d2a47,#081d3
 .basetiles.sattiles{filter:none!important}
 @media (prefers-color-scheme: dark){html:not([data-theme="light"]) .basetiles.sattiles{filter:brightness(.8)!important}}
 html[data-theme="dark"] .basetiles.sattiles{filter:brightness(.8)!important}
+/* street map: more colour than the chart, so roads show and water reads as water in the dark */
+.basetiles.streettiles{filter:saturate(.85)!important}
+@media (prefers-color-scheme: dark){html:not([data-theme="light"]) .basetiles.streettiles{filter:invert(.9) hue-rotate(180deg) brightness(1.15) saturate(.8)!important}}
+html[data-theme="dark"] .basetiles.streettiles{filter:invert(.9) hue-rotate(180deg) brightness(1.15) saturate(.8)!important}
 #map.base-sat{background:#0d2a3f!important}
 /* ---- console, timeline, rows, map tools ---- */
 /* Instrument map page (prototype) */
