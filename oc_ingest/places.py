@@ -252,17 +252,30 @@ OVERPASS_URLS = ("https://overpass.private.coffee/api/interpreter",   # allows c
 LAUNCH_RETRY_H = 6          # after a failed download, wait this long before trying again (the servers are often busy)
 LAUNCH_BOX = (28.8, -94.1, 33.1, -88.7)          # south, west, north, east: Louisiana and its coast
 
-# Ramps that are mapped but aren't for the public, whatever their access tag says
-NOT_PUBLIC = re.compile(r"\b(coast guard|uscg|navy|naval|military|air force|army|national guard|police|sheriff|fire department)\b", re.I)
+# Ramps that are mapped but aren't for the public, whatever their access tag says, and things mapped as ramps that
+# aren't: seaplane taxiways, and Mardi Gras Pass (a channel, tagged from the USGS list of place names)
+NOT_PUBLIC = re.compile(r"\b(coast guard|uscg|navy|naval|military|air force|army|national guard|police|sheriff|fire department|seaplane|taxiway|mardi gras pass)\b", re.I)
 UNNAMED = "Boat launch"
 NAMED_EXTRA_MI = 2          # a named ramp up to this much farther is shown instead of an unnamed one
 
+def launch_more(t):
+    """What else a ramp's map tags say, as short text for the map ("2 lanes, concrete"), or ""."""
+    lanes, charge, about = str(t.get("lanes") or ""), str(t.get("charge") or ""), str(t.get("description") or "").strip()
+    out = [f"{lanes} lanes" if re.fullmatch(r"[2-9]", lanes) else "",
+           {"concrete": "concrete ramp", "asphalt": "paved ramp", "paved": "paved ramp", "gravel": "gravel ramp", "dirt": "dirt ramp",
+            "ground": "dirt ramp", "unpaved": "unpaved ramp"}.get(t.get("surface"), ""),
+           f"listed at ${charge}" if re.fullmatch(r"\d{1,3}(\.\d\d)?", charge) else "",
+           "no motorboats" if t.get("motorboat") == "no" else "canoe and kayak launch" if t.get("canoe") == "designated" else ""]
+    text = ", ".join(x for x in out if x)
+    return "; ".join(x for x in (text, about if len(about) <= 140 else "") if x)
+
 def parse_launches(j):
-    """Overpass JSON -> [[lat, lon, name, note], ...] for ramps the public can use."""
+    """Overpass JSON -> [[lat, lon, name, note, more, year last edited], ...] for ramps the public can use."""
     out, seen = [], set()
-    for e in (j or {}).get("elements") or []:
+    # named ones first, so a ramp mapped twice keeps its name
+    for e in sorted((j or {}).get("elements") or [], key=lambda e: not (e.get("tags") or {}).get("name")):
         t = e.get("tags") or {}
-        if t.get("access") in ("private", "no", "customers") or t.get("boat") == "no":
+        if t.get("access") in ("private", "no", "customers") or t.get("boat") == "no" or t.get("condition") == "not_working":
             continue
         lat, lon = (e.get("lat"), e.get("lon")) if "lat" in e else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
         if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
@@ -275,7 +288,8 @@ def parse_launches(j):
         if NOT_PUBLIC.search(name) or NOT_PUBLIC.search(str(t.get("operator") or "")):
             continue
         note = "fee" if t.get("fee") == "yes" else "free" if t.get("fee") == "no" else ""
-        out.append([round(lat, 5), round(lon, 5), name, note])
+        year = str(e.get("timestamp") or "")[:4]
+        out.append([round(lat, 5), round(lon, 5), name, note, launch_more(t), int(year) if year.isdigit() else None])
     return out
 
 def _launches(now, path, stale, cache):
@@ -289,7 +303,7 @@ def _launches(now, path, stale, cache):
         pass
     cache["launches_tried"] = now.isoformat()
     s, w, n, e = LAUNCH_BOX
-    q = f'[out:json][timeout:50];(nwr["leisure"="slipway"]({s},{w},{n},{e}););out center tags;'
+    q = f'[out:json][timeout:50];(nwr["leisure"="slipway"]({s},{w},{n},{e}););out center meta;'
     for url in OVERPASS_URLS:
         try:
             req = Request(url, data=urlencode({"data": q}).encode(), headers={"User-Agent": f"{APP} ({CONTACT})"})
@@ -344,7 +358,7 @@ def nearest_launches(results, path=LAUNCHES, max_mi=15, river=RIVER):
     for r in results:
         if r.get("zone") == "offshore" or r.get("lat") is None:
             continue
-        near = sorted((miles(r["lat"], r["lon"], la, lo), la, lo, nm, nt) for la, lo, nm, nt in ramps)
+        near = sorted((miles(r["lat"], r["lon"], la, lo), la, lo, nm, nt) for la, lo, nm, nt, *_ in ramps)
         near = [x for x in near if x[0] <= max_mi and not across_river(ring, (r["lat"], r["lon"]), (x[1], x[2]))]
         best = near[0] if near else None
         named = next((x for x in near if x[3] != UNNAMED), None)

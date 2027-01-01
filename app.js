@@ -1254,7 +1254,7 @@ async function depthAt(ll){
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
 const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",oysters:"habitat.json",grass:"grass.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
-const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",color03:"#1aa5c8",color1:"#3c9a3c",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a",launch:"#e8edf2"};
+const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",color03:"#1aa5c8",color1:"#3c9a3c",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a"};
 async function ovData(f){if(!(f in OVDATA))OVDATA[f]=fetch(dataPath(f)+"?t="+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null).then(d=>d&&deepClean(d)).catch(()=>null);return OVDATA[f]}
 const ovDate=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})};
 async function buildOverlay(k){
@@ -1262,6 +1262,7 @@ async function buildOverlay(k){
  if(k==="wind")return{layer:L.layerGroup(),note:"Wind forecast: pins show wind, not scores. Turn it off to see scores again."};
  if(k==="radar")return radarOverlay();
  if(k==="friends")return friendOverlay();
+ if(k==="launches")return launchOverlay(await ovData(OVF.launches));
  const d=await ovData(OVF[k]);if(!d)return{layer:null,note:k==="deadzone"
   ?"not available: no summer survey map yet (NOAA's Gulf Hypoxia Watch is offline; the LSU-LUMCON cruise map is added each August)."
   :"isn't available yet (it's added by the next data update)"};
@@ -1284,17 +1285,74 @@ async function buildOverlay(k){
  if(k==="grass")return grassOverlay(d);
  if(k==="tropical")return tropOverlay(d);
  if(k==="deadzone")return deadzoneOverlay(d);
- if(k==="launches"){const list=(d.launches||[]).filter(x=>!/\b(coast guard|uscg|navy|naval|military|air force|army|national guard|police|sheriff|fire department)\b/i.test(x[2]||"")),R=L.canvas();   // same as NOT_PUBLIC in ingest.py
-  if(!list.length)return{layer:null,note:"no launches loaded"};
-  return{layer:L.layerGroup(list.map(([la,lo,n,nt])=>L.circleMarker([la,lo],{renderer:R,radius:5,color:"#0b2233",weight:2,fillColor:OVCOL.launch,fillOpacity:1,bubblingMouseEvents:false})
-    .bindTooltip(`Boat launch: ${esc(n)}${nt?` (${esc(nt)})`:""}`))),
-   note:`<span class="legendline" style="border-color:${OVCOL.launch}"></span>${list.length.toLocaleString()} public boat launches · © OpenStreetMap contributors`}}
  const list=k==="rigs"?d.rigs:d.reefs,col=k==="rigs"?OVCOL.rig:OVCOL.reef,R2=L.canvas();
  if(!list||!list.length)return{layer:null,note:"no locations loaded"};
  return{layer:L.layerGroup(list.map(([la,lo,n])=>L.circleMarker([la,lo],{renderer:R2,radius:k==="rigs"?3:5,color:"#000",weight:k==="rigs"?.5:1,fillColor:col,fillOpacity:.95,bubblingMouseEvents:false})
    .bindTooltip(k==="rigs"?`Platform${n?": "+esc(n):""}`:/ · LDWF /.test(n||"")?esc(n):`Artificial reef${n?": "+esc(n):""}`))),
   note:`<span class="legendline" style="border-color:${col}"></span>${list.length.toLocaleString()} ${k==="rigs"?"active platforms (BOEM)":`artificial reefs and reef structures (${d.ldwf?"LDWF's lists, then ":""}NOAA)`}`};
 }
+// ---- Boat launches: OpenStreetMap's public ramps (launches.json) plus the three it lacks ----
+const LAUNCH_NOT=/\b(coast guard|uscg|navy|naval|military|air force|army|national guard|police|sheriff|fire department|seaplane|taxiway|mardi gras pass)\b/i;   // same as NOT_PUBLIC in oc_ingest/places.py
+const LAUNCH_EXTRA=[[29.11503,-90.19116,"Irvin P. Melancon public boat launch","free"],[29.2473,-90.21011,"Leeville public boat launch","free"],[29.68504,-90.1017,"Joe's Landing",""]];   // same as EXTRA_RAMPS there (tests/check_launches.js compares them)
+const launchNoName=n=>!n||/^(public )?boat (launch|ramps?)$/i.test(n);
+// The file's rows as [{la,lo,n,fee,more,yr,extra}] (files before Jan 2027 have no more or yr): no military or seaplane ramps, our three added unless they've since
+// been mapped, and one marker where the same ramp was mapped twice (within about 160 ft), keeping the one with a name
+function launchList(d){
+ const rows=(d&&Array.isArray(d.launches)?d.launches:[]).filter(x=>Array.isArray(x)&&isFinite(x[0])&&isFinite(x[1])&&!LAUNCH_NOT.test(x[2]||""));
+ if(!rows.length)return[];
+ const near=(a,la,lo,mi)=>Math.abs(a[0]-la)<.01&&milesJS(a[0],a[1],la,lo)<mi;
+ const all=rows.map(([la,lo,n,fee,more,yr])=>({la,lo,n:launchNoName(n)?"":String(n),fee:fee||"",more:more||"",yr:+yr||0,extra:false}))
+  .concat(LAUNCH_EXTRA.filter(e=>!rows.some(r=>near(r,e[0],e[1],.5))).map(([la,lo,n,fee])=>({la,lo,n,fee,more:"",yr:0,extra:true})));
+ all.sort((a,b)=>(b.n?1:0)-(a.n?1:0));
+ const out=[];
+ for(const r of all){const o=out.find(o=>near([o.la,o.lo],r.la,r.lo,.03)&&(!r.n||r.n===o.n));
+  if(o){o.fee=o.fee||r.fee;o.more=o.more||r.more}else out.push(r)}
+ return out}
+// Ramps that would overlap on the screen at this zoom, as [{la,lo,m:[ramps]}]; from zoom 14 every ramp stands alone
+function launchGroups(list,z){
+ if(z>=14)return list.map(r=>({la:r.la,lo:r.lo,m:[r]}));
+ const reach=z<=8?62:z<=10?48:34,k=256*2**z,px=r=>{const t=Math.sin(r.la*Math.PI/180);return[(r.lo+180)/360*k,(.5-Math.log((1+t)/(1-t))/(4*Math.PI))*k]},out=[];
+ for(const r of list){const[x,y]=px(r),g=out.find(g=>Math.abs(g.x-x)<reach&&Math.abs(g.y-y)<reach*.7);
+  if(g)g.m.push(r);else out.push({x,y,m:[r]})}
+ return out.map(g=>({la:g.m.reduce((a,r)=>a+r.la,0)/g.m.length,lo:g.m.reduce((a,r)=>a+r.lo,0)/g.m.length,m:g.m}))}
+const LAUNCH_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 2.6 10.9 3.3 10.5 5.3 20.8 8.100C20 11 17.8 12.6 14.9 11.800L4.2 8.9 5.2 3.9 7.7 4.600z" fill="currentColor"/><path d="M2 11.6 14.5 16.400M11 21q1.700-2 3.5 0t3.5 0 3.5 0" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><circle cx="9.5" cy="12.4" r="1.9" fill="currentColor"/></svg>';
+const launchMi=m=>m<1?"Under 1 mile":`About ${Math.round(m)} mile${Math.round(m)===1?"":"s"}`;
+// What a tapped ramp says. Only what the lists say: no fee, lanes or parking listed means we say so.
+function launchHTML(r){
+ const by=(l,lim)=>l.map(t=>({t,mi:milesJS(t.lat,t.lon,r.la,r.lo)})).filter(x=>x.mi<=lim).sort((a,b)=>a.mi-b.mi)[0];
+ const town=by(TOWNS,40),home=homeTown(),hm=home&&milesJS(home.lat,home.lon,r.la,r.lo),spot=DATA&&by((DATA.spots||[]).filter(s=>s.lat!=null&&s.zone!=="offshore"),15);
+ const dir=town&&town.mi>=1?["north","northeast","east","southeast","south","southwest","west","northwest"][Math.round(Math.atan2((r.lo-town.t.lon)*Math.cos(r.la*Math.PI/180),r.la-town.t.lat)/Math.PI*4+8)%8]:"";
+ const paddle=/\b(kayak|canoe|paddle|blueway)\b/i.test(r.n+" "+r.more);
+ const where=!town?"":town.mi<1?`In or near ${town.t.n}`:`${launchMi(town.mi)} ${dir} of ${town.t.n}`;
+ return`<b>${esc(r.n||"Public boat launch")}</b>${r.n?"":'<div class="lnote">No name on the map we use</div>'}
+ ${where?`<div>${esc(where)}</div>`:""}${home&&(!town||home.k!==town.t.k)&&hm<=150?`<div>${launchMi(hm)} from ${esc(home.n)}, straight line</div>`:""}
+ <div>${r.fee==="free"?"<strong>Free</strong> to launch":r.fee==="fee"?"<strong>Charges a fee</strong>":/\bpay\b/i.test(r.more)?"":"Fee not listed"}${r.more?(r.fee||!/\bpay\b/i.test(r.more)?" · ":"")+esc(r.more):""}</div>
+ ${paddle?"<div>Looks like a kayak or canoe launch: it may not take a trailer.</div>":""}
+ <div class="lbtn"><a class="lgo" href="https://www.google.com/maps/dir/?api=1&destination=${(+r.la).toFixed(5)},${(+r.lo).toFixed(5)}" target="_blank" rel="noopener">Directions</a>${spot?`<button type="button" class="lsp" data-lspot="${esc(spot.t.id)}">Nearest spot: ${esc(spot.t.name)}, ${spot.mi<1?"under 1":Math.round(spot.mi)} mi</button>`:""}</div>
+ <div class="lnote">${r.extra?"From a public ramp list, checked Jan 2027.":`Mapped by OpenStreetMap volunteers${r.yr?`, last edited in ${r.yr}`:""}.`} Ramps close and storms damage them: check before you tow.</div>`}
+function launchOpen(r){
+ const el=document.createElement("div");el.className="lpop";el.innerHTML=launchHTML(r);
+ const b=el.querySelector("[data-lspot]");if(b)b.onclick=()=>{MAP.closePopup();const m=MK[b.dataset.lspot];if(m)m.fire("click")};
+ const phone=matchMedia("(max-width:899px)").matches;
+ L.popup({maxWidth:270,offset:[0,-22],...(phone?{autoPanPaddingTopLeft:[12,document.documentElement.classList.contains("boat")?250:200],autoPanPaddingBottomRight:[12,20]}:{autoPanPaddingTopLeft:[440,80],autoPanPaddingBottomRight:[130,20]})}).setLatLng([r.la,r.lo]).setContent(el).openOn(MAP)}
+function launchOverlay(d){
+ const list=launchList(d);
+ if(!list.length){delete OVDATA[OVF.launches];return{layer:null,note:"the list didn't load. Check your signal, then turn this layer off and on again."}}   // not kept, so turning it on again tries again
+ const day=ovDate(d.generated),old=Date.now()-Date.parse(d.generated)>45*864e5,layer=L.layerGroup(),byZoom={};let on={};
+ // Only the ramps on the screen (and a little past it) are drawn, and ones already there stay put
+ const draw=()=>{if(!layer._map)return;const z=Math.round(MAP.getZoom()),box=MAP.getBounds().pad(.15),next={};
+  for(const g of byZoom[z]||(byZoom[z]=launchGroups(list,z))){if(!box.contains([g.la,g.lo]))continue;
+   const n=g.m.length,id=`${g.la},${g.lo},${n}`;if(on[id]){next[id]=on[id];delete on[id];continue}
+   const r=g.m[0],say=n>1?`${n} boat launches here: tap to zoom in`:`Boat launch${r.n?": "+r.n:""}`;
+   const m=L.marker([g.la,g.lo],{title:say,alt:say,riseOnHover:true,zIndexOffset:-1500,icon:L.divIcon({className:"lpin"+(n>1?" many":""),iconSize:[0,0],html:`<span>${LAUNCH_SVG}${n>1?n:""}</span>`})});
+   m.on("click",()=>{if(n===1)return launchOpen(r);
+    const b=L.latLngBounds(g.m.map(x=>[x.la,x.lo]));phone=matchMedia("(max-width:899px)").matches,pad=phone?[[60,100],[60,170]]:[[460,80],[140,80]];
+    if(Math.min(14,MAP.getBoundsZoom(b,false,L.point(pad[0]).add(pad[1])))>MAP.getZoom())MAP.fitBounds(b,{paddingTopLeft:pad[0],paddingBottomRight:pad[1],maxZoom:14});
+    else MAP.setView(b.getCenter(),MAP.getZoom()+1)});
+   next[id]=m;layer.addLayer(m);const e=m.getElement();if(e)e.setAttribute("aria-label",say)}
+  for(const id in on)layer.removeLayer(on[id]);on=next};
+ layer.on("add",()=>{MAP.on("moveend",draw);draw()});layer.on("remove",()=>MAP.off("moveend",draw));
+ return{layer,note:`<span class="lkey">${LAUNCH_SVG}</span>public boat launches (${list.length.toLocaleString()} in all; a number means that many close together). Tap one for directions. ${day?`List from ${esc(day)}${old?", so it may be out of date":""}. `:""}© OpenStreetMap contributors`}}
 // Oyster reefs (LDWF reefs and cultch plants, TNC reefs) and LDWF's public seed grounds, from habitat.json.
 // Polygons are [[ring, ...holes], ...] with [lat, lon] corners. Seed grounds take no taps (they cover whole bays);
 // a map tap names the reef or seed ground under it instead (habitatAt).

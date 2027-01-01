@@ -1624,6 +1624,21 @@ class BoatLaunches(unittest.TestCase):
         self.assertEqual(ramps[0][3], "free")
         self.assertEqual(ramps[1][3], "fee")
 
+    def test_ramp_details_and_things_that_are_not_ramps(self):
+        el = lambda lat, when="2018-03-01T00:00:00Z", **t: {"type": "node", "lat": lat, "lon": -90.0, "timestamp": when, "tags": {"leisure": "slipway", **t}}
+        ramps = ingest.parse_launches({"elements": [
+            el(29.1, lanes="2", surface="concrete", fee="yes", charge="10"),
+            el(29.2), el(29.2001, name="Named Ramp"),                                  # mapped twice: the name is kept
+            el(29.3, condition="not_working"), el(29.4, name="Water taxiway"), el(29.5, name="Mardi Gras Pass", designation="Channel"),
+            el(29.6, when="", description="Electric boats only.", lanes="1", canoe="designated"),
+            el(29.7, description="x" * 200, charge="ask", surface="<b>")]})
+        by = {r[0]: r for r in ramps}
+        self.assertEqual(len(ramps), 4)
+        self.assertEqual(by[29.1][3:], ["fee", "2 lanes, concrete ramp, listed at $10", 2018])
+        self.assertEqual(by[29.2001][2], "Named Ramp")
+        self.assertEqual(by[29.6][4:], ["canoe and kayak launch; Electric boats only.", None])
+        self.assertEqual(by[29.7][4], "")
+
     def test_nearest_launch_per_inshore_spot(self):
         d = tempfile.mkdtemp()
         try:
