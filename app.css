@@ -92,6 +92,7 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .overlays{flex-wrap:wrap}
 .overlays label{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
 #ovnote{flex-basis:100%}
+.weedkey{display:inline-block;width:12px;height:12px;border:1.5px solid #2b2400;background:#ffdd1f;vertical-align:-2px;margin:0 5px 0 0}.weedkey.faint{background:#b9a866;margin-left:6px}.weedtap{display:block;margin-top:4px}.legendline.weedlim{border-top:2px dashed currentColor}
 .legendline{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin:0 4px 0 8px}
 .dsws{display:inline-flex;vertical-align:middle;margin:0 4px}
 .dsc{display:inline-flex;flex-direction:column;align-items:flex-end;width:17px}

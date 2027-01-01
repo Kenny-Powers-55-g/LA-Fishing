@@ -16,7 +16,7 @@ from .marine import (_BUOY_LOCK, buoy_obs, get_alerts, marine, spot_alerts, near
     TEMP_RADIUS_MI, water_level_anomaly)
 from .coastal import hypoxia_flag, marine_zone, tidal_current
 from .outlook import build_forecast, stage_at, surf_waves, tide_pts, TIDES_BACK_H
-from .features import weed_near
+from .features import weed_map_mi, weed_near
 
 
 # ---------------------------------------------------------------- collection
@@ -290,6 +290,8 @@ def collect(spot, now, cache):
     if weed is not None:
         sg = cache["sargassum"]
         src["weed"] = {"source": sg["source"], "age_min": sg["age_days"] * 1440}
+        if sg.get("map"):
+            src["weed"]["map_mi"] = weed_map_mi(spot, sg)    # what the map shows, for the tip (not scored)
     if oxy:
         dzs = cache.get("deadzone") or {}
         src["oxy"] = {"source": f"LSU-LUMCON cruise {dzs.get('year')}" if "LUMCON" in str(dzs.get("source")) else "NOAA Hypoxia Watch",

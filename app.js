@@ -137,9 +137,10 @@ function tipsFor(spot,c){
   else if(sh.bi>=.5)t.push(`Young brown shrimp are moving into the marsh. Reds and trout follow them back into the bays and marsh edges as the water warms.`);
   else if(sh.wi>=.5)t.push(`Young white shrimp are filling the marsh: fish the grass edges, marsh drains and shell reefs where they collect.`);
  }
- if(!inshore&&c.weed!=null&&c.weed<=25){
+ const wsrc=((spot.quality||{}).sources||{}).weed||{},weedMi=wsrc.map_mi!==undefined?wsrc.map_mi:c.weed;   // what the map shows, when it has one
+ if(!inshore&&weedMi!=null&&weedMi<=25){
   const age=spot.quality&&spot.quality.sources&&spot.quality.sources.weed?Math.round(spot.quality.sources.weed.age_min/1440):null;
-  t.push(`Satellite shows floating sargassum about ${c.weed} mi from here${age!=null?` (image from ${age} day${age===1?"":"s"} ago; weed drifts, so search around it)`:""}. Run the weedlines and patches: mahi, tripletail and bait hold underneath. Turn on Weedlines on the map.`);
+  t.push(`Satellite shows floating sargassum about ${weedMi} mi from here${age!=null?` (image from ${age} day${age===1?"":"s"} ago; weed drifts, so search around it)`:""}. Run the weedlines and patches: mahi, tripletail and bait hold underneath. Turn on Weedlines on the map.`);
  }
  if(inshore&&c.rain!=null&&c.rain>=1.5)t.push(`${c.rain} in of rain in 48 hours: fresh runoff can push trout and reds toward saltier water nearer the Gulf.`);
  if(c.riv&&c.riv.pct>=80)t.push(`The river is high (${c.riv.pct}% of flood stage): expect fresh, muddy water near the river. Look for cleaner, saltier water farther from the outflow.`);
@@ -1254,7 +1255,7 @@ async function depthAt(ll){
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
 const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",oysters:"habitat.json",grass:"grass.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
-const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",color03:"#1aa5c8",color1:"#3c9a3c",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a",launch:"#e8edf2"};
+const OVCOL={weed:"#ffdd1f",breaks:"#ff4d2e",color03:"#1aa5c8",color1:"#3c9a3c",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a",launch:"#e8edf2"};
 async function ovData(f){if(!(f in OVDATA))OVDATA[f]=fetch(dataPath(f)+"?t="+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null).then(d=>d&&deepClean(d)).catch(()=>null);return OVDATA[f]}
 const ovDate=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})};
 async function buildOverlay(k){
@@ -1274,12 +1275,7 @@ async function buildOverlay(k){
  if(k==="ssh"){const h=d.ssh;if(!h)return{layer:null,note:"no recent sea height data"};
   return{layer:L.layerGroup([line(h.warm||[],OVCOL.warm,3),line(h.cold||[],OVCOL.cold,2,"4 4")]),
    note:`<span class="legendline" style="border-color:${OVCOL.warm}"></span>Loop Current and warm eddies <span class="legendline" style="border-color:${OVCOL.cold};border-top-style:dashed"></span>cold eddies, ${ovDate(h.time)}`}}
- if(k==="weeds"){const g=d.sargassum;if(!g)return{layer:null,note:"no recent sargassum image"};
-  if(!g.patches||!g.patches.length)return{layer:null,note:`no floating sargassum found in the ${ovDate(g.time)} image`};
-  const R3=L.canvas();
-  return{layer:L.layerGroup(g.patches.map(([la,lo,n])=>L.circleMarker([la,lo],{renderer:R3,radius:Math.min(9,3+Math.sqrt(n)),color:"#5a4a00",weight:1,fillColor:OVCOL.weed,fillOpacity:.85,bubblingMouseEvents:false})
-    .bindTooltip(`Floating sargassum (${n} satellite pixel${n>1?"s":""}), 7 days to ${ovDate(g.time)}`))),
-   note:`<span class="legendline" style="border-color:${OVCOL.weed}"></span>sargassum patches, 7 days to ${ovDate(g.time)}${g.age_days>=5?` (${g.age_days} days old: weed drifts, so look nearby)`:""}`}}
+ if(k==="weeds")return weedOverlay(d.sargassum);
  if(k==="oysters")return oysterOverlay(d);
  if(k==="grass")return grassOverlay(d);
  if(k==="tropical")return tropOverlay(d);
@@ -1295,6 +1291,63 @@ async function buildOverlay(k){
    .bindTooltip(k==="rigs"?`Platform${n?": "+esc(n):""}`:/ · LDWF /.test(n||"")?esc(n):`Artificial reef${n?": "+esc(n):""}`))),
   note:`<span class="legendline" style="border-color:${col}"></span>${list.length.toLocaleString()} ${k==="rigs"?"active platforms (BOEM)":`artificial reefs and reef structures (${d.ldwf?"LDWF's lists, then ":""}NOAA)`}`};
 }
+// Weedlines: the hourly job's weed map (ocean.json sargassum.map, see weed_map in oc_ingest/features.py). Marks are runs of
+// satellite pixels about a mile across: [row, col, length, ...] counted from lat0, lon0. Drawn as tiles, so a phone only paints
+// what's on screen and taps go through to the map, where weedTap adds a line about the nearest mark.
+const WEED_MAX_D=10,WEED_CLEAR=8;   // days an image is worth using; pixels that make a clear mark (fewer: faint)
+// Where boats come out: the measuring points for "24 mi S of Southwest Pass"
+const WEED_PASSES=[["Calcasieu Pass",29.76,-93.34],["Freshwater Bayou",29.53,-92.31],["Cat Island Pass",29.09,-90.58],["Belle Pass",29.09,-90.23],["Barataria Pass",29.27,-89.95],["Southwest Pass",28.91,-89.43],["South Pass",28.99,-89.14]];
+let WEEDMAP=null,WeedLayer=null;
+const weedAge=m=>Math.max(0,Math.floor((Date.now()-new Date(m.time))/864e5));
+function weedRead(m){const[sa,so]=m.step;
+ return{...m,list:m.marks.map(r=>{let n=0,s=90,w=180,N=-90,E=-180;const runs=[];
+  for(let i=0;i<r.length;i+=3){const la=m.lat0+r[i]*sa,a=m.lon0+(r[i+1]-.5)*so,b=a+r[i+2]*so;n+=r[i+2];runs.push([la,a,b]);s=Math.min(s,la);N=Math.max(N,la);w=Math.min(w,a);E=Math.max(E,b)}
+  return{n,clear:n>=WEED_CLEAR,runs,box:[s-sa/2,w,N+sa/2,E],mi:Math.max(1,Math.round(milesJS(s-sa/2,w,N+sa/2,E)))}})}}
+function weedBearing(a,b,c,d){const r=Math.PI/180,y=Math.sin((d-b)*r)*Math.cos(c*r),x=Math.cos(a*r)*Math.sin(c*r)-Math.sin(a*r)*Math.cos(c*r)*Math.cos((d-b)*r);return(Math.atan2(y,x)/r+360)%360}
+const weedDir=g=>["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(g/22.5)%16];
+// The nearest point of any mark (list) to a place, {k, la, lo, d miles}, or null
+function weedNearest(list,la,lo){let o=null;for(const k of list)for(const[a,w,e]of k.runs){const x=Math.max(w,Math.min(e,lo)),d=milesJS(la,lo,a,x);if(!o||d<o.d)o={k,la:a,lo:x,d}}return o}
+function weedFromPass(la,lo){const p=WEED_PASSES.map(x=>({n:x[0],la:x[1],lo:x[2],d:milesJS(x[1],x[2],la,lo)})).sort((a,b)=>a.d-b.d)[0],g=weedBearing(p.la,p.lo,la,lo);
+ return{d:p.d,txt:`${Math.round(p.d)} mi ${weedDir(g)} of ${p.n}`,head:`heading ${Math.round(g)}° true`}}
+const weedSeen=(m,la,lo)=>{const r=m.mask[Math.floor(Math.round((la-m.lat0)/m.step[0])/m.mask_n)],c=Math.floor(Math.round((lo-m.lon0)/m.step[1])/m.mask_n);return!!r&&r[c]==="1"};
+const weedWinter=m=>{const k=new Date(m.time).getUTCMonth();return k>9||k<2};
+function weedOverlay(g){WEEDMAP=null;
+ if(!g)return{layer:null,note:"no recent satellite weed image. Try again later."};
+ if(!g.map)return{layer:null,note:"the detailed weed map comes with the next hourly update."};
+ const m=weedRead(g.map),age=weedAge(m),when=`the 7 days to ${ovDate(m.time)}`;
+ if(age>WEED_MAX_D)return{layer:null,note:`the newest satellite image is ${age} days old. Weed has drifted too far since to run to.`};
+ WEEDMAP=m;const clear=m.list.filter(k=>k.clear),faint=m.list.length-clear.length;
+ const first=clear.flatMap(k=>k.runs.map(([a,w,e])=>weedFromPass(a,(w+e)/2))).sort((a,b)=>a.d-b.d)[0];
+ const sw=(c,t)=>`<span class="weedkey${c}"></span>${t}`;
+ const old=age<1?"":`, ${age} day${age===1?"":"s"} old`;
+ const say=!m.list.length?`No weed found in ${when}${old}.`
+  :`${[clear.length&&sw("","weed"),faint&&sw(" faint","faint, may not be weed")].filter(Boolean).join(" ")}. Seen in ${when}${old}. ${first?`Closest clear mark to a pass: ${first.txt}.`:"No clear weedlines, only faint marks."}`;
+ return{layer:L.layerGroup([weedTiles(m),L.polyline(m.seen,{color:"#12263a",weight:3,opacity:.5,interactive:false}),L.polyline(m.seen,{color:"#fff",weight:1.4,opacity:.95,dashArray:"4 7",interactive:false})]),
+  note:`${say}${clear.length<5&&weedWinter(m)?" Weed is scarce off Louisiana in winter; most comes April to August.":""} <span class="legendline weedlim"></span>limit of the satellite's look: it can't check muddy water near the coast, or west of ${Math.abs(m.west).toFixed(0)}° W.${m.clear<.5?" Clouds hid much of the Gulf.":""}`}}
+function weedTiles(m){if(!WeedLayer)WeedLayer=L.GridLayer.extend({createTile(c){
+  const N=(window.devicePixelRatio||1)>1.4?512:256,el=document.createElement("canvas");el.width=el.height=N;
+  const g=el.getContext("2d"),S=256*2**c.z,X=lo=>(lo+180)/360*S-c.x*256,Y=la=>(1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2*S-c.y*256,m=this.options.map,sa=m.step[0]/2;g.scale(N/256,N/256);
+  const on=[];for(const k of m.list)if(X(k.box[3])>-4&&X(k.box[1])<260&&Y(k.box[0])>-4&&Y(k.box[2])<260)for(const[la,w,e]of k.runs){
+   let x=X(w),x2=X(e),y=Y(la+sa),y2=Y(la-sa);const gx=Math.max(0,2.4-(x2-x))/2,gy=Math.max(0,2.4-(y2-y))/2;if(x2<-4||x>260||y2<-4||y>260)continue;on.push([x-gx,y-gy,x2-x+2*gx,y2-y+2*gy,k.clear])}
+  // a dark edge all round, then the weed on top: reads on the pale marsh map, the chart and dark satellite water
+  const px=m.step[1]/360*S,o=c.z>=8?1.5:.9;
+  g.fillStyle="#2b2400";for(const[x,y,w,h,cl]of on)if(cl)g.fillRect(x-o,y-o,w+2*o,h+2*o);
+  g.globalAlpha=.75;for(const[x,y,w,h,cl]of on)if(!cl)g.fillRect(x-o,y-o,w+2*o,h+2*o);g.globalAlpha=1;
+  for(const cl of[false,true]){g.fillStyle=cl?OVCOL.weed:"#b9a866";for(const r of on)if(r[4]===cl)g.fillRect(r[0],r[1],r[2]+.3,r[3]+.3)}
+  return el}});
+ return new WeedLayer({map:m,zIndex:40,opacity:.92,maxZoom:18,bounds:L.latLngBounds([m.lat0-.1,m.lon0-.1],[m.lat0+m.mask.length*m.mask_n*m.step[0]+.1,m.lon0+m.mask[0].length*m.mask_n*m.step[1]+.1]),attribution:"Weed: USF / NOAA AOML"})}
+// What a tap says: the nearest mark, how to get there, how old and how sure, and how to fish it
+function weedTapHTML(m,la,lo,data){const o=weedNearest(m.list,la,lo),seen=weedSeen(m,la,lo),mi=Math.round;
+ const hid=lo<m.west?`The weed image stops at ${Math.abs(m.west).toFixed(0)}° W, so there's nothing to go on here.`:"The satellite can't check for weed right here (land, muddy water or cloud).";
+ if(!o||o.d>40)return seen?`<b>No weed seen</b> within 40 mi of here in the 7 days to ${ovDate(m.time)}. Small patches don't show from space.`:hid;
+ const p=weedFromPass(o.la,o.lo),at=o.d<1?"Weed marked here":`Weed marked ${mi(o.d)} mi ${weedDir(weedBearing(la,lo,o.la,o.lo))}`;
+ const c=((data&&data.spots)||[]).filter(s=>!s.user&&s.zone==="offshore"&&s.conditions&&s.conditions.cur!=null).map(s=>({v:s.conditions.cur,d:milesJS(o.la,o.lo,s.lat,s.lon)})).sort((a,b)=>a.d-b.d)[0];
+ const day=c&&c.d<=40?mi(c.v*27.6):0;   // knots for 24 hours, in miles
+ const w=weedWinter(m);
+ return`<b>${at}</b> (${o.k.clear?`about ${o.k.mi} mi across`:"small and faint, may not be weed"}): ${dm(o.la,"N","S")}, ${dm(o.lo,"E","W")}, ${p.txt}, ${p.head} in a straight line. Seen in the 7 days to ${ovDate(m.time)}; it drifts${day?`. The current there runs about ${day} mi a day, and wind adds to it`:", often miles a day"}.`
+  +(o.d<=15&&o.k.clear?` Fish the edges: ${w?"in winter try wahoo, trolled deep along it; mahi and tripletail are fewer.":"mahi and tripletail sit in its shade, wahoo run deeper along it."}`:"")+(seen||o.d<1?"":` ${hid}`)}
+function weedTap(ll){const el=$("depthinfo");if(!OVLAYER.weeds||!WEEDMAP||!el||!DEPTHPIN||!DEPTHPIN.getLatLng().equals(ll))return;
+ const s=document.createElement("div");s.className="weedtap";s.innerHTML=weedTapHTML(WEEDMAP,ll.lat,ll.lng,DATA);el.insertBefore(s,$("myspotform"))}
 // Oyster reefs (LDWF reefs and cultch plants, TNC reefs) and LDWF's public seed grounds, from habitat.json.
 // Polygons are [[ring, ...holes], ...] with [lat, lon] corners. Seed grounds take no taps (they cover whole bays);
 // a map tap names the reef or seed ground under it instead (habitatAt).
@@ -1528,13 +1581,13 @@ function showTropical(){
 }
 function renderOvNote(){
  const ls=[SATKEY&&!SATKEY.startsWith("<")?SATKEY:"",...Object.values(OVLAYER).map(o=>o.note),PHOTO_NOTE].filter(Boolean);
- $("ovnote").innerHTML=shadeNote()+(SATKEY.startsWith("<")?SATKEY:"")+ls.join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"");
+ $("ovnote").innerHTML=shadeNote()+(SATKEY.startsWith("<")?SATKEY:"")+ls.join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh")?" · Satellite analysis; lines move daily.":"");
  const b=$("shagain");if(b)b.onclick=()=>BASELAYER.again()}
 async function setOverlay(k,on){
  if(!MAP)return;
  if(OVLAYER[k]){MAP.removeLayer(OVLAYER[k].layer);delete OVLAYER[k]}
  if(k==="depth"&&!on)depthUnhook();                 // no 15-minute tick or move hook with the layer off
- if(on){const o=await buildOverlay(k);if(o.layer){o.layer.addTo(MAP);OVLAYER[k]=o}else OVLAYER[k]={layer:L.layerGroup(),note:`${{breaks:"Temp breaks",color:"Color lines",ssh:"Loop Current",rigs:"Rigs",reefs:"Artificial reefs",oysters:"Oyster reefs",depth:"Water depth",grass:"Grass beds",launches:"Boat launches",tropical:"Tropical storms",radar:"Radar",deadzone:"Dead zone",friends:"Friends' spots"}[k]}: ${o.note}`}}
+ if(on){const o=await buildOverlay(k);if(o.layer){o.layer.addTo(MAP);OVLAYER[k]=o}else OVLAYER[k]={layer:L.layerGroup(),note:`${{weeds:"Weedlines",breaks:"Temp breaks",color:"Color lines",ssh:"Loop Current",rigs:"Rigs",reefs:"Artificial reefs",oysters:"Oyster reefs",depth:"Water depth",grass:"Grass beds",launches:"Boat launches",tropical:"Tropical storms",radar:"Radar",deadzone:"Dead zone",friends:"Friends' spots"}[k]}: ${o.note}`}}
  if(k==="depth"&&matchMedia("(max-width:899px)").matches)$("depthinfo").classList.add("hint");   // phone: the legend comes back
  renderOvNote();
  try{localStorage.setItem("la-fish-overlays",JSON.stringify(Object.keys(OVLAYER)))}catch(e){}
@@ -1725,7 +1778,7 @@ function mapInit(){
     if(ME)MAP.removeLayer(ME);ME=L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#2f8cff",fillOpacity:1}).addTo(MAP);
     MAP.setView(ll,Math.max(MAP.getZoom(),11));depthAt({lat:ll[0],lng:ll[1]})},
     ()=>{$("depthinfo").textContent="Couldn't get your location (permission off or no signal)."},{enableHighAccuracy:true,timeout:15000})};
-  MAP.on("click",e=>{const id=pinNear(e.containerPoint);if(id)return MK[id].fire("click");const d=depthAt(e.latlng);sstTap(e.latlng,d);Promise.resolve(d).then(()=>photoTap(e.latlng))});
+  MAP.on("click",e=>{const id=pinNear(e.containerPoint);if(id)return MK[id].fire("click");const d=depthAt(e.latlng);sstTap(e.latlng,d);Promise.resolve(d).then(()=>{photoTap(e.latlng);weedTap(e.latlng)})});
   initOverlays();
   $("savemap").onclick=saveMapOffline;if($("delmap")){$("delmap").onclick=deleteSavedMaps;showSavedTiles()}
   DATA.spots.forEach(addMarker);
