@@ -275,8 +275,8 @@ Tests: `node tests/check_count.js`.
 - **Oyster reefs and grass beds** (map layers only; no effect on scores). `habitat.json` is downloaded weekly from
   CPRA's oyster map server: LDWF's oyster reefs and cultch plants, The Nature Conservancy's reefs and LDWF's public
   seed grounds, simplified to about 10-20 m. If the server doesn't answer, the last copy stays. `grass.json` is
-  built once from NOAA's 2014 Environmental Sensitivity Index atlas by `scripts/esi_grass.py` (instructions inside)
-  and kept in the repository: it covers only east of the Mississippi.
+  built by hand from the US Fish and Wildlife Service's National Wetlands Inventory by `scripts/nwi_grass.py`
+  (instructions inside) and kept in the repository: 1,201 beds coastwide, from photos taken 2009 to 2023.
 - **Depth at low tide (pilot)** (map layer and tap-for-depth; no effect on scores): Barataria Bay and Grand Isle only
   (89.80-90.25 W, 29.15-29.55 N). `scripts/depth_build.py` (run by hand, instructions inside) merges NOAA BlueTopo
   (measured channels, passes and Gulf), USGS CoNED (CPRA, Corps and NOAA surveys inshore) and NOAA VDatum (NAVD88 to

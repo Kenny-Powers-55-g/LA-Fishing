@@ -1284,7 +1284,7 @@ async function depthAt(ll){const tap=++DEPTH_TAPN,stale=()=>tap!==DEPTH_TAPN;   
  if(dp&&dp.ft!=null){
   const tn=await onRiver(ll.lat,ll.lng).catch(()=>false)?"river":tideHere(ll.lat,ll.lng,DATA,Date.now(),dp.ft);if(stale())return;
   el.innerHTML=depthTapHTML(depthPilotText(dp,tn),pos);
-  await habitatShow(el,ll);if(stale())return;
+  await habitatShow(el,ll);if(stale())return;await grassTap(ll,el).catch(()=>{});if(stale())return;
   saveMySpotForm(ll,dp.ft<1?Math.max(.1,+dp.ft.toFixed(1)):Math.round(dp.ft));chlTap(ll);radarTap(ll);return}   // 0 would mean "not set"
  // outside the depth tiles' coverage and not water on our marsh map: nothing to look up (and no wait for NOAA)
  const kind=await marshKindAt(ll).catch(()=>null),dryHere=dp&&dp.none&&kind&&kind!=="water",m=dryHere?0:await depthMeters(ll.lat,ll.lng);if(stale())return;
@@ -1296,13 +1296,13 @@ async function depthAt(ll){const tap=++DEPTH_TAPN,stale=()=>tap!==DEPTH_TAPN;   
  if(m==null)el.innerHTML=depthTapHTML({head:"Couldn't look up the depth",src:"NOAA's depth service didn't answer. Switch the map to Nautical chart to read depths."},pos);
  else if(ok)el.innerHTML=depthTapHTML({head:`About ${ft.toLocaleString()} ft deep`,src:`${DEPTH_SRC}: a depth model, not a survey right here. Check your depth finder.`},pos);
  else el.innerHTML=depthTapHTML(depthNoneText(dryHere||m>0?kind:null,lake,near&&near.d<=6&&/^lake average/.test(near.s.depth_src||"")&&near.s.depth_ft),pos);
- await habitatShow(el,ll);if(stale())return;
+ await habitatShow(el,ll);if(stale())return;await grassTap(ll,el).catch(()=>{});if(stale())return;
  const eddy=sshAt(ll),pe=el.querySelector(".dpos");if(eddy&&pe)pe.insertAdjacentHTML("beforebegin",`<span class="dsrc">${esc(eddy)}</span>`);
  saveMySpotForm(ll,ft);chlTap(ll);radarTap(ll);
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
 const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",oysters:"habitat.json",grass:"grass.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
-const OVCOL={weed:"#ffdd1f",breaks:"#ff4d2e",breakcool:"#1f6fff",color03:"#7ad6ff",color1:"#a6ee5a",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a"};
+const OVCOL={weed:"#ffdd1f",breaks:"#ff4d2e",breakcool:"#1f6fff",color03:"#7ad6ff",color1:"#a6ee5a",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#c9f24b",grassline:"#0f4a2a",grassfar:"#6a9c00"};
 async function ovData(f){if(!(f in OVDATA))OVDATA[f]=fetch(dataPath(f)+"?t="+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null).then(d=>d&&deepClean(d)).catch(()=>null).then(d=>{if(!d)delete OVDATA[f];return d});return OVDATA[f]}   // a failed file is asked for again next time
 const ovDate=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})};
 async function buildOverlay(k){
@@ -1311,6 +1311,7 @@ async function buildOverlay(k){
  if(k==="radar")return radarOverlay();
  if(k==="friends")return friendOverlay();
  if(k==="launches")return launchOverlay(await ovData(OVF.launches));
+ if(k==="grass"&&!await ovData(OVF.grass)){delete OVDATA[OVF.grass];return{layer:null,note:"didn't load. Check your signal, then turn the layer off and on again."}}
  const d=await ovData(OVF[k]);
  if(!d&&k==="tropical"){delete OVDATA[OVF[k]];return{layer:null,note:`<b class="tropold">couldn't load storm info. That doesn't mean there are no storms. Check the ${NHC_LINK}.</b>`}}
  if(!d)return{layer:null,note:k==="deadzone"
@@ -1807,12 +1808,45 @@ function oysterOverlay(d){
  layer.on("add",()=>{restyle();MAP.on("zoomend",restyle)}).on("remove",()=>{MAP.off("zoomend",restyle);R.remove()});   // the canvas too: Leaflet leaves it behind
  return{layer,note:`<span class="legendline" style="border-color:${OVCOL.oyster};border-top-width:9px"></span>oyster bottom <span class="legendline" style="border-color:${OYPLANT};border-top-width:9px"></span>planted shell or rock <span class="legendline" style="border-color:#6b2f00;border-top-style:dashed;background:#fff;box-shadow:0 0 0 1px #fff"></span>public seed ground · mostly LDWF surveys from 2012-13; many reefs aren't mapped`};
 }
+// Grass beds from grass.json: [[kind, polygons, photo year], ...], polygons as in the oyster layer. Drawn in a pane of
+// their own under the other overlays, which takes no taps (so rigs, reefs and pins on top still do): a map tap
+// names the bed through grassTap. Lime with dark blades, because plain green is lost on the marsh and the score pins.
+function grassFill(solid){
+ if(solid)return OVCOL.grassfar;
+ const c=document.createElement("canvas"),g=c.getContext("2d");c.width=c.height=36;g.scale(2,2);
+ g.fillStyle=OVCOL.grass;g.fillRect(0,0,18,18);g.strokeStyle=OVCOL.grassline;g.lineWidth=1.3;g.lineCap="round";
+ for(const[x,y]of[[5,8],[14,17]]){g.beginPath();g.moveTo(x,y);g.lineTo(x,y-5.5);g.moveTo(x-.6,y);g.quadraticCurveTo(x-1.2,y-3,x-3,y-4);g.moveTo(x+.6,y);g.quadraticCurveTo(x+1.2,y-3,x+3,y-4);g.stroke()}
+ const p=g.createPattern(c,"repeat");p.setTransform(new DOMMatrix([.5,0,0,.5,0,0]));return p}
+const grassYears=beds=>{const y=beds.map(b=>b[2]).filter(Boolean);if(!y.length)return"about 2008";const a=Math.min(...y),b=Math.max(...y);return a===b?`${a}`:`${a} to ${b}`};
 function grassOverlay(d){
- const beds=d.beds||[];if(!beds.length)return{layer:null,note:"no grass beds loaded"};
- const R=L.canvas({padding:.5}),lay=[];
- for(const[n,polys]of beds)for(const p of polys)lay.push(L.polygon(p,{renderer:R,color:"#1d5e2a",weight:.8,fillColor:OVCOL.grass,fillOpacity:.55,interactive:false}));
- return{layer:L.layerGroup(lay),note:`<span class="legendline" style="border-color:${OVCOL.grass}"></span>grass beds (east of the river, about 2008)`};
+ const beds=(d.beds||[]).filter(b=>b[1]&&b[1].length);if(!beds.length)return{layer:null,note:"no grass beds loaded"};
+ const P=MAP.getPane("grass")||MAP.createPane("grass");P.style.zIndex=390;P.style.pointerEvents="none";
+ const far=()=>MAP.getZoom()<10,near=grassFill(false),style=()=>far()   // zoomed out a bed is a speck: one solid color, no outline to swallow it
+  ?{color:OVCOL.grassfar,weight:1.5,fillColor:OVCOL.grassfar,fillOpacity:.9}:{color:OVCOL.grassline,weight:1.2,fillColor:near,fillOpacity:.85};
+ const R=L.canvas({padding:.5,pane:"grass"}),lay=[];let was=far();
+ for(const[,polys]of beds)for(const p of polys)lay.push(L.polygon(p,{renderer:R,pane:"grass",interactive:false,...style()}));
+ const G=L.layerGroup(lay),zoom=()=>{if(far()!==was){was=far();G.eachLayer(l=>l.setStyle(style()))}};
+ G.on("add",()=>{zoom();MAP.on("zoomend",zoom)}).on("remove",()=>MAP.off("zoomend",zoom));
+ return{layer:G,note:`<span class="grasskey"></span>grass beds, ${grassYears(beds)} photos, with gaps`};
 }
+// Acres of a [[outer, ...holes]] polygon with [lat, lon] corners
+function polyAcres([outer,...holes]){
+ const a=r=>{let s=0;for(let i=0,j=r.length-1;i<r.length;j=i++)s+=r[j][1]*r[i][0]-r[i][1]*r[j][0];return Math.abs(s)/2};
+ return(a(outer)-holes.reduce((s,h)=>s+a(h),0))*111320**2*Math.cos(outer[0][0]*Math.PI/180)/4046.86}
+const GRASS_FISH={"Seagrass":"Speckled trout and redfish feed over it. Fish the edges and the sandy holes.",
+ "Brackish grass":"Redfish feed in it. Fish the edges and the open lanes; trout sit on the deeper side.",
+ "Freshwater grass":"Bass hold along the edges, and redfish do too near the coast."};
+// What to say about the bed under a point: "" if there isn't one. month is 0 to 11.
+function grassText(d,la,lo,month){
+ for(const[k,polys,y]of(d&&d.beds)||[])for(const p of polys)if(inPolys(la,lo,[p])){
+  const a=polyAcres(p),n=a>=100?Math.round(a/10)*10:Math.round(a);
+  return`${k}${/bed/i.test(k)?"":" bed"}, about ${n.toLocaleString()} acre${n===1?"":"s"}. ${GRASS_FISH[k]||"Fish feed along the edges."} Mapped from ${y||"about 2008"} photos, and beds move, so look before you count on it.${month===11||month<3?" Grass thins out in winter.":""}`}
+ return""}
+// The bed under a tapped point goes on top of the depth box
+async function grassTap(ll,el){
+ if(!OVLAYER.grass)return;const t=grassText(await ovData("grass.json"),ll.lat,ll.lng,new Date().getMonth());
+ if(!t||!DEPTHPIN||!DEPTHPIN.getLatLng().equals(ll))return;
+ const s=document.createElement("span");s.className="dnow dgrass";s.textContent=t;el.prepend(s)}
 // Point in polygon (ray casting) on [lat, lon] rings; holes cut out
 function inRing(la,lo,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[a1,o1]=r[i],[a2,o2]=r[j];
  if((o1>lo)!==(o2>lo)&&la<(a2-a1)*(lo-o1)/(o2-o1)+a1)c=!c}return c}
