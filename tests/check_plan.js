@@ -3,7 +3,7 @@
 const fs = require("fs"), path = require("path");
 const load = require("../scripts/scoring");
 const store = new Map();
-const api = load(["ACCESS", "TOWNS", "AREAS", "NICK", "SP", "areaOf", "homeTown", "homeOf", "homeName", "nearHome", "fitsYou", "shutOn", "fishFinds", "findIn", "bbRank", "bestCandidates", "score", "setDATA", "waterFor", "ctDay", "ctKeyStart", "milesJS"], { storage: store });
+const api = load(["ACCESS", "TOWNS", "AREAS", "NICK", "SP", "areaOf", "homeTown", "homeOf", "homeName", "nearHome", "fitsYou", "shutOn", "fishFinds", "findIn", "bbRank", "bestCandidates", "score", "setDATA", "waterFor", "satQuad", "satWhen", "satCloseUrl", "BASES", "ctDay", "ctKeyStart", "milesJS"], { storage: store });
 let bad = 0; const fail = m => { bad++; console.error("FAIL " + m); }, ok = (x, m) => { if (!x) fail(m); };
 const cfg = fs.readFileSync(path.join(__dirname, "..", "oc_ingest", "config.py"), "utf8");
 const spots = [...cfg.matchAll(/\{"id": "(\w+)"[\s\S]*?"lat": ([-\d.]+), "lon": ([-\d.]+)([\s\S]*?)(?=\n {4}\{"id"|\n\])/g)].map(m => ({ id: m[1], lat: +m[2], lon: +m[3], surf: /"surf": True/.test(m[4]) }));
@@ -43,4 +43,14 @@ ok(list.every(o => Math.abs(o.mi - api.milesJS(29.596, -90.719, o.x.lat, o.x.lon
 // Local names
 for (const [q, k] of [["reds", "redfish"], ["specks", "trout"], ["sac-a-lait", "crappie"], ["sac a lait", "crappie"], ["white perch", "crappie"], ["green trout", "bass"], ["goujon", "catfish"], ["lemonfish", "cobia"], ["ling", "cobia"], ["brim", "bream"], ["gou", "gaspergou"], ["Dorado", "mahi"]]) ok(api.fishFinds(k, q), `"${q}" doesn't find ${k}`);
 ok(!api.fishFinds("bass", "zzz") && !api.fishFinds("bass", ""), "search matches nothing it should");
+// Satellite map: the photo's date, one picture of a sane size, tiles that can be saved, and hosts the page lets in
+{ const at = t => ({ attributes: { acquisition_date: t } });
+  ok(api.satWhen({ features: [at(Date.parse("2023-04-30")), at(Date.parse("2023-05-01"))] }) === "May 2023", "photo date: not the newest, or off by a day");
+  ok(api.satWhen({ features: [] }) === "" && api.satWhen({ features: [at(null)] }) === "", "a photo date made up from nothing");
+  ok(api.satQuad(29.263, -89.957) === api.satQuad(29.3, -89.94) && api.satQuad(29.263, -89.957) !== api.satQuad(29.263, -89.93), "photo blocks are 1/16 degree");
+  const size = (w, h, d) => /size=(\d+),(\d+)/.exec(api.satCloseUrl({ x: 1, y: 2 }, { x: 3, y: 4 }, w, h, d)).slice(1).map(Number);
+  ok(String(size(400, 800, 3)) === "800,1600", "phone close-up isn't drawn at twice the screen's size"); { const [w, h] = size(3000, 1800, 2); ok(w * h < 2.6e6, `close-up too big: ${w}x${h}`); }
+  const root = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8"), csp = root("map.html"), tile = new RegExp(/TILE_RE = \/(.*)\/;/.exec(root("sw.js"))[1]);
+  ok(tile.test("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/15/1/2"), "saved photo tiles aren't read back with no signal"); ok(api.BASES.sat.save === 16, "saving would ask for photo tiles that don't exist");
+  for (const d of ["img-src", "connect-src"]) for (const h of ["basemap", "imagery"]) ok(new RegExp(`${d} [^;]*https://${h}\\.nationalmap\\.gov`).test(csp), `${d} blocks ${h}.nationalmap.gov`); }
 console.log(bad ? `${bad} problem(s)` : "plan OK"); process.exit(bad ? 1 : 0);
