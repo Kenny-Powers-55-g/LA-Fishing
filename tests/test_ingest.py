@@ -1165,11 +1165,28 @@ class FullRun(unittest.TestCase):
     def test_boem_platform_files(self):
         fakes.STATE["boem_files"] = True
         try:
-            pts = ingest.boem_platforms((-94.5, 26.4, -87.5, 30.6))
+            info = {}
+            pts = ingest.boem_platforms((-94.5, 26.4, -87.5, 30.6), info)
+            # A rigs.json with the older, shorter rows is rebuilt at once, not a week later; then it's left alone
+            import tempfile
+            from oc_ingest import places
+            with tempfile.TemporaryDirectory() as d:
+                path, now = os.path.join(d, "rigs.json"), ingest.datetime.now(ingest.UTC)
+                with open(path, "w") as f:
+                    json.dump({"generated": now.isoformat(), "rigs": [[29.0, -90.0, "old"]]}, f)
+                places._rigs(now, path, (-94.5, 26.4, -87.5, 30.6), lambda p: False)
+                with open(path) as f:
+                    j = json.load(f)
+                self.assertEqual((j["as_of"], j["rigs"]), ("2026-12-01", pts))
+                fakes.STATE["boem_files"] = False
+                places._rigs(now, path, (-94.5, 26.4, -87.5, 30.6), lambda p: False)
+                with open(path) as f:
+                    self.assertEqual(json.load(f), j)
         finally:
             fakes.STATE["boem_files"] = False
         # 10003 is outside the box and 10004 has a removal date
-        self.assertEqual(pts, [[28.75, -90.25, "ST 128 A"], [28.2, -91.6, "EI 330 B"]])
+        self.assertEqual(pts, [[28.75, -90.25, "ST 128 A", 98, "P", 1981, 1], [28.2, -91.6, "EI 330 B", None, "C", None, 0]])
+        self.assertEqual(info["as_of"], "2026-12-01")
 
     def test_marine_forecast(self):
         m = self.latest["marine"]["GMZ550"]

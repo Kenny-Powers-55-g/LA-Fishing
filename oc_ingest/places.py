@@ -18,6 +18,12 @@ STATIC_DAYS = 7
 # "Service Unavailable" page now, and the two mirrors below no longer answer at all.
 BOEM_PLATFORM_FILES = ("https://www.data.boem.gov/Platform/Files/platlocfixed.zip",
                        "https://www.data.boem.gov/Platform/Files/platstrufixed.zip")
+BOEM_MASTER_FILE = "https://www.data.boem.gov/Platform/Files/platmastfixed.zip"   # water depth (extra: the list works without it)
+RIGS_V = 2                                                    # raise when a rigs.json row changes, so the file is rebuilt at once
+# BOEM's structure type codes: C = a single well pipe or small well guard, F = floating, T = a tall tower in
+# deep water, anything else = P, a platform on legs
+RIG_KIND = {"CAIS": "C", "WP": "C", "SEMI": "F", "TLP": "F", "MTLP": "F", "SPAR": "F", "FPSO": "F", "CT": "T"}
+LEASE_OVER = ("TERMIN", "RELINQ", "EXPIR", "RELQ", "EXP")      # the lease or right-of-way it stands on has ended
 # The Nature Conservancy (Coastal Resilience) and HIFLD Open mirrors were dropped in December 2026: their terms
 # for use on a paid site were never checked (see research/SOURCES.md, "Licences for a paid site").
 RIG_SOURCES = (   # ArcGIS fallback, tried if the download files fail
@@ -29,15 +35,36 @@ def _unzip_text(data):
         name = next(n for n in z.namelist() if not n.endswith("/"))
         return z.read(name).decode("latin-1")
 
-def boem_platforms(bbox):
+def _zip_date(data):
+    """The newest file date inside a zip (when BOEM made the list), as YYYY-MM-DD."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return "%04d-%02d-%02d" % max(i.date_time for i in z.infolist())[:3]
+
+def boem_depths():
+    """{complex id: water depth in feet} from BOEM's Platform Masters file; {} if it can't be read."""
+    try:
+        out = {}
+        for l in _unzip_text(get_bytes(BOEM_MASTER_FILE)).splitlines():   # complex id 1-8, water depth 51-55
+            ft = fnum(l[50:55].strip())
+            if ft and ft > 0:
+                out[l[:8].strip()] = int(ft)
+        return out
+    except Exception as e:
+        log.warning("BOEM platform depths unreadable: %s", e)
+        return {}
+
+def boem_platforms(bbox, info=None):
     """Platforms still standing, from BOEM's fixed-width Platform Locations and Platform
     Structures files (column positions from BOEM's field definition pages). Returns
-    [[lat, lon, name], ...] inside bbox, or None if the files couldn't be read."""
+    [[lat, lon, name, depth ft or None, kind (see RIG_KIND), year put in or None, going], ...] inside bbox, or None
+    if the files couldn't be read. going: 1 = the lease it stands on has ended, else 0.
+    info, if given, gets "as_of", the date of BOEM's list."""
     try:
         raw = [get_bytes(u) for u in BOEM_PLATFORM_FILES]
         if not all(raw):
             return None
         loc_txt, stru_txt = (_unzip_text(b) for b in raw)
+        as_of = min(_zip_date(b) for b in raw)
     except (zipfile.BadZipFile, StopIteration, OSError) as e:
         log.warning("BOEM platform files unreadable: %s", e)
         return None
@@ -47,8 +74,8 @@ def boem_platforms(bbox):
         if lon is None or lat is None:
             continue
         loc[(l[3:11].strip(), l[11:14].strip())] = (lat, lon, f"{l[14:16].strip()} {l[16:22].strip()}".strip(), l[22:37].strip())
-    pts = []
-    for l in stru_txt.splitlines():  # complex id 9-16, removal date 44-54, structure no. 82-84
+    pts, depths = [], boem_depths()
+    for l in stru_txt.splitlines():  # complex id 9-16, install date 20-30, removal date 44-54, structure no. 82-84, type 85-89, lease status 129-148
         if len(l) < 84 or l[43:54].strip():
             continue                                               # removed structures
         hit = loc.pop((l[8:16].strip(), l[81:84].strip()), None)
@@ -56,7 +83,12 @@ def boem_platforms(bbox):
             continue
         lat, lon, block, name = hit
         if bbox[0] <= lon <= bbox[2] and bbox[1] <= lat <= bbox[3]:
-            pts.append([round(lat, 4), round(lon, 4), f"{block} {name}".strip()])
+            year = re.search(r"(?:19|20)\d\d$", l[19:30].strip())
+            pts.append([round(lat, 4), round(lon, 4), f"{block} {name}".strip(), depths.get(l[8:16].strip()),
+                        RIG_KIND.get(l[84:89].strip(), "P"), int(year.group()) if year else None,
+                        1 if l[128:148].strip() in LEASE_OVER else 0])
+    if info is not None:
+        info["as_of"] = as_of
     return pts or None
 REEF_SOURCES = (   # (url, label, filter to the Louisiana box?)
     ("https://gis.ngdc.noaa.gov/arcgis/rest/services/NMSP/FGB/MapServer/23", "LDWF artificial reefs (via NOAA)", False),
@@ -466,12 +498,19 @@ def nearby_structure(results, reefs_path=REEFS, habitat_path=HABITAT, rigs_path=
             r["structure"] = out
 
 def _rigs(now, rigs_path, bbox, stale):
-    if not stale(rigs_path):
+    try:
+        with open(rigs_path) as fh:
+            old_rows = json.load(fh).get("v") != RIGS_V
+    except (OSError, ValueError, AttributeError):
+        old_rows = True
+    if not old_rows and not stale(rigs_path):
         return
-    pts = boem_platforms(bbox)
+    info = {}
+    pts = boem_platforms(bbox, info)
     if pts:
         with open(rigs_path, "w") as fh:
-            json.dump({"generated": now.isoformat(), "source": "BOEM platform structures (data.boem.gov)", "rigs": pts}, fh,
+            json.dump({"generated": now.isoformat(), "v": RIGS_V, "as_of": info.get("as_of"),
+                       "source": "BOEM platform structures (data.boem.gov)", "rigs": pts}, fh,
                       separators=(",", ":"))
         log.info("rigs.json: %d platforms from BOEM download files", len(pts))
         return
@@ -493,7 +532,7 @@ def _rigs(now, rigs_path, bbox, stale):
                                               "PLATFORM_", "COMPLEX_ID_NUM", "complex_id") if p.get(k)), "")
             pts.append([round(ll[0], 4), round(ll[1], 4), name])
         with open(rigs_path, "w") as fh:
-            json.dump({"generated": now.isoformat(), "source": "BOEM/BSEE OCS platforms", "rigs": pts}, fh,
+            json.dump({"generated": now.isoformat(), "v": RIGS_V, "source": "BOEM/BSEE OCS platforms", "rigs": pts}, fh,
                       separators=(",", ":"))
         log.info("rigs.json: %d platforms", len(pts))
     else:
