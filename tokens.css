@@ -270,8 +270,9 @@ html.boat:root:root:not([data-theme="dark"]){--st0:#2b343c;--st1:#0f5680;--st2:#
  --ac:var(--accent);--onac:var(--on-accent);--g:var(--go);--y:var(--caution);--o:var(--caution);--r:var(--nogo);--track:var(--surface-3);
  --good-bg:var(--go-bg);--bad-bg:var(--nogo-bg);--pinedge:var(--pin-ring);--mapbg:var(--map-bg);--sys:var(--font-ui)}
 
-/* ---- the marsh map's ground colours and place names (MarshLayer in app.js) ---- */
-:root:root:root{--m-water:#bdd4d8; --m-marsh:#c6cf9b; --m-swamp:#9db48b; --m-land:#eff0e6; --m-town:#dcd8cc; --m-road:#fff; --m-shore:#97b5ba; --m-ink:#33463f; --m-wink:#3d6a75;}
-@media (prefers-color-scheme: dark){:root:root:root:not([data-theme="light"]){--m-water:#16323a; --m-marsh:#39452a; --m-swamp:#22382a; --m-land:#1b2621; --m-town:#2c3530; --m-road:#4a564f; --m-shore:#0f242a; --m-ink:#c3d0c6; --m-wink:#8fb6bf;}}
-:root:root:root[data-theme="dark"]{--m-water:#16323a; --m-marsh:#39452a; --m-swamp:#22382a; --m-land:#1b2621; --m-town:#2c3530; --m-road:#4a564f; --m-shore:#0f242a; --m-ink:#c3d0c6; --m-wink:#8fb6bf;}
-html.boat:root:root:not([data-theme="dark"]){--m-water:#bdd4d8; --m-marsh:#c6cf9b; --m-swamp:#9db48b; --m-land:#f4f5ee; --m-town:#d5d0c2; --m-road:#fff; --m-shore:#6f979e; --m-ink:#000; --m-wink:#0f4653;}
+/* ---- the marsh map's ground colours and place names (MarshLayer in app.js). shore: the line round water, edge: the
+   lighter water along it (a look, not a depth), rim: the line each side of a road ---- */
+:root:root:root{--m-water:#b5d3dd; --m-marsh:#c8d09b; --m-swamp:#94b184; --m-land:#f3f1e5; --m-town:#dcd3c8; --m-road:#fff; --m-shore:#4d7f8a; --m-edge:#cbe2e7; --m-rim:#b0a793; --m-beach:#f4e2b0; --m-flat:#cdc7a6; --m-ink:#33463f; --m-wink:#2f6273;}
+@media (prefers-color-scheme: dark){:root:root:root:not([data-theme="light"]){--m-water:#122c39; --m-marsh:#3d5036; --m-swamp:#213a2c; --m-land:#272d2a; --m-town:#3b3f3d; --m-road:#77817a; --m-shore:#7f9a78; --m-edge:#1b3d4b; --m-rim:#161c1c; --m-beach:#5b5335; --m-flat:#45442f; --m-ink:#c3d0c6; --m-wink:#8fb6bf;}}
+:root:root:root[data-theme="dark"]{--m-water:#122c39; --m-marsh:#3d5036; --m-swamp:#213a2c; --m-land:#272d2a; --m-town:#3b3f3d; --m-road:#77817a; --m-shore:#7f9a78; --m-edge:#1b3d4b; --m-rim:#161c1c; --m-beach:#5b5335; --m-flat:#45442f; --m-ink:#c3d0c6; --m-wink:#8fb6bf;}
+html.boat:root:root:not([data-theme="dark"]){--m-water:#a8d0e0; --m-marsh:#c9cf88; --m-swamp:#87a872; --m-land:#fbf8ec; --m-town:#d2c8b6; --m-road:#fff; --m-shore:#1d4f5e; --m-edge:#c6e3ec; --m-rim:#6f6855; --m-beach:#f6dc96; --m-flat:#cbc294; --m-ink:#000; --m-wink:#0a3d4d;}

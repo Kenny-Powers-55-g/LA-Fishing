@@ -440,7 +440,7 @@ async function drawSst(cv,{x,y,z},S){if(!S)return;
  const zz=Math.min(z,SST_Z),k=2**(z-zz),n=2**zz,wrap=v=>((v%n)+n)%n,X0=x*256/k,Y0=y*256/k,span=256/k,get={};
  const tx0=Math.floor((X0-1)/256),tx1=Math.floor((X0+span)/256),ty0=Math.floor((Y0-1)/256),ty1=Math.floor((Y0+span)/256),xs=k>1?[tx0,tx1]:[x],ys=k>1?[ty0,ty1]:[y],jobs=[];
  for(const b of new Set(ys))for(const a of new Set(xs))if(b>=0&&b<n)jobs.push(sstTile(S.date,zz,wrap(a),b).then(d=>{get[a+"/"+b]=d}));
- const mask=MAP.getContainer().classList.contains("base-marsh")?marshIndex().then(ix=>{const s=marshSrc(ix,{x,y,z},false);return s&&s.name?marshTile(s.name).then(d=>({s,d})):null}).catch(()=>null):null;
+ const mask=MAP.getContainer().classList.contains("base-marsh")?marshMask({x,y,z},false):null;
  await Promise.all(jobs);const M=await mask,at=(a,b)=>{const d=get[(a>>8)+"/"+(b>>8)];return d?d[(b&255)*256+(a&255)]:NaN};
  const g=cv.getContext("2d"),im=g.createImageData(256,256),o=im.data,lut=S.scale.lut;
  let mR,mx,my;if(M){mR=512/M.s.k;mx=(x-M.s.x*M.s.k)*mR;my=(y-M.s.y*M.s.k)*mR}
@@ -559,7 +559,7 @@ async function chlPatch(ps,c){
  return{a,n,f:w/256,ox:c.x*w-x0,oy:c.y*w-y0}}
 const ChlLayer=typeof L!=="undefined"&&L.GridLayer.extend({
  createTile(c,done){const el=document.createElement("canvas");el.width=el.height=256;
-  Promise.all([chlPatch(this.options.passes,c),marshIndex().then(ix=>{const s=marshSrc(ix,c,false);return s&&s.name?marshTile(s.name).then(d=>({s,d})):null}).catch(()=>null)])
+  Promise.all([chlPatch(this.options.passes,c),marshMask(c,false)])
    .then(([t,land])=>{this.paint(el,t,c,land);done(null,el)},e=>done(e,el));return el},
  // smooth between the satellite's mile-wide pixels, and only on water: our own map says what's marsh and land
  paint(el,t,c,land){const g=el.getContext("2d"),im=g.createImageData(256,256),o=im.data,{a,n,f,ox,oy}=t;
@@ -658,41 +658,177 @@ const NoaaChart=HAS_L&&L.TileLayer.extend({
   this._say=L.control({position:"topleft"});this._say.onAdd=()=>{const d=L.DomUtil.create("div","chart-say");d.setAttribute("role","status");d.textContent=tx;setTimeout(()=>d.remove(),9000);return d};this._say.addTo(m)}   // then it gets out of the way of the pins; the Layers panel keeps the note
 });
 // NOAA NCEI bathymetry (ETOPO 2022 plus high-resolution coastal surveys) as colored shaded relief
-// ---- OceanCast's own map: water, marsh, swamp, high ground, towns and main roads, from public-domain land cover
-// (USGS NLCD 2021) and Census roads, built once by scripts/marshmap_build.py. A tile says what each pixel is, not what
-// colour it is, so the page draws it in its own light, dark or sun colours and keeps the shore smooth when zoomed in. ----
-const MARSH_DIR="marsh/",MARSH_KINDS=["water","marsh","swamp","land","town","road"];
-let MARSH_IX=null;const MARSH_C=new Map();
-const marshIndex=()=>MARSH_IX||(MARSH_IX=fetch(MARSH_DIR+"index.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{d.set={};for(const z in d.have)d.set[z]=new Set(d.have[z].split(" "));return d}).catch(e=>{MARSH_IX=null;throw e}));
-// The stored tile for z/x/y: its name, "" for open water, or null where that zoom isn't covered
-function marshHas(ix,z,x,y){if(z<ix.zmin||z>ix.zmax)return null;if(ix.set[z].has(x+"/"+y))return z+"/"+x+"/"+y;
- if(z<9)return"";const n=2**z,lon=v=>v/n*360-180,lat=v=>Math.atan(Math.sinh(Math.PI*(1-2*v/n)))*180/Math.PI,[w,s,e,t]=ix.core;
+// ---- OceanCast's own map: water, marsh, swamp, high ground, towns and main roads, from public-domain land cover and
+// Census roads, built once by scripts/marshmap_build.py. A tile says what each pixel is, not what colour it is, so the
+// page draws it in its own light, dark or sun colours, with a smooth shore at any zoom. ----
+const MARSH_DIR="marsh/",MARSH_KINDS=["water","marsh","swamp","land","town","road"],MARSH_KEEP=72;   // tiles kept in memory, 256 KB each
+let MARSH_IX=null,MARSH_NOW=null;const MARSH_C=new Map();
+const marshRead=d=>{d.set={};d.calm={};for(const[k,o]of[["have",d.set],["sparse",d.calm]])for(const z in d[k]||{})o[z]=new Set(d[k][z].split(" "));d.ext=d.ext||"png";return d};
+const marshIndex=()=>MARSH_IX||(MARSH_IX=fetch(MARSH_DIR+"index.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{MARSH_PAL=null;return MARSH_NOW=marshRead(d)}).catch(e=>{MARSH_IX=null;throw e}));
+// The stored tile for z/x/y: its name, "" for open water, or null where that zoom isn't covered. From zoom 12 only places
+// with more to show have a tile, and the all-water ones are listed too: in neither list means the wider tile says it all.
+function marshHas(ix,z,x,y){if(z<ix.zmin||z>ix.zmax)return null;const k=x+"/"+y;if(ix.set[z]&&ix.set[z].has(k))return z+"/"+k;
+ if(z<9)return"";if(z>11||ix.calm[z])return ix.calm[z]&&ix.calm[z].has(k)?"":null;
+ const n=2**z,lon=v=>v/n*360-180,lat=v=>Math.atan(Math.sinh(Math.PI*(1-2*v/n)))*180/Math.PI,[w,s,e,t]=ix.core;
  return lon(x)>=w&&lon(x+1)<=e&&lat(y+1)>=s&&lat(y)<=t?"":null}
+// The tile to draw map square c from: the sharpest there is, or the next wider one. top: no sharper than this zoom
+const marshSrc=(ix,c,sharp,top=99)=>{for(let z=Math.min(ix.zmax,top,Math.max(ix.zmin,c.z-(sharp?0:1)));z>=ix.zmin;z--){const k=2**(c.z-z),x=Math.floor(c.x/k),y=Math.floor(c.y/k),name=marshHas(ix,z,x,y);if(name!=null)return{name,z,x,y,k}}return null};
+const marshUrl=(ix,name)=>MARSH_DIR+name+"."+ix.ext;
+// One tile's pixels as kinds. Asked for twice before giving up (a phone's signal drops in and out); a failed one isn't kept.
+let MARSH_CV=null;const MARSH_OF=new Uint8Array(256).map((_,i)=>Math.min(7,Math.round(i/30)));
+function marshDecode(im){if(!MARSH_CV){MARSH_CV=document.createElement("canvas");MARSH_CV.width=MARSH_CV.height=512}
+ const g=MARSH_CV.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0);
+ const d=new Uint32Array(g.getImageData(0,0,512,512).data.buffer),o=new Uint8Array(512*512);for(let i=0;i<o.length;i++)o[i]=MARSH_OF[d[i]&255];return o}
 function marshTile(name){let p=MARSH_C.get(name);if(p){MARSH_C.delete(name);MARSH_C.set(name,p);return p}
- p=new Promise((ok,no)=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=512;const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0);
-   const d=g.getImageData(0,0,512,512).data,o=new Uint8Array(512*512);for(let i=0;i<o.length;i++)o[i]=Math.min(5,Math.round(d[i*4]/30));ok(o)};
-  im.onerror=()=>{MARSH_C.delete(name);no(new Error("tile"))};im.src=MARSH_DIR+name+".png"});
- MARSH_C.set(name,p);if(MARSH_C.size>48)MARSH_C.delete(MARSH_C.keys().next().value);return p}
+ p=new Promise((ok,no)=>{const ask=left=>{const im=new Image();im.onload=()=>{try{ok(p.d=marshDecode(im))}catch(e){no(e)}};
+   im.onerror=()=>{if(left&&navigator.onLine!==false)setTimeout(ask,700,left-1);else no(new Error("tile"))};im.src=marshUrl(MARSH_NOW,name)};ask(1)});
+ p.then(()=>marshMend(name),()=>{MARSH_C.delete(name)});
+ MARSH_C.set(name,p);if(MARSH_C.size>MARSH_KEEP)MARSH_C.delete(MARSH_C.keys().next().value);return p}
+// What to draw square c from, falling back to wider tiles when one can't be had (late: a sharper one is wanted). d null: open water
+async function marshGet(c,sharp){const ix=await marshIndex();let s=marshSrc(ix,c,sharp),late=false;
+ while(s&&s.name){try{return{s,d:await marshTile(s.name),late}}catch(e){late=true;s=s.z>ix.zmin?marshSrc(ix,c,sharp,s.z-1):null}}
+ if(!s&&late)throw new Error("tile");return{s,d:null,late}}
+// The same for layers that only need to know what's water: null if it can't be had, or it's all water
+const marshMask=(c,sharp)=>marshGet(c,sharp).then(r=>r.d?r:null).catch(()=>null);
 let MARSH_PAL=null;
 const marshPal=()=>{if(MARSH_PAL)return MARSH_PAL;const s=getComputedStyle(document.documentElement);
- return MARSH_PAL=MARSH_KINDS.map(k=>{let h=s.getPropertyValue("--m-"+k).trim().slice(1);if(h.length===3)h=[...h].map(x=>x+x).join("");return[0,2,4].map(i=>parseInt(h.slice(i,i+2),16))})};
-const marshSrc=(ix,c,sharp)=>{for(let z=Math.min(ix.zmax,Math.max(ix.zmin,c.z-(sharp?0:1)));z>=ix.zmin;z--){const k=2**(c.z-z),x=Math.floor(c.x/k),y=Math.floor(c.y/k),name=marshHas(ix,z,x,y);if(name!=null)return{name,z,x,y,k}}return null};
+ const rgb=(k,alt)=>{let h=s.getPropertyValue("--m-"+k).trim().slice(1);if(!h)return rgb(alt||"land");if(h.length===3)h=[...h].map(x=>x+x).join("");return[0,2,4].map(i=>parseInt(h.slice(i,i+2),16))};
+ const P=((MARSH_NOW&&MARSH_NOW.kinds)||MARSH_KINDS).map(k=>rgb(/beach|sand/.test(k)?"beach":/flat|mud/.test(k)?"flat":k));while(P.length<8)P.push(rgb("land"));
+ P.shore=rgb("shore");P.edge=rgb("edge","water");P.rim=rgb("rim");P.u32=Uint32Array.from(P,([r,g,b])=>(255<<24|b<<16|g<<8|r)>>>0);return MARSH_PAL=P};
+// Drawing goes in turns of about 10 ms, so the map keeps moving under a finger while a screenful of tiles is drawn
+const MARSH_Q=[];let MARSH_RUN=false;
+const marshTurn=f=>{MARSH_Q.push(f);if(MARSH_RUN)return;MARSH_RUN=true;
+ const run=()=>{const t=performance.now();while(MARSH_Q.length&&performance.now()-t<10)try{MARSH_Q.shift()()}catch(e){console.error(e)}
+  if(MARSH_Q.length)setTimeout(run);else MARSH_RUN=false};setTimeout(run)};
+// A shore that crosses into the next tile needs a few of that tile's pixels to line up. Nothing is downloaded for it: if
+// the next tile isn't here yet, the edge is drawn without it, and the strip along it is drawn again when it comes.
+const MARSH_GAP=new Map();
+function marshMend(name){const S=MARSH_GAP.get(name);if(!S)return;MARSH_GAP.delete(name);
+ for(const[el,a]of S)marshTurn(()=>{if(!el._gone&&el._src===a.s){MarshLayer.prototype.paint(el,a.s,a.d,a.c,a.N,{box:a.box})}})}
+const MARSH_M=8,MARSH_BUF={};   // source pixels taken from round about, and working memory used again for every tile
+const marshBuf=n=>{if(!(MARSH_BUF.n>=n)){const m=MARSH_BUF;m.n=n;for(const k of["K","S","B"])m[k]=new Uint8Array(n);for(const k of["K","S","B"])m[k+4]=new Uint32Array(m[k].buffer);m.F=new Float32Array(n);m.R=new Float32Array(n);m.T=new Float32Array(n);m.L=new Int32Array(n);m.Q=new Int32Array(n)}return MARSH_BUF};
+// Kinds for a w x h block of tile s starting at x0,y0 (which may be outside it), the rest from its neighbours.
+// Returns the neighbours that aren't here yet, as [name, dx, dy].
+function marshBlock(K,s,d,x0,y0,w,h){const gap=[];
+ for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){
+  const X0=Math.max(x0,dx*512),X1=Math.min(x0+w,dx*512+512),Y0=Math.max(y0,dy*512),Y1=Math.min(y0+h,dy*512+512);if(X0>=X1||Y0>=Y1)continue;
+  let t=d,k=1,ax=dx*512,ay=dy*512;
+  if(dx||dy){const n=MARSH_NOW?marshHas(MARSH_NOW,s.z,s.x+dx,s.y+dy):"";t=null;
+   if(n){const p=MARSH_C.get(n);if(p&&p.d)t=p.d;else gap.push([n,dx,dy])}
+   else if(n===""){for(let y=Y0;y<Y1;y++)K.fill(0,(y-y0)*w+X0-x0,(y-y0)*w+X1-x0);continue}
+   else{const q=marshSrc(MARSH_NOW,{z:s.z,x:s.x+dx,y:s.y+dy},true),p=q&&q.name&&MARSH_C.get(q.name);   // only a wider tile there
+    if(p&&p.d){t=p.d;k=q.k;ax=(q.x*k-s.x)*512;ay=(q.y*k-s.y)*512}}}
+  for(let y=Y0;y<Y1;y++){const o=(y-y0)*w-x0;
+   if(t&&k===1){const r=(y-ay)*512-ax;K.set(t.subarray(r+X0,r+X1),o+X0)}
+   else if(t){const r=(y-ay)/k|0;for(let x=X0;x<X1;x++)K[o+x]=t[r*512+((x-ax)/k|0)]}
+   else{const r=(y<0?0:y>511?511:y)*512;for(let x=X0;x<X1;x++)K[o+x]=d[r+(x<0?0:x>511?511:x)]}}}
+ return gap}
+// A smooth field from a yes/no picture: each listed pixel becomes the average of those round it, a few times over, but
+// never crosses over, so edges lose their steps while a cut or pond one pixel wide is never closed. up, dn: how far
+// from the edge a yes and a no pixel stay; yes gets more, so narrow cuts that touch at a corner join up. Roads have no such
+// limits (up under 0): they come out as even ribbons.
+function marshSmooth(F,T,L,n,w,it,up,dn){
+ for(;it;it--){for(let j=0;j<n;j++){const i=L[j],u=i-w,v=i+w;T[j]=(4*F[i]+2*(F[i-1]+F[i+1]+F[u]+F[v])+F[u-1]+F[u+1]+F[v-1]+F[v+1])*.0625}
+  for(let j=0;j<n;j++){const i=L[j],t=T[j];F[i]=F[i]>0?(t>up?t:up):(t<-dn?t:-dn)}}
+ if(up>0)for(let j=0;j<n;j++){const i=L[j],v=i+w;if(F[i]<=0)continue;      // two yes pixels touching only at a corner: open the way between them
+  if(F[v+1]>0&&F[i+1]<0&&F[v]<0){if(F[i+1]<-dn)F[i+1]=-dn;if(F[v]<-dn)F[v]=-dn}
+  if(F[v-1]>0&&F[i-1]<0&&F[v]<0){if(F[i-1]<-dn)F[i-1]=-dn;if(F[v]<-dn)F[v]=-dn}}}
+const MARSH_SH=new Float64Array(8);
+// Finished colours for a shore pixel: ground kind (or 8 + the ground beside a water pixel) and how much of what's round it is water
+let MARSH_SHADES=null;
+function marshShades(P,lw,la){const key=lw+"/"+la;if(MARSH_SHADES&&MARSH_SHADES.P===P&&MARSH_SHADES.key===key)return MARSH_SHADES;
+ const a=new Uint32Array(16*17),w=new Uint8Array(34),c1=v=>v<0?0:v>1?1:v;
+ for(let k=1;k<16;k++)for(let q=0;q<17;q++){const wat=k>7,g=P[wat?k-8:k]||P[3],F=q/8-1,D=wat?Math.max(.2,F):Math.min(-.1,F),cv=c1(D+.5),l=c1(D+lw+.5)*la*(q<9?1:1.72-q*.08);   // less line on a scrap of marsh, so it keeps its own colour
+  const[r,gg,b]=[0,1,2].map(m=>{const v=g[m]+(P.shore[m]-g[m])*l;return v+(P[0][m]-v)*cv});a[k*17+q]=(255<<24|b<<16|gg<<8|r)>>>0;w[(wat?17:0)+q]=cv*255}
+ return MARSH_SHADES={P,key,a,w}}
 const MarshLayer=HAS_L&&L.GridLayer.extend({
- createTile(c,done){const sharp=(window.devicePixelRatio||1)>1.4,N=sharp?512:256,el=document.createElement("canvas");el.width=el.height=N;
-  marshIndex().then(ix=>{const s=marshSrc(ix,c,sharp);if(!s||!s.name)return[s,null];return marshTile(s.name).then(d=>[s,d])}).then(([s,d])=>{this.paint(el,s,d,c,N);done(null,el)},e=>done(e,el));return el},
- paint(el,s,d,c,N){const P=marshPal(),g=el.getContext("2d");if(!d){g.fillStyle=`rgb(${P[0]})`;g.fillRect(0,0,N,N);return}
-  const R=512/s.k,ox=(c.x-s.x*s.k)*R,oy=(c.y-s.y*s.k)*R,im=g.createImageData(N,N),o=im.data,f=R/N;let i=0;
-  if(f>=1){for(let y=0;y<N;y++)for(let x=0;x<N;x++){const p=P[d[(oy+Math.floor(y*f))*512+ox+Math.floor(x*f)]];o[i++]=p[0];o[i++]=p[1];o[i++]=p[2];o[i++]=255}}
-  else{const q=v=>v<0?0:v>511?511:v,w4=[0,0,0,0],k4=[0,0,0,0];
-   for(let y=0;y<N;y++){const sy=oy+(y+.5)*f-.5,y0=Math.floor(sy),ty=sy-y0,r0=q(y0)*512,r1=q(y0+1)*512;
-    for(let x=0;x<N;x++){const sx=ox+(x+.5)*f-.5,x0=Math.floor(sx),tx=sx-x0,a=q(x0),b=q(x0+1);
-     k4[0]=d[r0+a];k4[1]=d[r0+b];k4[2]=d[r1+a];k4[3]=d[r1+b];let p=P[k4[0]];
-     if(k4[0]===k4[1]&&k4[0]===k4[2]&&k4[0]===k4[3]){o[i++]=p[0];o[i++]=p[1];o[i++]=p[2];o[i++]=255;continue}
-     w4[0]=(1-tx)*(1-ty);w4[1]=tx*(1-ty);w4[2]=(1-tx)*ty;w4[3]=tx*ty;
-     // each kind's share of the four pixels around this point, sharpened: a clean edge, not a blur
-     let t=0,cr=0,cg=0,cb=0;for(let m=0;m<4;m++){let dup=false;for(let n=0;n<m;n++)if(k4[n]===k4[m])dup=true;if(dup)continue;let w=0;for(let n=m;n<4;n++)if(k4[n]===k4[m])w+=w4[n];if(k4[m]===5)w*=1.5;w=w**5;p=P[k4[m]];t+=w;cr+=w*p[0];cg+=w*p[1];cb+=w*p[2]}
-     o[i++]=cr/t;o[i++]=cg/t;o[i++]=cb/t;o[i++]=255}}}
-  g.putImageData(im,0,0)}});
+ initialize(o){L.GridLayer.prototype.initialize.call(this,o);this.on("tileunload",e=>{const t=e.tile;t._gone=true;for(const n of t._gaps||[]){const S=MARSH_GAP.get(n);if(S){S.delete(t);if(!S.size)MARSH_GAP.delete(n)}}})},
+ createTile(c,done){const sharp=(window.devicePixelRatio||1)>1.4,N=sharp?512:256,el=document.createElement("canvas");el.width=el.height=N;this.fill(el,c,sharp).then(()=>done(null,el),e=>done(e,el));return el},
+ fill(el,c,sharp){const N=el.width;return marshGet(c,sharp).then(({s,d,late})=>new Promise(ok=>marshTurn(()=>{if(!el._gone){el._src=s;const gap=this.paint(el,s,d,c,N);
+   if(gap)for(const[n,dx,dy]of gap){const m=Math.ceil((MARSH_M+1)*N*s.k/512),box=[dx>0?N-m:0,dy>0?N-m:0,dx<0?m:N,dy<0?m:N].map(v=>v<0?0:v>N?N:v);   // the strip on that side
+    if(!MARSH_GAP.has(n))MARSH_GAP.set(n,new Map());MARSH_GAP.get(n).set(el,{s,d,c,N,box});(el._gaps=el._gaps||[]).push(n)}
+   if(late)this.again(el,c,sharp)}ok()}))).catch(e=>{if(!el._gone)this.again(el,c,sharp);throw e})},
+ // A wider tile is standing in, or the square is empty (Leaflet hides one that failed): try for the sharp one when the signal's back
+ again(el,c,sharp){if((el._tries=(el._tries||0)+1)>6)return;this._late=this._late||new Map();this._late.set(el,[c,sharp]);if(this._tm)return;
+  const go=()=>{clearTimeout(this._tm);removeEventListener("online",go);this._tm=null;const L=this._late;this._late=new Map();if(this._map)for(const[e,a]of L)if(!e._gone)this.fill(e,...a).then(()=>e.classList.add("leaflet-tile-loaded"),()=>{})};
+  this._tm=setTimeout(go,30000);addEventListener("online",go)},
+ // Draw tile c (N px) from stored tile s. o.box: only that part. o.wet: filled with how much of each pixel is open water, 0 to 255
+ paint(el,s,d,c,N,{box,wet}={}){const P=marshPal(),g=el.getContext("2d");
+  if(!d){g.fillStyle=`rgb(${P[0]})`;g.fillRect(0,0,N,N);if(wet)wet.fill(255);return null}
+  const f=512/s.k/N,[bx,by,ex,ey]=box||[0,0,N,N],bw=ex-bx,bh=ey-by,ox=(c.x-s.x*s.k)*512/s.k+bx*f,oy=(c.y-s.y*s.k)*512/s.k+by*f;
+  const x0=Math.floor((ox-.5-MARSH_M)/4)*4,y0=Math.floor(oy-.5)-MARSH_M,w=Math.ceil((bw*f+2*MARSH_M+6)/4)*4,h=Math.ceil(bh*f)+2*MARSH_M+2,n=w*h;
+  const{K,S,B,F,R,T,L,Q,K4,S4,B4}=marshBuf(n),gap=marshBlock(K,s,d,x0,y0,w,h),RD=((MARSH_NOW&&MARSH_NOW.kinds)||MARSH_KINDS).indexOf("road"),it=3;
+  // x0 and w are in fours, so a pixel always falls in the same group of four (used below) whichever drawing it's in
+  // 1. Take the roads out: what's under a road is whatever is beside it, so a bridge crosses open water
+  S4.set(K4.subarray(0,n/4));B4.fill(0,0,n/4);let nq=0,nr=0;
+  for(let i=K.indexOf(RD);i>=0&&i<n;i=K.indexOf(RD,i+1))Q[nq++]=i;
+  if(nq){for(let pass=0,left=nq;left&&pass<5;pass++){let m=0;
+    for(let j=0;j<left;j++){const i=Q[j],x=i%w;let a=0,b=0,ka=0;if(x&&x<w-1&&i>=w&&i<n-w)for(const q of[i-1,i+1,i-w,i+w,i-w-1,i-w+1,i+w-1,i+w+1]){const k=S[q];if(k===RD)continue;if(k===0)a++;else{b++;ka=Math.max(ka,k)}}
+     T[j]=a+b?a>b?0:ka:RD}
+    for(let j=0;j<left;j++){const i=Q[j];if(T[j]===RD)Q[m++]=i;else S[i]=T[j]}left=m}
+   nq=0;R.fill(-1,0,n);const rr=f<1?3:1;for(let i=K.indexOf(RD);i>=0&&i<n;i=K.indexOf(RD,i+1)){R[i]=1;if(S[i]===RD)S[i]=3;const x=i%w;if(x&&x<w-1&&i>=w&&i<n-w)for(let v=-rr;v<=rr;v++)for(let u=-rr;u<=rr;u++){const q=i+v*w+u,X=q%w;if(q<0||q>=n||B[q]&2)continue;B[q]|=2;if(X&&X<w-1&&q>=w&&q<n-w)Q[nr++]=q}}}
+  // 2. Colours and widths
+  const im=g.createImageData(bw,bh),o=new Uint32Array(im.data.buffer),U=P.u32,u=N/256,near=Math.max(0,Math.min(1,(c.z-8)/5));
+  const lw=(.2+.45*near)*u,la=.22+.68*near,rw=(c.z>=13?.35*u:c.z<9?-.2:0)-(f<.2?.85/f:f<1?Math.min(.6/f,1/f-1):0),cw=c.z>=11?.7*u:0,[p0,p1,p2]=P[0],[s0,s1,s2]=P.shore,[r0,r1,r2]=P[RD],[c0,c1,c2]=P.rim,[e0,e1,e2]=P.edge,W=MARSH_SH;
+  // 3. Stored pixel for drawn pixel (most of the map): no fields needed. How much water is round a shore pixel (0 to 16,
+  // nearer ones counting more) softens its steps and draws the shore line, from a small table of finished colours.
+  if(f===1){const A=marshShades(P,lw,la),r0=ox-x0,c0=oy-y0,w4=w>>2,mixed=(i,k)=>{   // a corner between two kinds of ground takes some of the other
+     let m=0,q=0;for(const e of[S[i-1],S[i+1],S[i-w],S[i+w]])if(e&&e!==k){m++;q=e}if(m<2)return U[k];const a=P[k],b=P[q],t=m>2?.6:.35;return(255<<24|(a[2]+(b[2]-a[2])*t)<<16|(a[1]+(b[1]-a[1])*t)<<8|(a[0]+(b[0]-a[0])*t))>>>0};
+   for(let y=0,z=0;y<bh;y++){let i=(y+c0)*w+r0,at=-1,l=0,m=0;const e=i+bw;
+    while(i<e){
+     if(!(i&3)){let a=i>>2,v=S4[a];if(v===(v&255)*0x1010101&&v===S4[a-w4]&&v===S4[a+w4]&&v===S4[a-1]&&v===S4[a+1]){const q=U[v&255],m=v?0:255;
+       do{o[z]=q;o[z+1]=q;o[z+2]=q;o[z+3]=q;if(wet)wet.fill(m,z,z+4);z+=4;i+=4;a++}while(i+4<=e&&v===S4[a-w4]&&v===S4[a+w4]&&v===S4[a+1]);
+       if(i>e){z-=i-e;i=e}continue}}
+     const k=S[i];if(at!==i){l=(S[i-w-1]?0:1)+(S[i-1]?0:2)+(S[i+w-1]?0:1);m=(S[i-w]?0:1)+(k?0:2)+(S[i+w]?0:1)}   // the columns of three pixels slide along
+     const r=(S[i-w+1]?0:1)+(S[i+1]?0:2)+(S[i+w+1]?0:1),q=l+2*m+r;l=m;m=r;at=i+1;
+     if(k)o[z]=q?A.a[k*17+q]:k===S[i-1]&&k===S[i+1]&&k===S[i-w]&&k===S[i+w]?U[k]:mixed(i,k);
+     else o[z]=q>15?U[0]:A.a[(8+(S[i-1]||S[i+1]||S[i-w]||S[i+w]||S[i-w-1]||S[i-w+1]||S[i+w-1]||S[i+w+1]))*17+q];
+     if(wet)wet[z]=A.w[(k?0:17)+q];
+     z++;i++}}
+   for(let j=0;j<nr;j++){const i=Q[j],x=i%w-r0,y=(i/w|0)-c0;if(x<0||y<0||x>=bw||y>=bh)continue;
+    const k=K[i]===RD,D=(k?1.2:0)+(2*(R[i-1]+R[i+1]+R[i-w]+R[i+w])+R[i-w-1]+R[i-w+1]+R[i+w-1]+R[i+w+1]+12)/24-1.2,z=y*bw+x;   // D: how far inside the road, roughly
+    const a=Math.max(0,Math.min(1,D+.5+rw)),b=cw?Math.max(a,Math.min(1,D+.5+rw+cw)):a,t=o[z];if(b<=0)continue;
+    const m=(s,cs,r)=>{let v=t>>>s&255;v+=(cs-v)*b;return v+(r-v)*a};
+    o[z]=(255<<24|m(16,P.rim[2],P[RD][2])<<16|m(8,P.rim[1],P[RD][1])<<8|m(0,P.rim[0],P[RD][0]))>>>0;if(wet)wet[z]*=1-b}
+   g.putImageData(im,bx,by);return gap}
+  // 4. Otherwise: find the pixels beside a shore (1) or where two kinds of ground meet (4). Four at a time where nothing changes
+  let nl=0;const w4=w/4;
+  for(let i=0;i<n;i++)F[i]=S[i]?-1:1;
+  for(let y=1;y<h-1;y++){const r=y*w4;for(let j=0;j<w4;j++){const a=r+j,v=S4[a];if(v===S4[a-w4]&&v===S4[a+w4]&&v===S4[a-1]&&v===S4[a+1]&&v===(v&255)*0x1010101)continue;
+    for(let i=Math.max(a*4,y*w+1),e=Math.min(a*4+4,y*w+w-1);i<e;i++){const k=S[i],u=i-w,q=i+w,k1=S[i-1],k2=S[i+1],k3=S[u],k4=S[q],k5=S[u-1],k6=S[u+1],k7=S[q-1],k8=S[q+1];
+     if(k===k1&&k===k2&&k===k3&&k===k4&&k===k5&&k===k6&&k===k7&&k===k8)continue;
+     const wa=k&&k1&&k2&&k3&&k4&&k5&&k6&&k7&&k8;if(!wa){B[i]|=1;L[nl++]=i}
+     const o=k||k1||k2||k3||k4;if((k1&&k1!==o)||(k2&&k2!==o)||(k3&&k3!==o)||(k4&&k4!==o)||(k5&&k5!==o)||(k6&&k6!==o)||(k7&&k7!==o)||(k8&&k8!==o))B[i]|=4}}}
+  marshSmooth(F,T,L,nl,w,it,.3,.16);if(nr)marshSmooth(R,T,Q,nr,w,it,-9,-9);
+  // 5. Colour every pixel. D: how far inside the water, in pixels drawn, so each edge is one pixel soft and no more
+  const far=1.3*f*(lw+.6),E64=new Uint32Array(64);for(let i=0;i<64;i++){const q=(1-i/63)*.6;E64[i]=(255<<24|(p2+(e2-p2)*q)<<16|(p1+(e1-p1)*q)<<8|(p0+(e0-p0)*q))>>>0}   // the lighter water along a shore
+  for(let y=0,z=0;y<bh;y++){const sy=oy+(y+.5)*f-.5-y0,iy=Math.floor(sy),ty=sy-iy,ro=iy*w,yo=(iy+(ty>=.5?1:0))*w;
+   for(let x=0;x<bw;x++,z++){const sx=ox+(x+.5)*f-.5-x0,ix=Math.floor(sx),tx=sx-ix,i=ro+ix,b=B[i]|B[i+1]|B[i+w]|B[i+w+1];
+    if(!b){o[z]=U[S[i]];if(wet)wet[z]=S[i]?0:255;continue}
+    let D=S[i]?-99:99,DR=-99,v=1,cr,cg,cb;
+    if(b&1){let gx,gy;{const A=F[i],C=F[i+1],E=F[i+w],G=F[i+w+1],t=A+(C-A)*tx,m=E+(G-E)*tx;v=t+(m-t)*ty;gx=(C-A)*(1-ty)+(G-E)*ty;gy=m-t}
+     if(v>far||v<-far){   // clear of the edge line: done, unless there's a road or a second kind of ground here
+      if(!(b&2)){if(v>0){o[z]=E64[v*63|0];if(wet)wet[z]=255;continue}const k=S[yo+ix+(tx>=.5?1:0)];if(k&&!(b&4)){o[z]=U[k];if(wet)wet[z]=0;continue}}
+      D=v>0?99:-99}
+     else{const q=Math.sqrt(gx*gx+gy*gy);D=v/(q>.3?q:.3)/f}}
+    if(b&2){let v,gx,gy;{const A=R[i],C=R[i+1],E=R[i+w],G=R[i+w+1],t=A+(C-A)*tx,m=E+(G-E)*tx;v=t+(m-t)*ty+.64;gx=(C-A)*(1-ty)+(G-E)*ty;gy=m-t}
+     const q=Math.sqrt(gx*gx+gy*gy);DR=v/(q>.3?q:.3)/f}
+    const cv=D>.5?1:D<-.5?0:D+.5;
+    if(cv<1){
+     // the ground: each kind's share of the nine pixels round this one, and a clean edge between the top two
+     const j=yo+ix+(tx>=.5?1:0),dx=tx>=.5?tx-1:tx,dy=ty>=.5?ty-1:ty;let k=S[j],k9=0,t=1;
+     if(b&4||!k){const x1=.5*(.5-dx)**2,x2=.75-dx*dx,x3=.5*(.5+dx)**2,y1=.5*(.5-dy)**2,y2=.75-dy*dy,y3=.5*(.5+dy)**2;W.fill(0);
+      W[S[j-w-1]]+=x1*y1;W[S[j-w]]+=x2*y1;W[S[j-w+1]]+=x3*y1;W[S[j-1]]+=x1*y2;W[k]+=x2*y2;W[S[j+1]]+=x3*y2;W[S[j+w-1]]+=x1*y3;W[S[j+w]]+=x2*y3;W[S[j+w+1]]+=x3*y3;
+      let a=0,e=0;k=1;for(let m=1;m<8;m++){const q=W[m];if(q>a){e=a;k9=k;a=q;k=m}else if(q>e){e=q;k9=m}}
+      if(e){t=.5+(a-e)/(a+e)/(3*f);if(t>1)t=1}}
+     const A=P[k];cr=A[0];cg=A[1];cb=A[2];if(t<1){const E=P[k9];cr=E[0]+(cr-E[0])*t;cg=E[1]+(cg-E[1])*t;cb=E[2]+(cb-E[2])*t}
+     let q=D+lw+.5;if(q>0){if(q>1)q=1;q*=la;cr+=(s0-cr)*q;cg+=(s1-cg)*q;cb+=(s2-cb)*q}}
+    if(cv>0){let a0=p0,a1=p1,a2=p2;if(v<1){const q=v>0?(1-v)*.6:.6;a0+=(e0-a0)*q;a1+=(e1-a1)*q;a2+=(e2-a2)*q}
+     if(cv===1){cr=a0;cg=a1;cb=a2}else{cr+=(a0-cr)*cv;cg+=(a1-cg)*cv;cb+=(a2-cb)*cv}}
+    let rc=0;if(DR>-9){let q=cw?DR+rw+cw+.5:0;if(q>0){if(q>1)q=1;rc=q;cr+=(c0-cr)*q;cg+=(c1-cg)*q;cb+=(c2-cb)*q}
+     q=DR+rw+.5;if(q>0){if(q>1)q=1;rc=Math.max(q,rc);cr+=(r0-cr)*q;cg+=(r1-cg)*q;cb+=(r2-cb)*q}}
+    o[z]=(255<<24|(cb+.5)<<16|(cg+.5)<<8|(cr+.5))>>>0;if(wet)wet[z]=cv*(1-rc)*255}}
+  g.putImageData(im,bx,by);return gap}});
 // Names on our map: water in the water's own ink, then the launch towns. Each has the zoom it starts at.
 const MARSH_NAMES=[["Lake Pontchartrain",30.18,-90.1,7],["Barataria Bay",29.37,-89.95,8],["Terrebonne Bay",29.11,-90.58,8],["Atchafalaya Bay",29.4,-91.38,8],["Vermilion Bay",29.72,-91.98,8],["Calcasieu Lake",29.92,-93.28,8],["Breton Sound",29.58,-89.3,7],["Chandeleur Sound",29.95,-89.05,8],["Lake Borgne",30.03,-89.63,9],["Lake Maurepas",30.25,-90.5,9],["Sabine Lake",29.88,-93.85,8],["Grand Lake",29.92,-92.77,9],["White Lake",29.74,-92.52,9],["Lake Salvador",29.73,-90.25,10],["Timbalier Bay",29.1,-90.32,9],["Caillou Bay",29.06,-90.95,10],["Toledo Bend",31.45,-93.7,8],["Gulf",28.3,-91.2,6]];
 const MARSH_TOWN_Z=t=>["New Orleans","Lake Charles","Houma","Baton Rouge","Lafayette","Shreveport","Monroe","Alexandria"].includes(t.n)?7:9;
@@ -707,10 +843,11 @@ function marshFit(){if(!MARSH_LAB)return;const z=MAP.getZoom(),S=MAP.getSize(),k
  for(const k in MK){const m=MK[k],el=m._icon;if(!el||!MAP.hasLayer(m)||el.classList.contains("mini")||el.classList.contains("nv-dot")||el.classList.contains("p-far"))continue;const p=MAP.latLngToContainerPoint(m.getLatLng()),best=el.classList.contains("p-best");kept.push([p.x-(best?62:18),p.y-36,p.x+(best?62:18),p.y+(best?26:2)])}
  MARSH_LAB.eachLayer(m=>{const el=m._icon;if(!el)return;const p=MAP.latLngToContainerPoint(m.getLatLng()),w=el.textContent.length*3.9+4,b=[p.x-w,p.y-9,p.x+w,p.y+9];
   const ok=z>=m._mz&&p.x>-80&&p.y>-20&&p.x<S.x+80&&p.y<S.y+20&&!kept.some(k=>b[0]<k[2]&&b[2]>k[0]&&b[1]<k[3]&&b[3]>k[1]);if(ok)kept.push(b);el.style.visibility=ok?"":"hidden"})}
-// The tiles behind the area on screen, for "Save this area for offline"
-async function marshUrls(b,t,z0,z1){const ix=await marshIndex(),out=new Set([new URL(MARSH_DIR+"index.json",location.href).href]),sharp=(window.devicePixelRatio||1)>1.4;
- for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
-  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const s=marshSrc(ix,{x,y,z},sharp);if(s&&s.name)out.add(new URL(MARSH_DIR+s.name+".png",location.href).href)}}
+// The tiles behind the area on screen, for "Save this area for offline": the zooms asked for, and the few wider ones
+// above them, so zooming out with no signal still shows a map
+async function marshUrls(b,t,z0,z1){const ix=await marshIndex(),at=u=>new URL(u,location.href).href,out=new Set([at(MARSH_DIR+"index.json")]),sharp=(window.devicePixelRatio||1)>1.4;
+ for(let z=ix.zmin;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const s=marshSrc(ix,{x,y,z},sharp||z<z0);if(s&&s.name)out.add(at(marshUrl(ix,s.name)))}}
  return[...out]}
 // ---- Satellite base map: USGS National Map orthoimagery (USDA NAIP aerial photos), public domain, no key.
 // Two sources. The saved tiles are quick but stop at about 8 ft a pixel and are some years old (USGS says 2017-2021).
@@ -822,7 +959,7 @@ const ShadeLayer=HAS_L&&L.GridLayer.extend({
  createTile(c,done){const sharp=(window.devicePixelRatio||1)>1.4,N=sharp?512:256,el=document.createElement("canvas");el.width=el.height=N;this.fill(el,c,N,sharp).then(()=>done(null,el));return el},
  // Land comes from our own map. If NOAA takes over a second, the land is shown while the depths load.
  async fill(el,c,N,sharp){
-  const land=marshIndex().then(ix=>{const s=marshSrc(ix,c,sharp);return s&&s.name?marshTile(s.name).then(d=>({s,d})):null}).catch(()=>null),s=shadeSrc(c);
+  const land=marshMask(c,sharp),s=shadeSrc(c);
   this._wait=(this._wait||0)+1;this._bad=this._bad||new Map();shadeSay(this);
   const got=shadeTile(s).then(h=>{this._bad.delete(el);return h},()=>{this._bad.set(el,[c,N,sharp]);return null})
    .then(async h=>{this.draw(el,c,N,s,h,await land);this._wait--;shadeSay(this)});
@@ -832,15 +969,15 @@ const ShadeLayer=HAS_L&&L.GridLayer.extend({
  draw(el,c,N,s,h,land){
   const P=marshPal(),dark=shadeDark(),lut=shadeLut(dark?"dark":"light"),g=el.getContext("2d",{willReadFrequently:true});
   if(h)el._drawn=1;
-  if(land)MarshLayer.prototype.paint(el,land.s,land.d,c,N);else{g.fillStyle=`rgb(${P[0]})`;g.fillRect(0,0,N,N)}
+  const sea=land?new Uint8Array(N*N):null;   // how much of each pixel is water, by our map's own shore
+  if(land)MarshLayer.prototype.paint(el,land.s,land.d,c,N,{wet:sea});else{g.fillStyle=`rgb(${P[0]})`;g.fillRect(0,0,N,N)}
   if(!h)return;
   const im=g.getImageData(0,0,N,N),o=im.data,S=SHADE_N,D=h.d,H=h.l,f=256/s.k/N,ox=2+(c.x-s.x*s.k)*256/s.k,oy=2+(c.y-s.y*s.k)*256/s.k,V=new Float32Array(N*N),W=new Uint8Array(N*N);
-  const R=land?512/land.s.k:0,lx=land?(c.x-land.s.x*land.s.k)*R:0,ly=land?(c.y-land.s.y*land.s.k)*R:0,lf=R/N,L1=land?land.d:null,far=c.z<9?shadeFar(c,N):null,q=v=>v<0?0:v>511?511:v,sm=dark?.5:.42;
+  const L1=land?land.d:null,far=c.z<9?shadeFar(c,N):null,sm=dark?.5:.42;
   for(let y=0,i=0;y<N;y++){const sy=oy+(y+.5)*f-.5,y0=Math.floor(sy),ty=sy-y0;
    for(let x=0;x<N;x++,i++){const sx=ox+(x+.5)*f-.5,x0=Math.floor(sx),tx=sx-x0,a=y0*S+x0,wa=(1-tx)*(1-ty),wb=tx*(1-ty),wc=(1-tx)*ty,wd=tx*ty;
     const e=D[a]*wa+D[a+1]*wb+D[a+S]*wc+D[a+S+1]*wd;V[i]=e===e?-e*3.28084:-9999;
-    let wet=1;if(L1){const mx=lx+(x+.5)*lf-.5,my=ly+(y+.5)*lf-.5,ax=Math.floor(mx),ay=Math.floor(my),px=mx-ax,py=my-ay,r0=q(ay)*512,r1=q(ay+1)*512,c0=q(ax),c1=q(ax+1);
-      wet=(L1[r0+c0]===0?(1-px)*(1-py):0)+(L1[r0+c1]===0?px*(1-py):0)+(L1[r1+c0]===0?(1-px)*py:0)+(L1[r1+c1]===0?px*py:0);wet=wet<.35?0:wet>.65?1:(wet-.35)/.3}
+    const wet=sea?sea[i]/255:1;
     W[i]=wet*255;if(!wet)continue;
     const k=i*4,ft=V[i];
     // no depth: above the water line. Our map says water there (a lake or marsh pond) unless it stops short of here, then it's land
@@ -1266,13 +1403,14 @@ async function onRiver(lat,lon){return inRiverBox(lat,lon)&&inRings(((await rive
 // What our marsh map has at a point ("water", "marsh", "swamp", "land"...), or null: a tap with no depth says which
 async function marshKindAt(ll){const ix=await marshIndex(),r=ll.lat*Math.PI/180;
  for(let z=ix.zmax;z>=9;z--){const K=2**z,fx=(ll.lng+180)/360*K,fy=(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*K,n=marshHas(ix,z,Math.floor(fx),Math.floor(fy));
-  if(n==null)continue;if(!n)return"water";return MARSH_KINDS[(await marshTile(n))[Math.floor(fy%1*512)*512+Math.floor(fx%1*512)]]}
+  if(n==null)continue;if(!n)return"water";const d=await marshTile(n).catch(()=>null);if(!d)continue;   // not saved and no signal: the next wider one
+  const k=(ix.kinds||MARSH_KINDS)[d[Math.floor(fy%1*512)*512+Math.floor(fx%1*512)]]||"land";return/beach|sand/.test(k)?"beach":/flat|mud/.test(k)?"flat":k}
  return null}
 // A tap with no surveyed depth: what's known, in the same box as a depth. kind: marshKindAt; lake, avg: the nearest
 // spot's name and its published average depth
 function depthNoneText(kind,lake,avg){
- const dry={marsh:"marsh",swamp:"swamp",land:"land",town:"land",road:"land"}[kind];
- if(dry)return{head:`No depth here: this is ${dry}`,src:`On our marsh map, from 2021 land cover. ${dry==="land"?"":"Small ponds and ditches here may not be surveyed. "}Tap open water for a depth.`};
+ const dry={marsh:"marsh",swamp:"swamp",beach:"beach",flat:"a mud flat",land:"land",town:"land",road:"land"}[kind];
+ if(dry)return{head:`No depth here: this is ${dry}`,src:`On our marsh map, from 2021 land cover. ${dry==="land"||dry==="beach"?"":"Small ponds and ditches here may not be surveyed. "}Tap open water for a depth.`};
  return{head:"Depth not known here",src:`We have no survey of the bottom here. ${avg?`${lake} averages about ${avg} ft (published survey). `:""}Go slow and watch your depth finder.`}}
 let DEPTH_TAPN=0;
 async function depthAt(ll){const tap=++DEPTH_TAPN,stale=()=>tap!==DEPTH_TAPN;   // a slow answer never replaces a newer tap's
