@@ -9,7 +9,8 @@ const V = "la-fishing-v137-" + BUILD;
 const DATA_CACHE = "la-fishing-data";           // the latest data files (kept across app versions)
 const CDN_CACHE = "la-fishing-cdn-v2";          // kept across app versions
 const TILE_CACHE = "la-fishing-tiles";          // map areas saved for offline (kept too)
-const MARSH_CACHE = "la-fishing-marsh-1";        // our own map's tiles, kept as they are seen (new number when the map is rebuilt)
+const MARSH_CACHE = "la-fishing-marsh-2";        // our own map's tiles, kept as they are seen (new number when the map is rebuilt)
+const MARSH_MAX = 4000;                          // the most tiles kept there (about 40 MB); past it the oldest go
 const TILE_RE = /^https:\/\/(gis\.charttools\.noaa\.gov|gis\.ngdc\.noaa\.gov|basemap\.nationalmap\.gov)\/.*(\/tile\/|exportImage)/;
 // The app's own files. The deploy stamps every one with BUILD (.github/workflows/update.yml, same list).
 const SET = ["map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "config.js", "count.js", "site.css", "site.js", "forward.js", "board.js", "track.js"];
@@ -56,7 +57,7 @@ self.addEventListener("install", e => {
 // Data saved by an older version (they kept it with the app's files): carried over if nothing newer was saved
 const keepOldData = async old => {
   const to = await caches.open(DATA_CACHE);
-  for (const k of old) { const c = await caches.open(k); for (const q of await c.keys()) if (DATA_RE.test(new URL(q.url).pathname) && !(await to.match(q))) await to.put(q, await c.match(q)); }
+  for (const k of old) { const c = await caches.open(k); for (const q of await c.keys()) if (DATA_RE.test(new URL(q.url).pathname) && !/\/marsh\//.test(q.url) && !(await to.match(q))) await to.put(q, await c.match(q)); }
 };
 self.addEventListener("activate", e => {
   e.waitUntil(
@@ -116,6 +117,22 @@ function networkFirst(req, key, fallback, mark) {
     .then(r => r || saved());
 }
 
+// A file of our own map: the copy kept since the last rebuild, else the network. An area saved for offline before the
+// rebuild still has the older tiles: they're used only when the network has no answer (or none within SLOW_MS).
+let marshPuts = 0;
+async function marshFile(req) {
+  const c = await caches.open(MARSH_CACHE), m = await c.match(req.url);
+  if (m) return m;
+  const net = fetch(new Request(req.url, { cache: "no-cache" })).then(r => {   // not the browser's own copy, which may be from before the rebuild
+    if (r.ok) { c.put(req.url, r.clone()).catch(() => {}); if (++marshPuts % 200 === 0) trimMarsh(c); }
+    return r;
+  });
+  const old = await caches.open(TILE_CACHE).then(t => t.match(req.url));
+  if (!old) return net;
+  return Promise.race([net.then(r => (r.ok ? r : old), () => old), new Promise(res => setTimeout(res, SLOW_MS, old))]);
+}
+const trimMarsh = async c => { const k = await c.keys(); for (const q of k.slice(0, Math.max(0, k.length - MARSH_MAX))) if (!/\.json$/.test(q.url)) await c.delete(q); };
+
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
@@ -139,11 +156,7 @@ self.addEventListener("fetch", e => {
   }
   if (u.origin !== location.origin) return;
   // Our own map's tiles: a saved copy first, and every one seen is kept (small, and they only change when the map is rebuilt)
-  if (/\/marsh\/.*\.(png|json)$/.test(u.pathname)) {
-    e.respondWith(caches.open(MARSH_CACHE).then(c => c.match(req.url).then(m => m || caches.open(TILE_CACHE).then(t => t.match(req.url))).then(m => m ||
-      fetch(req).then(r => { if (r.ok) c.put(req.url, r.clone()).catch(() => {}); return r; }))));
-    return;
-  }
+  if (/\/marsh\/.*\.(png|webp|json)$/.test(u.pathname)) { e.respondWith(marshFile(req)); return; }
   // Our depth tiles (the LA-Fishing-depth repository's Pages site, region/z/x/y.png): a saved copy first, else the network, like the chart tiles; not kept in
   // the app's cache, so moving around the map doesn't fill it
   if (/^\/LA-Fishing-depth\/(?:w\d{4}n\d{4}\/)?\d+\/\d+\/\d+\.png$/.test(u.pathname)) {
