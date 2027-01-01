@@ -23,7 +23,7 @@ from .places import (arcgis_geojson, boem_platforms, nearby_structure, nearest_l
 from .tropical import NHC_MS, NHC_SLOTS, previous_tropical, TROPICAL, tropical
 from .coastal import (_layer_year, _lumcon, current_stations, deadzone, diversions, HYPOXIA_SERVICES,
     LUMCON_PAGE, lumcon_posted, marine_forecast, offshore_warnings, RADAR_WMS)
-from .features import OCEAN, ocean_features, sargassum
+from .features import OCEAN, keep_last_lines, ocean_features, sargassum
 from .collect import collect, save
 from .outlook import tide_stations
 
@@ -287,7 +287,7 @@ def run_once():
     except Exception:
         log.exception("tropical storms failed")
         cache["tropical"] = previous_tropical(now)
-    for name, fn in (("ocean lines", lambda: ocean_features(now)), ("rigs and reefs", lambda: static_layers(now, cache=cache))):
+    for name, fn in (("ocean lines", lambda: keep_last_lines(ocean_features(now), now)), ("rigs and reefs", lambda: static_layers(now, cache=cache))):
         try:
             res = fn()
             if name == "ocean lines" and res is not None and cache.get("sargassum"):

@@ -536,6 +536,22 @@ def previous_weed_map(t, now=None):
             continue
     return None
 
+def keep_last_lines(out, now):
+    """Fill a layer this run couldn't get (NOAA's server times out some hours) from the last ocean.json, if its image is
+    still young enough to draw. It keeps its own date, which the map shows. Runs after the scores: they never see it."""
+    try:
+        with open("ocean.prev.json") as f:
+            prev = json.load(f)
+    except (OSError, ValueError):
+        return out
+    for k in ("sst_breaks", "color_lines", "ssh"):
+        try:
+            if k not in out and timedelta(0) <= now - parse_iso(prev[k]["time"]) <= timedelta(days=SARG_MAX_AGE_D):
+                out[k] = prev[k]
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
 def weed_map_mi(spot, sg):
     """Miles from a spot to the nearest clear mark on the weed map, None with no map or no clear mark. For the tip's
     words only; the scores use weed_near."""

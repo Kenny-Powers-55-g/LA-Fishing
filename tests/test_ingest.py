@@ -841,6 +841,28 @@ class MarineForecastFolders(unittest.TestCase):
         self.assertEqual(res[2]["alerts"], [])                # coastal zones: the alert feed has them
 
 
+class KeepLastLines(unittest.TestCase):
+    """A map layer NOAA didn't answer for stays as it was in the last file, with its own date, for up to 10 days."""
+
+    def test_fills_only_missing_and_young_layers(self):
+        from oc_ingest.features import keep_last_lines
+        now = datetime(2027, 1, 1, 17, tzinfo=timezone.utc)
+        cwd, tmp = os.getcwd(), tempfile.mkdtemp()
+        os.chdir(tmp)
+        try:
+            self.assertEqual(keep_last_lines({"generated": "x"}, now), {"generated": "x"})        # no last file
+            with open("ocean.prev.json", "w") as f:
+                json.dump({"sst_breaks": {"time": "2026-12-31T12:00:00Z", "lines": [1]}, "color_lines": {"time": "2026-12-01T12:00:00Z"},
+                           "ssh": {"time": "2026-12-30T00:00:00Z", "warm": ["old"]}, "photo": {"time": "2026-12-31T12:00:00Z"}}, f)
+            out = keep_last_lines({"ssh": {"time": "2026-12-31T00:00:00Z", "warm": ["new"]}}, now)
+        finally:
+            os.chdir(cwd)
+            shutil.rmtree(tmp)
+        self.assertEqual(out["sst_breaks"]["lines"], [1])
+        self.assertEqual(out["ssh"]["warm"], ["new"])
+        self.assertNotIn("color_lines", out)               # a month old
+        self.assertNotIn("photo", out)
+
 class FullRun(unittest.TestCase):
     """Runs the whole pipeline once against canned data and checks what the page will read."""
 
