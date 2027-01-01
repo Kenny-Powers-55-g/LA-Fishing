@@ -231,6 +231,11 @@ section.card:has(.panel-tabs){background:transparent;border:0}
 .legend{position:absolute;right:12px;bottom:24px;z-index:1000;max-width:min(380px,calc(100% - 24px));background:var(--glass);
  border-radius:12px;padding:8px 12px;font-size:var(--fs-caption);color:var(--tx)}
 .legend:empty{display:none}
+/* water color: the legend's color bar, and a tap's line */
+.chlkey{min-width:200px}.chlkey:not(:last-child){margin-bottom:4px}
+.chlbar{height:10px;border-radius:5px;margin-bottom:2px}.chlw{display:flex;justify-content:space-between;font-weight:600;margin-bottom:2px}
+.leaflet-container:has(.chltiles) .mlab.ml-w span{color:#fff;text-shadow:0 0 3px #10243c,0 0 3px #10243c,0 0 5px #10243c}
+.chltap{display:block;margin-top:4px}.chltap i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid var(--bd)}
 #depthinfo{position:absolute;left:12px;bottom:24px;z-index:1000;max-width:min(360px,calc(100% - 24px));background:var(--glass);
  border-radius:12px;padding:8px 12px!important;font-size:var(--fs-caption);color:var(--tx)}
 #mapcard:has(.legend:not(:empty)) #depthinfo{bottom:auto;top:12px;left:64px}
@@ -292,6 +297,7 @@ section.card:has(.panel-tabs){background:transparent;border:0}
  .legend{bottom:30px}
  #depthinfo{bottom:30px;max-width:calc(100% - 122px);max-height:calc(100% - 42px);overflow-y:auto}   /* clear of the map buttons; a long depth reading scrolls */
  body:not(.mapfull) #mapcard .legend:has(.dmode){max-width:calc(100% - 122px);left:12px;right:auto}   /* the half map: beside the Layers buttons, */
+ body:not(.mapfull) #mapcard .legend:has(.chlkey){max-width:calc(100% - 122px);left:12px;right:auto}body:not(.mapfull) #mapcard .legend .chlmore{display:none}
  body:not(.mapfull) #mapcard .legend .dlong{display:none}                                     /* and short */
  body:not(.mapfull) #mapcard .legend .dmode button{min-height:28px}
  #mapcard:has(#depthinfo:not(.hint):not(:empty)) .leaflet-control-zoom{display:none}            /* a tap's box takes the zoom buttons' place: pinch to zoom */
