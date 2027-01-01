@@ -471,9 +471,16 @@ html.boat .nvb .bb-plan dt,html.boat .nvb .bb-back p{font-size:15px}
 /* ---- place names on the marsh map: our own text, under every pin ---- */
 #map.base-marsh{background:var(--m-water)}
 .mlab{pointer-events:none}
+.mlabs{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;pointer-events:none}
+.mlabs .mlab{position:absolute;left:0;top:0;width:0;height:0}
 .mlab span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:600 14px/1 var(--font-ui);color:var(--m-ink);text-shadow:0 0 3px var(--m-land),0 0 3px var(--m-land),0 0 5px var(--m-land)}
-.mlab.ml-w span{font-size:15px;font-style:italic;color:var(--m-wink);text-shadow:0 0 3px var(--m-water),0 0 3px var(--m-water)}
-html.boat .mlab span{font-size:17px}
+/* towns: ms1, the cities ms2. Water, in italics: ms0 to ms3, ponds to the biggest bays. Bayous and canals; islands and points */
+.mlab.ms1 span{font-size:13.5px}.mlab.ms2 span{font-size:15px}
+.mlab.ml-w span{font-size:12.5px;font-style:italic;letter-spacing:.01em;color:var(--m-wink);text-shadow:0 0 2px var(--m-water),0 0 3px var(--m-water),0 0 4px var(--m-water)}
+.mlab.ml-w.ms1 span{font-size:13.5px;letter-spacing:.02em}.mlab.ml-w.ms2 span{font-size:15px;letter-spacing:.05em}.mlab.ml-w.ms3 span{font-size:17px;letter-spacing:.12em}
+.mlab.ml-w.ml-c span{letter-spacing:0}
+.mlab.ml-l span{font-size:12.5px;font-weight:500}
+html.boat .mlabs .mlab span{font-size:14.5px}html.boat .mlabs .mlab.ms1 span{font-size:15.5px}html.boat .mlabs .mlab.ms2 span{font-size:17px}html.boat .mlabs .mlab.ms3 span{font-size:19px}
 #map.base-marsh .leaflet-overlay-pane::before{display:none}   /* the chart grid is for the charts */
 /* depth shading: the same land, our own depth colours, names of the banks and canyons */
 #map.base-shade{background:var(--m-water)}

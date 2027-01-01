@@ -693,20 +693,85 @@ const MarshLayer=HAS_L&&L.GridLayer.extend({
      let t=0,cr=0,cg=0,cb=0;for(let m=0;m<4;m++){let dup=false;for(let n=0;n<m;n++)if(k4[n]===k4[m])dup=true;if(dup)continue;let w=0;for(let n=m;n<4;n++)if(k4[n]===k4[m])w+=w4[n];if(k4[m]===5)w*=1.5;w=w**5;p=P[k4[m]];t+=w;cr+=w*p[0];cg+=w*p[1];cb+=w*p[2]}
      o[i++]=cr/t;o[i++]=cg/t;o[i++]=cb/t;o[i++]=255}}}
   g.putImageData(im,0,0)}});
-// Names on our map: water in the water's own ink, then the launch towns. Each has the zoom it starts at.
+// Names on our map: water in the water's own ink, bayous and canals along their line, a few islands and points, and the
+// launch towns. The list, marsh/names.json, is built by scripts/marsh_names.py from the official USGS names, most
+// important first, each with the zoom it starts at. These few show until it arrives, or when it can't.
 const MARSH_NAMES=[["Lake Pontchartrain",30.18,-90.1,7],["Barataria Bay",29.37,-89.95,8],["Terrebonne Bay",29.11,-90.58,8],["Atchafalaya Bay",29.4,-91.38,8],["Vermilion Bay",29.72,-91.98,8],["Calcasieu Lake",29.92,-93.28,8],["Breton Sound",29.58,-89.3,7],["Chandeleur Sound",29.95,-89.05,8],["Lake Borgne",30.03,-89.63,9],["Lake Maurepas",30.25,-90.5,9],["Sabine Lake",29.88,-93.85,8],["Grand Lake",29.92,-92.77,9],["White Lake",29.74,-92.52,9],["Lake Salvador",29.73,-90.25,10],["Timbalier Bay",29.1,-90.32,9],["Caillou Bay",29.06,-90.95,10],["Toledo Bend",31.45,-93.7,8],["Gulf",28.3,-91.2,6]];
 const MARSH_TOWN_Z=t=>["New Orleans","Lake Charles","Houma","Baton Rouge","Lafayette","Shreveport","Monroe","Alexandria"].includes(t.n)?7:9;
-let MARSH_LAB=null;
+// One name: n, s (start zoom), k (0 water, 1 channel, 2 land, 3 town), w (how wide a channel is, or how far a lake's shore is from its middle, m) and its lines or point, as
+// x and y from 0 to 1 across the whole world, with the length so far along each line
+const mercX=lo=>(lo+180)/360,mercY=la=>(1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2;
+function marshName(n,s,k,w,lines){let x0=1,y0=1,x1=0,y1=0;const p=lines.map(l=>{const N=l.length,x=new Float64Array(N),y=new Float64Array(N),c=new Float64Array(N);
+  for(let i=0;i<N;i++){x[i]=mercX(l[i][1]);y[i]=mercY(l[i][0]);if(i)c[i]=c[i-1]+Math.hypot(x[i]-x[i-1],y[i]-y[i-1]);if(x[i]<x0)x0=x[i];if(x[i]>x1)x1=x[i];if(y[i]<y0)y0=y[i];if(y[i]>y1)y1=y[i]}return{x,y,c}});
+ return{n,s,k,w,p,x0,y0,x1,y1}}
+// A line written in Google's polyline letters, as [[lat, lon], ...]
+function marshLine(t,q){const o=[];let i=0,a=0,b=0;const v=()=>{let r=0,s=0,c;do{c=t.charCodeAt(i++)-63;r|=(c&31)<<s;s+=5}while(c>=32);return r&1?~(r>>1):r>>1};while(i<t.length){a+=v();b+=v();o.push([a/q,b/q])}return o}
+const marshRead=(d,a=0,b=d.n.length)=>d.n.slice(a,b).map((n,i)=>marshName(n,d.s[a+i]/10,d.k[a+i],d.w[a+i],d.p[a+i].split(" ").map(t=>marshLine(t,d.q))));
+const marshRank=e=>e.s+(e.k===3&&e.s>8?.45:0);   // small towns after the best-known waters
+const marshWith=(list,towns)=>[...towns.map(t=>marshName(t.n,MARSH_TOWN_Z(t)-.1,3,0,[[[t.lat,t.lon]]])),...list].sort((a,b)=>marshRank(a)-marshRank(b));
+// Good places for a name w px wide along a line, in map px: one stretch every few hundred px, the straightest part of each
+// first. Returns [[x, y, angle], ...] per stretch; a stretch too crooked to read along gets none.
+function marshAlong(l,W,w,ox,oy,vx,vy){const n=l.x.length,T=l.c[n-1]*W,out=[];if(n<2||T<w*.7)return out;
+ const at=t=>{t=Math.max(0,Math.min(T,t))/W;let a=0,b=n-1;while(b-a>1){const m=a+b>>1;if(l.c[m]<=t)a=m;else b=m}const f=(t-l.c[a])/(l.c[b]-l.c[a]||1);return[(l.x[a]+f*(l.x[b]-l.x[a]))*W-ox,(l.y[a]+f*(l.y[b]-l.y[a]))*W-oy,a]};
+ const N=Math.max(1,Math.round(T/Math.max(380,w*3))),step=T/N;
+ for(let k=0;k<N;k++){const mid=(k+.5)*step,m=at(mid);if(m[0]<-step||m[1]<-step||m[0]>vx+step||m[1]>vy+step)continue;
+  const c=[],hw=w/2,lo=k*step+Math.min(hw,step/2),hi=(k+1)*step-Math.min(hw,step/2);
+  for(let t=lo;t<=hi+.1;t+=Math.max(w/4,(hi-lo)/12,8)){const p=at(t-hw),q=at(t+hw),o=at(t),dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy)||1;let dev=Math.abs((o[0]-p[0])*dy-(o[1]-p[1])*dx)/len;
+   for(let i=p[2]+1;i<=q[2];i++)dev=Math.max(dev,Math.abs((l.x[i]*W-ox-p[0])*dy-(l.y[i]*W-oy-p[1])*dx)/len);
+   if(len<w*.6)dev+=w;let a=Math.atan2(dy,dx);if(a>Math.PI/2)a-=Math.PI;else if(a<=-Math.PI/2)a+=Math.PI;c.push([dev+Math.abs(t-mid)/step*6,(p[0]+q[0]+2*o[0])/4,(p[1]+q[1]+2*o[1])/4,a,dev])}
+  c.sort((a,b)=>a[0]-b[0]);const g=c.filter(x=>x[4]<=Math.max(10,w*.2)).slice(0,4).map(x=>[x[1],x[2],x[3]]);if(g.length)out.push(g)}
+ return out}
+let MARSH_LAB=null,MARSH_LIST=null,MARSH_GOT=0;   // MARSH_GOT: 0 not asked for yet, 1 on its way, 2 here
+const MARSH_TW=new Map();let MARSH_CTX=null;
+// The size a name is written at, and its width in px
+function marshText(e,z,boat){const d=z-e.s,big=e.k===0?(e.s<9?3:e.s<10.6?2:d>=1.5?1:0):e.k===1?(e.s<9.6?2:e.w>=150||d>=2?1:0):e.k===3?(e.s<8?2:1):0,px=[12.5,13.5,15,17][big]+(boat?2:0),sp=e.k===0?[.01,.02,.05,.12][big]:0;
+ const key=e.n+"|"+px;let w=MARSH_TW.get(key);if(w==null){if(!MARSH_CTX){MARSH_CTX=document.createElement("canvas").getContext("2d");MARSH_CTX.ff=getComputedStyle(document.documentElement).getPropertyValue("--font-ui")||"sans-serif"}MARSH_CTX.font=`${e.k<2?"italic ":""}600 ${px}px ${MARSH_CTX.ff}`;w=MARSH_CTX.measureText(e.n).width+sp*px*e.n.length;MARSH_TW.set(key,w)}return{big,px,w}}
+const MARSH_STEP=[[0,0],[0,18],[0,-18],[0,28],[0,-28],[0,40],[0,-40],[-26,0],[26,0],[0,52],[0,-52],[-60,0],[60,0],[-60,30],[60,30],[-60,-30],[60,-30],[0,70],[0,-70],[-110,0],[110,0],[0,110],[0,-110]];
+const MarshNames=HAS_L&&L.Layer.extend({
+ // All the names are in one element that is scaled while the map zooms and laid out again when it stops. Names are
+ // reused, not added and removed: a page watcher (mapui.js) runs each time an element is added.
+ onAdd(m){let p=m.getPane("marshnames");if(!p){p=m.createPane("marshnames");p.style.zIndex=550;p.style.pointerEvents="none"}
+  this._c=L.DomUtil.create("div","mlabs leaflet-zoom-"+(m._zoomAnimated?"animated":"hide"),p);this._c.setAttribute("aria-hidden","true");this._pool=[];this._key="";this._used=0;this.fit()},
+ onRemove(){this._c.remove();this._c=null},
+ getEvents(){return{zoomanim:e=>this._move(e.center,e.zoom),zoom:()=>this._move(this._map.getCenter(),this._map.getZoom()),zoomend:marshFit,moveend:marshFit,resize:marshFit}},
+ _move(c,z){if(!this._at)return;const m=this._map;L.DomUtil.setTransform(this._c,m._latLngToNewLayerPoint(this._at,z,c),m.getZoomScale(z,this._z))},
+ fit(){const m=this._map,z=m.getZoom(),S=m.getSize();if(!S.x||z%1)return;const boat=document.documentElement.classList.contains("boat"),W=256*2**z;
+  // a margin all round, so names are there already when the map is dragged
+  const ox=Math.round(m.getPixelBounds().min.x-S.x*.2),oy=Math.round(m.getPixelBounds().min.y-S.y*.2),vx=Math.round(S.x*1.4),vy=Math.round(S.y*1.4),mx=S.x*.2,my=S.y*.2;
+  const pins=[],said=new Set();
+  for(const k in MK){const q=MK[k],el=q._icon;if(!el||!m.hasLayer(q))continue;const p=m.latLngToContainerPoint(q.getLatLng()),c=el.classList,best=c.contains("p-best");if(p.x<-mx-80||p.y<-my-50||p.x>S.x+mx+80||p.y>S.y+my+50)continue;
+   const x=Math.round(p.x+mx),y=Math.round(p.y+my);if(c.contains("mini")||c.contains("nv-dot")||c.contains("p-far")){pins.push(x-7,y-7,14,14);continue}
+   const t=best&&el.querySelector(".nv-lab");if(t)said.add(t.textContent);pins.push(x-(best?62:18),y-36,best?124:36,best?62:38)}
+  const key=[z,ox,oy,vx,vy,boat,MARSH_GOT,pins,...said].join();if(key===this._key)return;this._key=key;
+  // taken places, in squares of 6 px
+  const G=6,gw=Math.ceil(vx/G)+1,gh=Math.ceil(vy/G)+1,full=new Uint8Array(gw*gh),box=(x,y,w,h,put)=>{const a=Math.max(0,x/G|0),b=Math.min(gw-1,(x+w)/G|0),c=Math.max(0,y/G|0),d=Math.min(gh-1,(y+h)/G|0);for(let j=c;j<=d;j++)for(let i=a;i<=b;i++){if(put)full[j*gw+i]=1;else if(full[j*gw+i])return false}return true};
+  for(let i=0;i<pins.length;i+=4)box(pins[i],pins[i+1],pins[i+2],pins[i+3],true);
+  // does a name w by h at x, y turned by a fit? If so, take its place
+  const room=(x,y,w,h,a)=>{if(x<-20||y<-10||x>vx+20||y>vy+10)return false;const n=Math.abs(a)<.06?1:Math.ceil(w/22),c=Math.cos(a),s=Math.sin(a),g=w/n,bw=Math.abs(c)*g+Math.abs(s)*h,bh=Math.abs(s)*g+Math.abs(c)*h;
+   for(const put of[false,true])for(let i=0;i<n;i++){const t=(i+.5)*g-w/2;if(!box(x+t*c-bw/2,y+t*s-bh/2,bw,bh,put))return false}return true};
+  let u=0;const put=(e,t,x,y,a,up)=>{let d=this._pool[u];if(!d){d=document.createElement("div");d._s=document.createElement("span");d._t=document.createTextNode("");d._s.appendChild(d._t);d.appendChild(d._s);this._c.appendChild(d);this._pool.push(d)}u++;
+   const cl="mlab "+["ml-w","ml-w ml-c","ml-t ml-l","ml-t"][e.k]+" ms"+t.big,tr=`translate(${Math.round(x)}px,${Math.round(y)}px)`+(a?` rotate(${Math.round(a*573)/10}deg)`:"")+(up?` translateY(${-Math.round(up)}px)`:"");
+   if(d._t.data!==e.n)d._t.data=e.n;if(d.className!==cl)d.className=cl;if(d._tr!==tr)d.style.transform=d._tr=tr;if(d._off){d._off=false;d.style.display=""}};
+  const X0=ox/W,X1=(ox+vx)/W,Y0=oy/W,Y1=(oy+vy)/W,mpp=40075017*Math.cos(m.getCenter().lat*Math.PI/180)/W;
+  for(const e of MARSH_LIST){if(e.s>z){if(e.s>z+1)break;continue}if(e.x1<X0||e.x0>X1||e.y1<Y0||e.y0>Y1||said.has(e.n))continue;const t=marshText(e,z,boat),h=t.px+7;
+   if(e.k===1&&e.p[0].x.length>1){const wide=e.w/mpp,up=wide<t.px+4?Math.min(wide/2,8)+t.px*.62:0;
+    for(const l of e.p)for(const g of marshAlong(l,W,t.w,ox,oy,vx,vy))for(const[x,y,a]of g)if(room(x+Math.sin(a)*up,y-Math.cos(a)*up,t.w+10,h,a)){put(e,t,x,y,a,up);break}}
+   else{const x=e.p[0].x[0]*W-ox,y=e.p[0].y[0]*W-oy,R=e.k?0:Math.max(e.w/mpp*.85,e.s<8.6?55:0);   // on a lake or bay it may step aside for a pin and still be on the water
+    for(const[i,j]of MARSH_STEP){if(Math.hypot(i*1.5,j)>R&&(i||j))continue;if(room(x+i,y+j,t.w+12,h,0)){put(e,t,x+i,y+j,0,0);break}}}}
+  for(let i=u;i<this._used;i++){const d=this._pool[i];d._off=true;d.style.display="none"}this._used=u;
+  this._at=m.unproject([ox,oy],z);this._z=z;L.DomUtil.setTransform(this._c,m.latLngToLayerPoint(this._at),1)}
+});
 function marshLabels(on){if(!MAP)return;if(!on){if(MARSH_LAB){MAP.removeLayer(MARSH_LAB);MARSH_LAB=null}return}
- if(!MARSH_LAB){const mk=(n,la,lo,z,c)=>{const m=L.marker([la,lo],{interactive:false,keyboard:false,zIndexOffset:-2000,icon:L.divIcon({className:"mlab "+c,iconSize:[0,0],html:`<span>${esc(n)}</span>`})});m._mz=z;return m};
-  MARSH_LAB=L.layerGroup([...MARSH_NAMES.map(a=>mk(a[0],a[1],a[2],a[3],"ml-w")),...TOWNS.map(t=>mk(t.n,t.lat,t.lon,MARSH_TOWN_Z(t),"ml-t"))]).addTo(MAP);
-  if(!MAP._mlab){MAP._mlab=1;MAP.on("zoomend moveend",marshFit)}}
- marshFit()}
-// Names give way: to a numbered pin first, then to a name already placed
-function marshFit(){if(!MARSH_LAB)return;const z=MAP.getZoom(),S=MAP.getSize(),kept=[];
- for(const k in MK){const m=MK[k],el=m._icon;if(!el||!MAP.hasLayer(m)||el.classList.contains("mini")||el.classList.contains("nv-dot")||el.classList.contains("p-far"))continue;const p=MAP.latLngToContainerPoint(m.getLatLng()),best=el.classList.contains("p-best");kept.push([p.x-(best?62:18),p.y-36,p.x+(best?62:18),p.y+(best?26:2)])}
- MARSH_LAB.eachLayer(m=>{const el=m._icon;if(!el)return;const p=MAP.latLngToContainerPoint(m.getLatLng()),w=el.textContent.length*3.9+4,b=[p.x-w,p.y-9,p.x+w,p.y+9];
-  const ok=z>=m._mz&&p.x>-80&&p.y>-20&&p.x<S.x+80&&p.y<S.y+20&&!kept.some(k=>b[0]<k[2]&&b[2]>k[0]&&b[1]<k[3]&&b[3]>k[1]);if(ok)kept.push(b);el.style.visibility=ok?"":"hidden"})}
+ if(!MARSH_LIST)MARSH_LIST=marshWith(MARSH_NAMES.map(a=>marshName(a[0],a[3],0,0,[[[a[1],a[2]]]])),TOWNS);
+ if(!MARSH_LAB)MARSH_LAB=new MarshNames().addTo(MAP);
+ marshFit();marshMore()}
+// The full list comes once the map has had time to draw. No signal: it is asked for again with the next move of the map.
+function marshMore(){if(MARSH_GOT)return;MARSH_GOT=1;
+ setTimeout(()=>fetch(MARSH_DIR+"names.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(async d=>{const l=[];
+  for(let i=0;i<d.n.length;i+=250){l.push(...marshRead(d,i,i+250));await new Promise(r=>setTimeout(r,0))}   // in small bites, so an older phone doesn't stall
+  MARSH_LIST=marshWith(l,TOWNS);MARSH_GOT=2;marshFit()}).catch(()=>{setTimeout(()=>{MARSH_GOT=0},15000)}),700)}
+// Names give way: to a numbered pin first, then to a more important name
+function marshFit(){if(!MARSH_LAB||!MARSH_LAB._map)return;MARSH_LAB.fit();if(!MARSH_GOT)marshMore()}
 // The tiles behind the area on screen, for "Save this area for offline"
 async function marshUrls(b,t,z0,z1){const ix=await marshIndex(),out=new Set([new URL(MARSH_DIR+"index.json",location.href).href]),sharp=(window.devicePixelRatio||1)>1.4;
  for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
