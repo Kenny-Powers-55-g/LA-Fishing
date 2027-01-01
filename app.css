@@ -106,6 +106,8 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 #depthinfo .dnow{font-size:var(--fs-label);color:var(--tx);margin-bottom:2px}
 #depthinfo .dpos{opacity:.75;margin-top:2px}
 #depthinfo .dmore{margin:2px 0}
+#depthinfo .dhab{margin-top:4px}
+#depthinfo .dhab b,#depthinfo .dhab a{color:var(--con-ink,inherit)}
 #depthinfo .dmore summary{cursor:pointer;font-weight:600;min-height:24px;line-height:24px}
 #depthinfo .myspotform input{flex:1 1 90px;min-width:0;min-height:36px}   /* the name and the button on one line */
 #depthinfo .myspotform button{min-height:36px}
