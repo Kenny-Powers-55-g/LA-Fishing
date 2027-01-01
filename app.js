@@ -248,9 +248,9 @@ const SATL={
        {id:"OCI_PACE_Chlorophyll_a",tms:"GoogleMapsCompatible_Level7",who:"PACE OCI"},
        {id:"MODIS_Aqua_L2_Chlorophyll_A",tms:"GoogleMapsCompatible_Level7",who:"MODIS Aqua"}]},
  // True-color photos at 30 m from NASA's Harmonized Landsat Sentinel-2 (HLS). Each pass covers only a strip of the
- // coast and clouds are not removed, so the newest few passes are stacked (newest on top) and one can be picked alone.
+ // coast and has its clouds, so the page lays several together (photoOrder, photoBlend); one can be picked alone.
  photo:{n:"Satellite photo",photo:true,
-  tips:"Brown and green water is muddy or river water; dark blue is clean. White is cloud. The clearest recent passes are combined; pick one pass to see a single day.",
+  tips:"Brown and green water is muddy or river water; dark blue is clean. White is cloud. Each place shows its newest clear look, so a dotted line marks where two days meet; tap the map for the date there, or pick one pass to see a single day.",
   src:[{id:"HLS_S30_Nadir_BRDF_Adjusted_Reflectance",tms:"GoogleMapsCompatible_Level12",who:"Sentinel-2"},
        {id:"HLS_L30_Nadir_BRDF_Adjusted_Reflectance",tms:"GoogleMapsCompatible_Level12",who:"Landsat"}]}
 };
@@ -280,27 +280,114 @@ async function photoList(){
  if(!ph||!Array.isArray(ph.passes)||!ph.passes.length)return null;
  const src=Object.fromEntries(SATL.photo.src.map(x=>[x.id,x]));
  const passes=ph.passes.filter(p=>src[p.id]).map(p=>({...p,src:src[p.id]}));
- return{passes,stack:(ph.stack||[]).map(i=>passes[i]).filter(Boolean)};
+ return{passes,checked:ph.checked||"",stack:(ph.stack||[]).map(i=>passes[i]).filter(Boolean)};
 }
 const passLabel=p=>{const seen=p.clear+p.cloud,cl=seen>0?p.cloud/seen:0;
  return`${new Date(p.date+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})} · ${p.src.who}${cl>=.5?" · cloudy":cl>=.15?" · some cloud":""}`};
-function photoLayer(list){                       // list is bottom first: the last pass is drawn on top
- const g=L.layerGroup();
- for(const p of list)
-  L.tileLayer(`${GIBS}/${p.src.id}/default/${p.date}/${p.src.tms}/{z}/{y}/{x}.png`,{opacity:.95,maxNativeZoom:12,maxZoom:17,attribution:"Imagery: NASA HLS (Landsat, Sentinel-2) via GIBS"}).addTo(g);
- return g.addTo(MAP);
-}
+// Which passes to lay together, first choice first: the job's stack (it covers the coast) plus any other mostly clear
+// pass, newest first. Cloudy passes come last, so they only fill what the clear ones miss. At most PHOTO_MAX.
+const PHOTO_MAX=8,PHOTO_TILES=new Map();
+function photoOrder(passes,stack){
+ const clean=p=>p.cloud<.15*(p.clear+p.cloud),newest=(a,b)=>clean(b)-clean(a)||(a.date<b.date?1:a.date>b.date?-1:b.clear-a.clear);
+ const more=passes.filter(p=>!stack.includes(p)&&clean(p)&&p.clear>=.02).sort(newest).slice(0,Math.max(0,PHOTO_MAX-stack.length));
+ return[...stack,...more].sort(newest)}
+// Darker than a print as delivered: lift it and strengthen the colour, so mud, green and clean water separate
+const PHOTO_TONE=Uint8ClampedArray.from({length:256},(_,v)=>282*(1-Math.exp(-2*v/255)));
+// Lay one pass (RGBA pixels d, changed in place) into tile t {px, have, ix}. have: 0 nothing, 1 cloud, 2 a clear look; ix: which
+// pass each pixel came from + 1. Only gaps and cloud are written over. Returns the share with a clear look.
+function photoBlend(t,d,n,W=256){
+ const N=W*W,cl=new Uint8Array(N),B=8;
+ // Zoomed out, GIBS averages see-through pixels in as black: take the black back out
+ for(let q=0;q<N*4;q+=4){const a=d[q+3];if(a<64)d[q+3]=0;else if(a<255){const k=255/a;d[q]*=k;d[q+1]*=k;d[q+2]*=k;d[q+3]=255}}
+ // Pinholes: glint and very dark water come through as scattered see-through pixels. Fill from the pixels around them.
+ for(let r=0;r<3;r++){const fill=[];
+  for(let y=0;y<W;y++)for(let x=0;x<W;x++){const p=y*W+x;if(d[p*4+3]>127)continue;let c=0,R=0,G=0,Bl=0;
+   for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const X=x+i,Y=y+j;if(X<0||Y<0||X>=W||Y>=W)continue;const q=(Y*W+X)*4;if(d[q+3]>127){c++;R+=d[q];G+=d[q+1];Bl+=d[q+2]}}
+   if(c>2)fill.push(p*4,R/c,G/c,Bl/c)}
+  for(let i=0;i<fill.length;i+=4){const q=fill[i];d[q]=fill[i+1];d[q+1]=fill[i+2];d[q+2]=fill[i+3];d[q+3]=255}
+  if(!fill.length)break}
+ // Cloud by 8-pixel blocks, so a cloud's ragged edge goes with it
+ for(let y=0;y<W;y+=B)for(let x=0;x<W;x+=B){let c=0;
+  for(let j=0;j<B;j++)for(let i=0;i<B;i++){const q=((y+j)*W+x+i)*4;if(d[q+3]>127&&Math.min(d[q],d[q+1],d[q+2])>=165)c++}
+  if(c>6)for(let j=0;j<B;j++)cl.fill(1,(y+j)*W+x,(y+j)*W+x+B)}
+ let ok=0;
+ for(let p=0,q=0;p<N;p++,q+=4){
+  if(d[q+3]>127&&t.have[p]<(cl[p]?1:2)){
+   const r=PHOTO_TONE[d[q]],g=PHOTO_TONE[d[q+1]],b=PHOTO_TONE[d[q+2]],m=(r+g+b)/3;
+   t.px[q]=m+(r-m)*1.3;t.px[q+1]=m+(g-m)*1.3;t.px[q+2]=m+(b-m)*1.3;t.px[q+3]=255;t.have[p]=cl[p]?1:2;t.ix[p]=n+1}
+  if(t.have[p]===2)ok++}
+ return ok/N}
+const photoImg=u=>new Promise(res=>{const im=new Image();im.crossOrigin="anonymous";im.onload=()=>res(im);im.onerror=()=>res(null);im.src=u});
+// A dotted line where two days' photos meet, so the join isn't taken for a mud line
+function photoSeams(g,t){
+ const day=p=>t.have[p]===2?t.list[t.ix[p]-1].date:"";g.fillStyle="rgba(255,255,255,.85)";
+ for(let y=0;y<255;y++)for(let x=0;x<255;x++){const p=y*256+x,a=t.ix[p];if(a===t.ix[p+1]&&a===t.ix[p+256]||(x+y)%6>1)continue;
+  const d=day(p),r=day(p+1),b=day(p+256);if(d&&(r&&r!==d||b&&b!==d))g.fillRect(x,y,1.5,1.5)}}
+// Draws one map tile: fetches passes in order and stops as soon as there's a clear look everywhere, so most tiles need
+// only one or two. GIBS tells browsers not to keep its tiles, so finished ones are kept here (about 30 MB at most).
+async function photoTile(el,c,list,id,done){            // done(false): nothing could be fetched
+ const g=el.getContext("2d",{willReadFrequently:true}),key=`${id}/${c.z}/${c.x}/${c.y}`,old=PHOTO_TILES.get(key);
+ const put=t=>{g.putImageData(new ImageData(t.px,256,256),0,0);photoSeams(g,t)};
+ el._photo=old;if(old){PHOTO_TILES.delete(key);PHOTO_TILES.set(key,old);put(old);return done(true)}
+ const t={px:new Uint8ClampedArray(262144),have:new Uint8Array(65536),ix:new Uint8Array(65536)},s=document.createElement("canvas");s.width=s.height=256;
+ const sg=s.getContext("2d",{willReadFrequently:true}),url=p=>`${GIBS}/${p.src.id}/default/${p.date}/${p.src.tms}/${c.z}/${c.y}/${c.x}.png`;
+ let bad=0,drawn=false;el._photo=t;t.list=list;
+ for(let n=0;n<list.length;n++){
+  const im=await photoImg(url(list[n]));if(el._gone)return;if(!im){bad++;continue}
+  sg.clearRect(0,0,256,256);sg.drawImage(im,0,0);const d=sg.getImageData(0,0,256,256).data;
+  let any=false;for(let i=3;i<d.length&&!any;i+=4)any=d[i]>127;if(!any)continue;
+  const share=photoBlend(t,d,n);put(t);if(!drawn){drawn=true;done(true)}
+  if(share>.995)break}
+ if(!bad){PHOTO_TILES.set(key,t);if(PHOTO_TILES.size>80)PHOTO_TILES.delete(PHOTO_TILES.keys().next().value)}
+ if(!drawn)done(bad<list.length)}
+let PhotoGrid=null,PHOTO_NOTE="";
+function photoLayer(list,id){                       // list: first choice first
+ if(!PhotoGrid)PhotoGrid=L.GridLayer.extend({createTile(c,done){const el=document.createElement("canvas");el.width=el.height=256;
+  const o=this.options;o.busy++;photoTile(el,c,o.list,o.id,ok=>{o[ok?"good":"bad"]++;photoSoon();setTimeout(()=>done(null,el),0)}).catch(()=>{}).then(()=>{o.busy--;photoSoon()});return el}});
+ const l=new PhotoGrid({list,id,good:0,bad:0,busy:0,maxNativeZoom:12,maxZoom:17,className:"phototiles",attribution:"Imagery: NASA HLS (Landsat, Sentinel-2) via GIBS"});
+ return l.on("tileunload",e=>{e.tile._gone=true})}
+const photoDay=d=>new Date(d+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"});
+const photoAge=d=>{const n=Math.round((Date.parse(satDate(0))-Date.parse(d))/864e5);return n<1?"today":n===1?"1 day ago":n+" days ago"};
+// The photo's date at a point, or null: read from the tile on the map
+function photoDateAt(ll){
+ if(!SATLAYER||!SATLAYER.options.list)return null;
+ for(const{el,coords:c}of Object.values(SATLAYER._tiles||{})){const t=el._photo;if(!t||c.z!==SATLAYER._tileZoom)continue;
+  const w=MAP.project(ll,c.z),x=Math.floor(w.x-c.x*256),y=Math.floor(w.y-c.y*256);if(x<0||y<0||x>255||y>255)continue;
+  const p=y*256+x;return t.ix[p]?{date:t.list[t.ix[p]-1].date,who:t.list[t.ix[p]-1].src.who,cloud:t.have[p]===1}:null}
+ return null}
+// Added to a map tap's depth line
+function photoTap(ll){
+ const el=$("depthinfo"),f=photoDateAt(ll);if(!f||!DEPTHPIN||!DEPTHPIN.getLatLng().equals(ll))return;
+ const s=document.createElement("div");s.className="note";
+ s.textContent=f.cloud?`Satellite photo here: cloud on ${photoDay(f.date)}, so the water is hidden.`:`Satellite photo here: ${photoDay(f.date)}, ${photoAge(f.date)}. Wind and tide move mud lines, so check the water before you commit.`;
+ el.appendChild(s)}
+// The legend: the dates of the photos on screen, most of the view first
+function photoLegend(){
+ if(!SATLAYER||!SATLAYER.options.list){if(PHOTO_NOTE){PHOTO_NOTE="";renderOvNote()}return}
+ const o=SATLAYER.options,b=MAP.getBounds(),n={};let px=0,cloud=0;
+ for(let i=0;i<24;i++)for(let j=0;j<24;j++){const f=photoDateAt(L.latLng(b.getSouth()+(i+.5)/24*(b.getNorth()-b.getSouth()),b.getWest()+(j+.5)/24*(b.getEast()-b.getWest())));
+  if(f){px++;if(f.cloud)cloud++;else n[f.date]=(n[f.date]||0)+1}}
+ const days=Object.keys(n).filter(d=>n[d]>=Math.max(2,px*.02)).sort(),last=days[days.length-1];
+ const when=!days.length?o.busy?"loading…":px?"only cloud here":o.bad&&!o.good?"the photos aren't loading right now":o.list.length===1?`the ${photoDay(o.list[0].date)} pass doesn't cover this view`:"no recent photo here"
+  :days.length===1?`${photoDay(last)}, ${photoAge(last)}`:`${photoDay(days[0])} to ${photoDay(last)}, newest ${photoAge(last)}`;
+ const key=px?[["#9a8a5e","muddy"],["#5f8f6a","stained"],["#0f5a63","clean"]].map(([c,t])=>`<span class="phkey"><i style="background:${c}"></i>${t}</span>`).join(""):"";
+ const note=`Satellite photo: ${when}${key?" "+key:""}${cloud>px*.02?" · white = cloud":""}${days.length>1?" · dotted = two days meet":""}`;
+ if(note!==PHOTO_NOTE){PHOTO_NOTE=note;renderOvNote()}}
+let photoTimer=0;const photoSoon=()=>{if(!photoTimer)photoTimer=setTimeout(()=>{photoTimer=0;if(MAP)photoLegend()},300)};
+function showPhoto(list,id){
+ if(SATLAYER)MAP.removeLayer(SATLAYER);
+ SATLAYER=photoLayer(list,id).addTo(MAP);MAP.off("moveend",photoSoon).on("moveend",photoSoon)}
 async function setPhoto(S,req){
  const note=$("satnote"),pl=await photoList();if(req!==SATREQ)return;
  if(!pl||!pl.stack.length){note.textContent="No recent satellite photo covers the Louisiana coast right now. Try again later.";return}
- const{passes,stack}=pl,days=stack.map(p=>p.date).sort(),fmt=d=>new Date(d+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"});
- note.innerHTML=`${S.n}s, 30 m: <select id="satpass" aria-label="Which satellite pass"><option value="">Best of ${fmt(days[0])}–${fmt(days[days.length-1])} (${stack.length} passes)</option>${passes.map((p,i)=>`<option value="${i}">${esc(passLabel(p))}</option>`).join("")}</select> ${S.tips}`;
- SATLAYER=photoLayer(stack);
- $("satpass").onchange=e=>{if(req!==SATREQ)return;if(SATLAYER)MAP.removeLayer(SATLAYER);
-  SATLAYER=photoLayer(e.target.value===""?stack:[passes[+e.target.value]])};
+ const{passes,stack}=pl,list=photoOrder(passes,stack),days=list.map(p=>p.date).sort();
+ note.innerHTML=`${S.n}s, 30 m: <select id="satpass" aria-label="Which satellite pass"><option value="">Newest clear look, ${photoDay(days[0])}–${photoDay(days[days.length-1])}</option>${passes.map((p,i)=>`<option value="${i}">${esc(passLabel(p))}</option>`).join("")}</select> ${S.tips}`;
+ showPhoto(list,"best"+pl.checked);
+ $("satpass").onchange=e=>{if(req!==SATREQ)return;const p=passes[+e.target.value];
+  if(e.target.value==="")showPhoto(list,"best"+pl.checked);else showPhoto([p],p.id+p.date)};
 }
 async function setSat(k){
- if(!MAP)return;const req=++SATREQ;if(SATLAYER){MAP.removeLayer(SATLAYER);SATLAYER=null}
+ if(!MAP)return;const req=++SATREQ;if(SATLAYER){MAP.removeLayer(SATLAYER);SATLAYER=null}photoLegend();
  const S=SATL[k],note=$("satnote");if(!S){note.textContent="";return}
  note.textContent=`Finding the newest ${S.n.toLowerCase()} image…`;
  if(S.photo)return setPhoto(S,req);
@@ -995,7 +1082,7 @@ function showTropical(){
  if(MAP&&DATA&&DATA.tropical&&DATA.tropical.rank>=3)MAP.setView([27.5,-90],5);
 }
 function renderOvNote(){
- $("ovnote").innerHTML=Object.values(OVLAYER).map(o=>o.note).join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"")}
+ $("ovnote").innerHTML=[...Object.values(OVLAYER).map(o=>o.note),PHOTO_NOTE].filter(Boolean).join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"")}
 async function setOverlay(k,on){
  if(!MAP)return;
  if(OVLAYER[k]){MAP.removeLayer(OVLAYER[k].layer);delete OVLAYER[k]}
@@ -1191,7 +1278,7 @@ function mapInit(){
     if(ME)MAP.removeLayer(ME);ME=L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#2f8cff",fillOpacity:1}).addTo(MAP);
     MAP.setView(ll,Math.max(MAP.getZoom(),11));depthAt({lat:ll[0],lng:ll[1]})},
     ()=>{$("depthinfo").textContent="Couldn't get your location (permission off or no signal)."},{enableHighAccuracy:true,timeout:15000})};
-  MAP.on("click",e=>{const id=pinNear(e.containerPoint);if(id)MK[id].fire("click");else depthAt(e.latlng)});
+  MAP.on("click",e=>{const id=pinNear(e.containerPoint);if(id)MK[id].fire("click");else depthAt(e.latlng).then(()=>photoTap(e.latlng))});
   initOverlays();
   $("savemap").onclick=saveMapOffline;if($("delmap")){$("delmap").onclick=deleteSavedMaps;showSavedTiles()}
   DATA.spots.forEach(addMarker);
