@@ -112,6 +112,7 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .sst-tk{display:block;position:relative;height:1.25em}.sst-tk i{position:absolute;transform:translateX(-50%);font-style:normal;font-variant-numeric:tabular-nums}
 .sst-key:not(:last-child){margin-bottom:6px}
 #depthinfo .sst-tap{display:block;margin-bottom:4px}#depthinfo .sst-tap b{font-size:var(--fs-label);color:var(--con-ink)}
+#depthinfo .brk-tap{display:block;margin-bottom:6px}#depthinfo .brk-tap b{display:block;font-size:var(--fs-label);color:var(--con-ink)}   /* the temperature break under a tap */
 /* a tap's depth: the depth, its source, the tide details folded away, the position */
 #depthinfo .dnow,#depthinfo .dsrc,#depthinfo .dpos{display:block}
 #depthinfo .dnow{font-size:var(--fs-label);color:var(--tx);margin-bottom:2px}

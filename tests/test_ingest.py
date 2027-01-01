@@ -1035,7 +1035,9 @@ class FullRun(unittest.TestCase):
     def test_ocean_lines(self):
         with open("ocean.json") as f:
             o = json.load(f)
-        self.assertTrue(o["sst_breaks"]["lines"])
+        b = o["sst_breaks"]
+        self.assertTrue(b["lines"])
+        self.assertEqual([len(x) for x in b["lines"]], [len(x) for x in b["sides"]])
         self.assertTrue(o["ssh"]["warm"])
         self.assertIn("0.3", o["color_lines"]["levels"])
         for k, lines in o["color_lines"]["levels"].items():                 # one age digit per point
@@ -1056,6 +1058,22 @@ class FullRun(unittest.TestCase):
         speck = [[1.0] * 9 for _ in range(9)]
         speck[4][4] = -1.0
         self.assertEqual(color_edge(_smooth(speck), lats, lons, 0.0, when, new), ([], []))
+
+    def test_one_line_per_temperature_break(self):
+        from oc_ingest.features import break_lines
+        import math
+        la, lo = [27 + .05 * i for i in range(41)], [-91 + .05 * j for j in range(41)]
+        # cool to the north, warm to the south, 6 F apart, sharpest at 28 N; land in the north-west corner
+        grid = [[None if a > 28.5 and b < -90 else 73 - 3 * math.tanh((a - 28) / .12) for b in lo] for a in la]
+        got = break_lines(grid, la, lo)
+        self.assertEqual(len(got), 1)                                          # not a bundle of side-by-side lines
+        p, s = got[0]["p"], got[0]["s"]
+        self.assertTrue(all(abs(a - 28) < .03 for a, b in p))                  # on the sharpest change
+        self.assertGreater(abs(p[-1][1] - p[0][1]), 1.7)                       # and all the way across
+        self.assertLess(p[0][1], p[-1][1])                                     # runs east: warm water on its right
+        self.assertTrue(all(3 < w - c < 3.6 and mi == 10 and abs(b - 180) < 3 for c, w, mi, b in s))   # 5 miles each side
+        self.assertEqual(break_lines([[70.0] * 41 for _ in la], la, lo), [])   # even water: none
+        self.assertEqual(break_lines([[None] * 41 for _ in la], la, lo), [])
 
     def test_rigs_and_reefs(self):
         with open("rigs.json") as f:

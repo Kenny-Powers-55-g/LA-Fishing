@@ -1301,7 +1301,7 @@ async function depthAt(ll){const tap=++DEPTH_TAPN,stale=()=>tap!==DEPTH_TAPN;   
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
 const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",oysters:"habitat.json",grass:"grass.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
-const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",color03:"#7ad6ff",color1:"#a6ee5a",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a",launch:"#e8edf2"};
+const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",breakcool:"#1f6fff",color03:"#7ad6ff",color1:"#a6ee5a",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a",launch:"#e8edf2"};
 async function ovData(f){if(!(f in OVDATA))OVDATA[f]=fetch(dataPath(f)+"?t="+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null).then(d=>d&&deepClean(d)).catch(()=>null);return OVDATA[f]}
 const ovDate=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})};
 async function buildOverlay(k){
@@ -1313,8 +1313,7 @@ async function buildOverlay(k){
   ?"not available: no summer survey map yet (NOAA's Gulf Hypoxia Watch is offline; the LSU-LUMCON cruise map is added each August)."
   :"isn't available yet (it's added by the next data update)"};
  const R=L.canvas({padding:.5}),line=(lines,color,w,dash)=>L.polyline(lines,{renderer:R,color,weight:w,opacity:.95,dashArray:dash,interactive:false});
- if(k==="breaks"){const b=d.sst_breaks;if(!b||!b.lines.length)return{layer:null,note:"no strong temperature breaks found in the latest image"};
-  return{layer:line(b.lines,OVCOL.breaks,2.5),note:`<span class="legendline" style="border-color:${OVCOL.breaks}"></span>temperature breaks, ${ovDate(b.time)}`}}
+ if(k==="breaks")return breakOverlay(d);
  if(k==="color")return colorOverlay(d.color_lines);
  if(k==="ssh"){const h=d.ssh;if(!h)return{layer:null,note:"no recent sea height data"};
   return{layer:L.layerGroup([line(h.warm||[],OVCOL.warm,3),line(h.cold||[],OVCOL.cold,2,"4 4")]),
@@ -1457,6 +1456,42 @@ function rigTap(p){
  const ll=L.latLng(m.r[0],m.r[1]),el=$("depthinfo"),ft=m.r[3]>0?m.r[3]:null;el.classList.remove("hint");
  if(DEPTHPIN)DEPTHPIN.setLatLng(ll);else DEPTHPIN=L.marker(ll,{icon:L.divIcon({className:"depthpin",iconSize:[12,12]}),interactive:false}).addTo(MAP);
  el.innerHTML=rigHTML(m);saveMySpotForm(ll,ft);$("myspotname").value=rigTitle(m.r).slice(0,40);return true}
+// Temperature breaks (ocean.json sst_breaks): "lines" run with the warm water on their right; "sides" has, for each point,
+// [cool °F, warm °F, miles between the two readings, compass bearing to the warm side]. Drawn as a red line (warm side)
+// beside a blue one (cool side) on a white edge. Files from before "sides" are plain red lines.
+const PASSES=[["Sabine Pass",29.65,-93.83],["Calcasieu Pass",29.76,-93.345],["Freshwater Bayou",29.535,-92.31],["Southwest Pass at Marsh Island",29.58,-92.04],
+ ["Cat Island Pass",29.08,-90.575],["Belle Pass (Fourchon)",29.085,-90.225],["Barataria Pass (Grand Isle)",29.27,-89.95],["Southwest Pass",28.906,-89.429],
+ ["South Pass",28.99,-89.14],["Pass a Loutre",29.19,-89.03]];
+const breakAge=t=>{const n=Math.floor((Date.now()-new Date(t))/864e5);return ovDate(t)+(n>=1?` (${n} day${n>1?"s":""} old)`:"")};
+let BreakLine=null;
+function breakOverlay(d){
+ const b=d.sst_breaks;if(!b)return{layer:null,note:"no satellite sea temperature from the last 10 days, so none are drawn"};
+ const ls=(b.lines||[]).filter(l=>l.length>1);if(!ls.length)return{layer:null,note:`none strong enough to draw on ${ovDate(b.time)}. The water is about the same temperature all over`};
+ const R=L.canvas({padding:.5}),sides=(b.sides||[]).length===b.lines.length?b.sides:null,mk=(w,c,off,op)=>new BreakLine(ls,{renderer:R,color:c,weight:w,opacity:op,off,interactive:false});
+ // a line shifted sideways by "off" screen pixels (+ is right of its direction), whatever the zoom
+ BreakLine=BreakLine||L.Polyline.extend({_simplifyPoints(){L.Polyline.prototype._simplifyPoints.call(this);const o=this.options.off;if(!o)return;
+  this._parts=this._parts.map(p=>p.map((q,i)=>{const a=p[Math.max(0,i-1)],z=p[Math.min(p.length-1,i+1)],x=z.x-a.x,y=z.y-a.y,n=Math.hypot(x,y)||1;return L.point(q.x-y/n*o,q.y+x/n*o)}))}});
+ const g=L.layerGroup(sides?[mk(9,"#fff",0,.9),mk(3,OVCOL.breakcool,-1.5,1),mk(3,OVCOL.breaks,1.5,1)]:[mk(4.5,"#fff",0,.7),mk(2.5,OVCOL.breaks,0,1)]);
+ g.brk={time:b.time,lines:b.lines,sides};
+ const key=(c,t)=>`<span class="legendline" style="border-color:${c}"></span>${t}`,df=sides?sides.flatMap(s=>s.map(x=>x[1]-x[0])):[],
+  lo=Math.max(1,Math.round(Math.min(...df))),hi=Math.max(1,Math.round(Math.max(...df)));
+ return{layer:g,note:`${sides?`Temperature breaks: ${key(OVCOL.breaks,"warm side")} ${key(OVCOL.breakcool,"cool side")}, about ${lo<hi?`${lo} to ${hi}`:hi} °F apart`:key(OVCOL.breaks,"temperature breaks")}, ${breakAge(b.time)}. Tap a line for details`};
+}
+// The break within "px" screen pixels of a point: {d, la, lo, s: that place's "sides" entry}, or null
+function breakNear(brk,p,px,toPx){
+ let best=null;brk.lines.forEach((l,i)=>{let a=toPx(l[0]);for(let j=1;j<l.length;j++){const z=toPx(l[j]),x=z.x-a.x,y=z.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y||1))),
+   d=Math.hypot(a.x+t*x-p.x,a.y+t*y-p.y);if(d<=px&&(!best||d<best.d))best={d,la:l[j-1][0]+t*(l[j][0]-l[j-1][0]),lo:l[j-1][1]+t*(l[j][1]-l[j-1][1]),s:brk.sides&&brk.sides[i][t<.5?j-1:j]};a=z}});
+ return best}
+function breakText(h,time){
+ const s=h.s,n=PASSES.map(([nm,la,lo])=>({nm,la,lo,d:milesJS(h.la,h.lo,la,lo)})).sort((a,b)=>a.d-b.d)[0],r=Math.PI/180,
+  brg=(Math.atan2((h.lo-n.lo)*Math.cos(h.la*r),h.la-n.la)/r+360)%360,df=s?Math.round(s[1]-s[0]):0;
+ return`<b>Temperature break${s?`: ${df<1?"under 1":"about "+df} °F`:""}</b>${s?` Warm side is ${dir8(s[3])}, near ${Math.round(s[1])} °F. Cool side is near ${Math.round(s[0])} °F, ${s[2]} miles across.`:""} ${
+  n.d<3?`Right off ${n.nm}.`:`${Math.round(n.d)} miles ${dir8(brg)} of ${n.nm}.`} Bait gathers along an edge like this and bigger fish hunt it. The line can be a few miles off, so watch your temperature gauge as you cross and look for a color change, a rip or floating weed. Satellite, ${breakAge(time)}.`}
+// Adds the break under a tap to the tap's box
+function breakTap(ll){
+ const g=OVLAYER.breaks&&OVLAYER.breaks.layer,el=$("depthinfo");if(!g||!g.brk||!DEPTHPIN||!DEPTHPIN.getLatLng().equals(ll))return;
+ const h=breakNear(g.brk,MAP.latLngToContainerPoint(ll),matchMedia("(pointer:coarse)").matches?22:12,q=>MAP.latLngToContainerPoint(q)),old=el.querySelector(".brk-tap");
+ if(old)old.remove();if(h)el.insertAdjacentHTML("afterbegin",`<span class="brk-tap">${breakText(h,g.brk.time)}</span>`)}
 // Oyster reefs (LDWF reefs and cultch plants, TNC reefs) and LDWF's public seed grounds, from habitat.json.
 // Polygons are [[ring, ...holes], ...] with [lat, lon] corners. Seed grounds take no taps (they cover whole bays);
 // a map tap names the reef or seed ground under it instead (habitatAt).
@@ -1887,7 +1922,8 @@ function mapInit(){
     if(ME)MAP.removeLayer(ME);ME=L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#2f8cff",fillOpacity:1}).addTo(MAP);
     MAP.setView(ll,Math.max(MAP.getZoom(),11));depthAt({lat:ll[0],lng:ll[1]})},
     ()=>{$("depthinfo").textContent="Couldn't get your location (permission off or no signal)."},{enableHighAccuracy:true,timeout:15000})};
-  MAP.on("click",e=>{const id=pinNear(e.containerPoint);if(id)return MK[id].fire("click");if(rigTap(e.containerPoint))return;const d=depthAt(e.latlng);sstTap(e.latlng,d);Promise.resolve(d).then(()=>photoTap(e.latlng))});
+  MAP.on("click",e=>{const id=pinNear(e.containerPoint),ll=e.latlng;if(id)return MK[id].fire("click");if(rigTap(e.containerPoint))return;
+   const d=Promise.resolve(depthAt(ll));sstTap(ll,d);breakTap(ll);d.catch(()=>{}).then(()=>{breakTap(ll);photoTap(ll)})});   // the break shows while the depth loads
   initOverlays();
   $("savemap").onclick=saveMapOffline;if($("delmap")){$("delmap").onclick=deleteSavedMaps;showSavedTiles()}
   DATA.spots.forEach(addMarker);

@@ -90,41 +90,114 @@ def join_segments(segs, nd=3):
             ends[a] = ln; ends[b] = ln
     return [ln for ln in lines if len(ln) >= 3]
 
-def gradient(grid, lats, lons, i, j):
-    """Magnitude of change per mile at grid cell (i, j), or None."""
-    def g(ii, jj):
-        return grid[ii][jj] if 0 <= ii < len(lats) and 0 <= jj < len(lons) else None
-    c, n, s_, e, w = g(i, j), g(i + 1, j), g(i - 1, j), g(i, j + 1), g(i, j - 1)
-    if c is None:
-        return None
-    dy = ((n if n is not None else c) - (s_ if s_ is not None else c))
-    dx = ((e if e is not None else c) - (w if w is not None else c))
-    mi_lat = 69.0 * (lats[min(i + 1, len(lats) - 1)] - lats[max(i - 1, 0)]) or 1
-    mi_lon = 69.0 * math.cos(math.radians(lats[i])) * (lons[min(j + 1, len(lons) - 1)] - lons[max(j - 1, 0)]) or 1
-    return math.hypot(dy / mi_lat, dx / mi_lon)
+# One line per temperature break. Contours every degree drew a bundle of side-by-side lines on one strong break;
+# this follows the crest of the sharpest change instead and notes the water on each side.
+BREAK_MIN = 0.10             # deg F per mile to start a line (about 1 F in 10 miles)
+BREAK_SHARE = 0.35           # ... and at least this share of the day's sharpest: winter shelf water changes everywhere
+BREAK_KEEP = 0.7             # share of that start value needed to keep following a line
+BREAK_STEP, BREAK_GAP, BREAK_MIN_MI, BREAK_SIDE = 3.0, 10.0, 20.0, 5.0   # miles: step, between lines, shortest line, each side
 
-def breaks(grid, lats, lons, step, min_grad, keep_share=0.25):
-    """Contours every `step` units, keeping only pieces that sit on a sharp change."""
-    vals = [v for row in grid for v in row if v is not None]
-    if len(vals) < 50:
+def break_lines(grid, lats, lons):
+    """[{"p": [(lat, lon), ...], "s": [[cool F, warm F, miles between them, bearing to the warm side], ...]}],
+    strongest first, from a sea temperature grid in deg F. "s" has one entry per point of "p"."""
+    if len(lats) < 3 or len(lons) < 3:
         return []
-    lo, hi = min(vals), max(vals)
-    level = math.ceil(lo / step) * step
-    scored = []
-    while level < hi:
-        for seg in contour(grid, lats, lons, level):
-            mid = ((seg[0][0] + seg[1][0]) / 2, (seg[0][1] + seg[1][1]) / 2)
-            i = min(range(len(lats)), key=lambda k: abs(lats[k] - mid[0]))
-            j = min(range(len(lons)), key=lambda k: abs(lons[k] - mid[1]))
-            gr = gradient(grid, lats, lons, i, j)
-            if gr is not None:
-                scored.append((gr, seg))
-        level += step
-    if not scored:
+    dla, dlo = (lats[-1] - lats[0]) / (len(lats) - 1), (lons[-1] - lons[0]) / (len(lons) - 1)
+    def move(la, lo, e, n):                                 # a point e miles east and n miles north
+        return la + n / 69.0, lo + e / (69.0 * math.cos(math.radians(la)))
+    def at(la, lo):                                         # temperature between grid points; None by land or gaps
+        y, x = (la - lats[0]) / dla, (lo - lons[0]) / dlo
+        i, j = int(math.floor(y)), int(math.floor(x))
+        if not (0 <= i < len(lats) - 1 and 0 <= j < len(lons) - 1):
+            return None
+        c = (grid[i][j], grid[i][j + 1], grid[i + 1][j], grid[i + 1][j + 1])
+        if any(v is None for v in c):
+            return None
+        y, x = y - i, x - j
+        return (c[0] * (1 - x) + c[1] * x) * (1 - y) + (c[2] * (1 - x) + c[3] * x) * y
+    def slope(la, lo, h=2.5):                               # (change per mile, east part, north part) toward warm
+        v = [at(*move(la, lo, e, n)) for e, n in ((h, 0), (-h, 0), (0, h), (0, -h))]
+        if any(x is None for x in v):
+            return None
+        e, n = (v[0] - v[1]) / (2 * h), (v[2] - v[3]) / (2 * h)
+        return math.hypot(e, n), e, n
+    def crest(la, lo):                                      # slide across the break to where it changes fastest
+        for _ in range(3):
+            g = slope(la, lo)
+            if not g or not g[0]:
+                return None
+            best = (g[0], la, lo)
+            for k in (-1.5, 1.5):
+                q = move(la, lo, k * g[1] / g[0], k * g[2] / g[0])
+                b = slope(*q)
+                if b and b[0] > best[0]:
+                    best = (b[0], *q)
+            if (best[1], best[2]) == (la, lo):
+                break
+            la, lo = best[1], best[2]
+        g = slope(la, lo)
+        return (la, lo, g) if g else None
+    def side(la, lo, g):                                    # the water up to BREAK_SIDE miles off on each side
+        ends = []
+        for sg in (-1, 1):
+            t, d = at(la, lo), 0
+            for k in range(1, int(BREAK_SIDE) + 1):
+                v = at(*move(la, lo, sg * k * g[1] / g[0], sg * k * g[2] / g[0]))
+                if v is None:
+                    break
+                t, d = v, k
+            ends.append((t, d))
+        (c, dc), (w, dw) = ends
+        return [round(c, 1), round(w, 1), dc + dw, round(math.degrees(math.atan2(g[1], g[2]))) % 360]
+    near = lambda pts, la, lo, r: any(abs(a - la) < r / 69.0 and miles(a, b, la, lo) < r for a, b in pts)
+    seeds = []
+    for la in lats:
+        for lo in lons:
+            g = slope(la, lo)
+            if g and g[0] >= BREAK_MIN:
+                seeds.append((g[0], la, lo))
+    if not seeds:
         return []
-    scored.sort(key=lambda x: -x[0])
-    cut = max(min_grad, scored[int(len(scored) * keep_share) - 1][0] if len(scored) > 4 else min_grad)
-    return join_segments([seg for gr, seg in scored if gr >= cut])
+    seeds.sort(reverse=True)
+    start = max(BREAK_MIN, BREAK_SHARE * seeds[0][0])
+    seeds = [x for x in seeds if x[0] >= start]
+    def smooth(pts):                                        # take the zigzag out; the ends stay put
+        for _ in range(3):
+            pts = pts[:1] + [tuple((a[k] + 2 * b[k] + c[k]) / 4 for k in (0, 1))
+                             for a, b, c in zip(pts, pts[1:], pts[2:])] + pts[-1:]
+        return pts
+    out, drawn = [], []
+    for _, la, lo in seeds:
+        if near(drawn, la, lo, BREAK_GAP):
+            continue
+        c = crest(la, lo)
+        if not c or near(drawn, c[0], c[1], BREAK_GAP):
+            continue
+        line = [c]
+        for way in (1, -1):                                 # follow it one way from the start, then the other
+            cur, head, part = c, None, []
+            while len(part) < 200:
+                g = cur[2]
+                e, n = -way * g[2] / g[0], way * g[1] / g[0]
+                if head and e * head[0] + n * head[1] < 0.3:     # turns back on itself
+                    break
+                head = (e, n)
+                nx = crest(*move(cur[0], cur[1], e * BREAK_STEP, n * BREAK_STEP))
+                mine = [(p[0], p[1]) for p in (line + part)[:-1]]
+                if not nx or nx[2][0] < BREAK_KEEP * start or near(drawn, nx[0], nx[1], BREAK_GAP) \
+                        or near(mine, nx[0], nx[1], BREAK_STEP * .7) or miles(cur[0], cur[1], nx[0], nx[1]) < 1:
+                    break
+                part.append(nx)
+                cur = nx
+            line = line + part if way == 1 else part[::-1] + line
+        length = sum(miles(a[0], a[1], b[0], b[1]) for a, b in zip(line, line[1:]))
+        if length < BREAK_MIN_MI:
+            continue
+        drawn += [(p[0], p[1]) for p in line]
+        pts = [(p, slope(*p)) for p in smooth([(p[0], p[1]) for p in line])]
+        pts = [(p, g) for p, g in pts if g and g[0]]
+        out.append({"p": [p for p, g in pts], "s": [side(*p, g) for p, g in pts]})
+    return out
 
 def _smooth(grid):
     """3x3 median of each cell, and of one-cell gaps with at least 6 readings around them. Single odd pixels in a
@@ -176,7 +249,8 @@ def ocean_features(now):
         t, la, lo, gr = g
         gr = [[None if v is None else v * 1.8 + 32 for v in row] for row in gr]
         if _layer_fresh("sea temperature (map lines)", t, now):
-            out["sst_breaks"] = {"time": t, "lines": breaks(gr, la, lo, 1.0, 0.08)}
+            got = break_lines(gr, la, lo)
+            out["sst_breaks"] = {"time": t, "lines": [b["p"] for b in got], "sides": [b["s"] for b in got]}
     # color lines: where chlorophyll crosses 0.3 and 1 mg/m3 (blue to green-blue to green water)
     comp = chl_best(now)                                # OLCI, else VIIRS passes, else Copernicus (chl_best)
     if comp:

@@ -2,7 +2,7 @@
 // from before those were added still works; too-old pictures aren't drawn.
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
-const a = src.indexOf("// Color lines: where satellite chlorophyll"), b = src.indexOf("// Oyster reefs (LDWF reefs and cultch plants");
+const a = src.indexOf("// Color lines: where satellite chlorophyll"), b = src.indexOf("// Rigs, from rigs.json");
 assert(a > 0 && b > a, "color line code not found in app.js");
 const milesJS = (la, lo, lb, lp) => Math.hypot((la - lb) * 69, (lo - lp) * 69 * Math.cos(la * Math.PI / 180));
 const ctx = vm.createContext({ milesJS, esc: s => String(s).replace(/</g, "&lt;"), OVCOL: {}, Math, Object, Number,
