@@ -92,11 +92,15 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .overlays{flex-wrap:wrap}
 .overlays label{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
 #ovnote{flex-basis:100%}
-/* the map key: a line or more per layer. On a phone with 3 layers or more, one line each until "More" is tapped */
+/* the map key: a line or more per layer. With 3 layers or more, one line each until "More" is tapped; with 5, just the button (and storms) */
 .ovrow+.ovrow{margin-top:3px}
 .ovrow>.legendline:first-child,.ovrow>.lkey:first-child{margin-left:0}
-.ovmore{display:none}
-@media(max-width:899px){.brief .ovrow:not(.whole){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ovmore{display:inline-block;margin-top:4px;min-height:36px}}
+.brief .ovrow:not(.whole){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovmore{margin-top:4px;min-height:36px}
+#ovnote.fold>:not(.ovmore,.stay){display:none}
+#ovnote.fold>.ovmore{margin-top:0}
+#ovnote.long{max-height:44vh;overflow-y:auto}
+#ovnote.long>.ovmore{position:sticky;bottom:0;background:var(--accent);color:var(--on-accent)}
 .weedkey{display:inline-block;width:12px;height:12px;border:1.5px solid #2b2400;background:#ffdd1f;vertical-align:-2px;margin:0 5px 0 0}.weedkey.faint{background:#b9a866;margin-left:6px}.weedtap{display:block;margin-top:4px}.legendline.weedlim{border-top:2px dashed currentColor}
 /* Tropical storms layer: storm positions (D, S, H, M), their times, and the chance on areas to watch */
 .tropt i{display:block;width:22px;height:22px;box-sizing:border-box;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #1c2733;color:#fff;font:800 11px/18px system-ui,sans-serif;text-align:center}

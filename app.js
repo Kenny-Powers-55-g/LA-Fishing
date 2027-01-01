@@ -1866,6 +1866,8 @@ function oysterTap(d,la,lo){
    const y1=(g[i-1][0]-la)*ky,y2=(g[i][0]-la)*ky;if(Math.min(Math.abs(y1),Math.abs(y2))>best&&y1*y2>0)continue;
    const x1=(g[i-1][1]-lo)*kx,dx=(g[i][1]-lo)*kx-x1,dy=y2-y1,q=dx*dx+dy*dy,t=q?Math.max(0,Math.min(1,-(x1*dx+y1*dy)/q)):0,x=x1+t*dx,y=y1+t*dy,m=Math.hypot(x,y);
    if(m<best){best=m;bx=x;by=y;out.reef=n}}}
+ // 20 miles from every mapped reef (offshore, or dry land up north) there's nothing worth saying about oysters
+ if(!hit&&!out.reef)out.far=!(d.reefs||[]).some(r=>r[2].some(p=>Math.hypot((p[0][0][0]-la)*ky,(p[0][0][1]-lo)*kx)<20));
  if(hit){out.reef=hit.n;out.mi=0;out.acres=Math.max(0,ringAcres(hit.p[0])-hit.p.slice(1).reduce((s,h)=>s+ringAcres(h),0))}
  else if(out.reef){out.mi=best;out.dir=["N","NE","E","SE","S","SW","W","NW"][Math.round(Math.atan2(bx,by)*4/Math.PI+8)%8]}
  return out}
@@ -1875,7 +1877,7 @@ function oysterTapHTML(o){
  const far=o.mi==null?"":o.mi<.1?"under 0.1 mi":`about ${o.mi.toFixed(1)} mi`,h=[];
  if(o.mi===0)h.push(`<b>On ${esc(kind)}</b>${ac}. Trout, redfish, drum and sheepshead feed around shell. Work the edges, and ease in: it can be shallow.`);
  else if(o.mi!=null)h.push(`<b>Nearest mapped oyster bottom:</b> ${far} ${o.dir}.`);
- else h.push("No mapped oyster bottom within 3 miles. Many reefs were never mapped.");
+ else if(!o.far)h.push("No mapped oyster bottom within 3 miles. Many reefs were never mapped.");
  if(o.seed)h.push(`Inside ${esc(o.seed)}.`);
  const a=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
  return`<div class="dhab">${h.join(" ")}${o.mi===0||o.seed?`<details class="dmore"><summary>Taking oysters?</summary>${a("https://legis.la.gov/Legis/Law.aspx?d=105292","State law")}: two sacks a person a day at most, only in public areas open for harvest and in water the health department has approved. On a private lease you need the leaseholder's written permission; leases aren't shown on this map. Check ${a("https://www.wlf.louisiana.gov/page/oyster-season","LDWF's season page")} and the ${a("https://ldh.la.gov/bureau-of-sanitarian-services/molluscan-shellfish-program","LDH shellfish maps")} first.</details>`:""}</div>`}
@@ -2316,14 +2318,14 @@ async function showTropical(){
  if(MAP&&DATA&&DATA.tropical&&DATA.tropical.rank>=2){if(isPhoneLayout())await new Promise(r=>setTimeout(r,380));   // the map is still growing to full screen
   MAP.invalidateSize({animate:false});tropFit(await ovData(OVF.tropical))}
 }
-let NOTE_ALL=false;   // phone: every line of a long map key, not just one line per layer
+let NOTE_ALL=false;   // every line of a long map key is showing
 function renderOvNote(){
  const sat=SATKEY&&!SATKEY.startsWith("<")?[SATKEY]:[],ls=[...sat,...Object.values(OVLAYER).map(o=>o.note),PHOTO_NOTE].filter(Boolean),box=$("ovnote");
  const moves=Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh")?"Satellite analysis; lines move daily.":"";
- const many=ls.length>2;   // three layers or more would cover half a phone's map: one line each until "More" is tapped
- box.innerHTML=shadeNote()+(SATKEY.startsWith("<")?SATKEY:"")+(ls.length>1?ls.map(x=>`<div class="ovrow${/<(button|div)|couldn't load|storm/i.test(x)?" whole":""}">${x}</div>`).join("")+(moves?`<div class="ovrow">${moves}</div>`:"")
-  :ls.join("")+(moves?" · "+moves:""))+(many?`<button type="button" class="t ovmore" aria-expanded="${NOTE_ALL}">${NOTE_ALL?"Less":"More"}</button>`:"");
- box.classList.toggle("brief",many&&!NOTE_ALL);
+ const n=ls.length+(SATKEY.startsWith("<")?1:0),many=n>2,fold=n>4;   // a long key would cover the map: from 3 layers one line each, from 5 just the button, until it's tapped
+ box.innerHTML=shadeNote()+(SATKEY.startsWith("<")?SATKEY:"")+(ls.length>1?ls.map(x=>`<div class="ovrow${/<(button|div)|couldn't load|tropical storms/i.test(x)?" whole":""}${/tropical storms/i.test(x)?" stay":""}">${x}</div>`).join("")+(moves?`<div class="ovrow">${moves}</div>`:"")
+  :ls.join("")+(moves?" · "+moves:""))+(many?`<button type="button" class="t ovmore" aria-expanded="${NOTE_ALL}">${NOTE_ALL?(fold?"Hide key":"Less"):fold?`Map key (${n} layers)`:"More"}</button>`:"");
+ box.classList.toggle("brief",many&&!NOTE_ALL);box.classList.toggle("fold",fold&&!NOTE_ALL);box.classList.toggle("long",many&&NOTE_ALL);
  const m=box.querySelector(".ovmore");if(m)m.onclick=()=>{NOTE_ALL=!NOTE_ALL;renderOvNote();$("ovnote").querySelector(".ovmore").focus()};
  const b=$("shagain");if(b)b.onclick=()=>BASELAYER.again()}
 async function setOverlay(k,on){

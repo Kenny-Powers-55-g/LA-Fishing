@@ -21,7 +21,8 @@ assert.strictEqual(e.dir, "W"); assert(Math.abs(e.mi - .6) < .02, "0.01 deg of l
 assert.strictEqual(api.oysterTap(d, 29.62, -89.995).dir, "S");
 const none = api.oysterTap(d, 28, -90);
 assert.strictEqual(none.mi, null); assert.strictEqual(none.seed, null);
-assert(/within 3 miles/.test(api.oysterTapHTML(none)) && !/Taking/.test(api.oysterTapHTML(none)));
+assert(none.far && !/oyster|Taking/.test(api.oysterTapHTML(none)));          // far offshore: nothing to say
+assert(/within 3 miles/.test(api.oysterTapHTML({ ...none, far: false })));
 const h = api.oysterTapHTML(on);
 assert(h.includes("265 acres") && h.includes("Lake &lt;b&gt;Test") && h.includes("written permission") && !h.includes("9,999"));
 assert(/limestone planted by LDWF/.test(api.oysterTapHTML(api.oysterTap(d, 29.501, -89.999))));
