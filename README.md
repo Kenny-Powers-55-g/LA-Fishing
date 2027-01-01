@@ -259,7 +259,7 @@ Tests: `node tests/check_count.js`.
   Fish LDWF doesn't list say so in the app instead of showing a guess.
 - **Boat launches** come from OpenStreetMap (ramps tagged `leisure=slipway`, © OpenStreetMap contributors, ODbL),
   downloaded weekly into `launches.json`. Each inshore spot gets its nearest public launch within 15 miles. Missing
-  or wrong ramps can be fixed by anyone at openstreetmap.org and show up within a week.
+  or wrong ramps can be fixed by anyone at openstreetmap.org and show up within a week. The page also shows the three `EXTRA_RAMPS`; `tests/check_launches.js` keeps both lists the same.
 - **Artificial reefs** (map layer only): LDWF's reef coordinate lists (`ldwf_reefs.json`, built from LDWF's
   "Material Summary" PDFs by `scripts/ldwf_reefs.py`; instructions inside) come first in `reefs.json`, then NOAA's
   older copy for reefs LDWF doesn't list (Mississippi, Alabama, a few deepwater sites). When LDWF posts new lists,
@@ -384,6 +384,8 @@ is public, and it holds only what the site already shows: nothing from anyone's 
   scores the last 16 days' passes on six coast tiles for clear and cloudy share (`oc_ingest/photo.py`, standard-library
   PNG reader) and publishes the passes and a stack of up to 6 that covers the coast with the least cloud in
   ocean.json ("photo"). Older passes count for less, and the cloudiest chosen pass is drawn at the bottom.
+- If NOAA doesn't answer for the temp breaks, color lines or eddies, the last ones (up to 10 days old) are kept with
+  their own date (`keep_last_lines` in `oc_ingest/features.py`). Map only: it runs after the scores.
 - A gauge that misses a run keeps its last water temperature for up to 6 hours (`WTEMP_HOLD_H`), shown as
   "(last reading)" with its real age, instead of the spot jumping to the air-temperature estimate for an hour.
 - Wind readings often come from a gauge in a sheltered harbor. Where one differs from this hour's forecast by 8 mph
@@ -449,7 +451,7 @@ What the site does to keep visitors and their data safe:
 
 - **Content Security Policy** (a `<meta>` tag at the top of `map.html`): the page may only run its own
   scripts plus two pinned libraries (named by their exact file, not their whole site) and Cloudflare's
-  Turnstile folder for the bot check, and only talk to NOAA, NASA, OpenStreetMap, Open-Meteo and your own
+  Turnstile folder for the bot check, and only talk to NOAA, NASA, USGS, Open-Meteo and your own
   Supabase project (not any other `*.supabase.co`). If you change `supabaseUrl` in `config.js`, change its two
   addresses in `connect-src` too; `node tests/check_page.js` checks they match. If someone ever slipped code into a spot name or a friend's shared data, the browser
   would refuse to run it. The deploy refreshes the policy's script fingerprints automatically
