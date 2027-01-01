@@ -5,7 +5,7 @@ const load = require("../scripts/scoring");
 let bad = 0;
 const fail = m => { bad++; console.error("FAIL: " + m); };
 const storage = new Map([["boat", "small"]]);
-const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "radarParse", "radarPick", "radarGrid", "radarXY", "radarNearest", "radarStep", "radarSay", "confLabel", "waterAccess", "goNoGo", "fcHours"], { storage });
+const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "radarParse", "radarPick", "radarGrid", "radarXY", "radarNearest", "radarStep", "radarSay", "confLabel", "waterAccess", "goNoGo", "fcHours", "windLevel", "windIdx", "windRef", "windDayI", "windNowI", "ctKeyStart"], { storage });
 
 // fogLevel: only a quarter mile or less counts, and it caps at caution
 if (api.fogLevel(2, 0.2) !== 1) fail("dense fog should make go into caution");
@@ -62,6 +62,30 @@ storage.set("boat", "small");
 // "Old data" instead of "Solid data". Run after the page's own first load has finished (it fails: no network here),
 // so that load doesn't go on to draw the page with this test's data.
 setTimeout(() => {
+  // The wind layer's pin colours: now they match boatNow (warnings included); a later hour they match the hourly view
+  {
+    const sea = k => ({ ...Object.fromEntries(["temp", "wdir"].map(x => [x, calm(10)])), start, wind: [5, 5, 16, 25, 5, 5, 5, 5, 5, 5], gust: [5, 5, 16, 25, 21, 5, 5, 5, 5, 5],
+      wave: [.5, .5, .5, .5, .5, null, .5, .5, .5, .5], fog: [null, null, null, null, null, null, 0.1, null, null, null] });
+    const f = sea(), s = { ...spot, alerts: [] };
+    api.setDATA({ generated: new Date(now).toISOString(), spots: [s] });
+    api.setFC({ spots: { a: f } });
+    const ni = api.windNowI(api.windRef()), t0 = Date.parse(start);
+    if (api.windIdx() !== ni) fail("the wind layer should start at now");
+    if (api.windLevel(s, ni).lv !== api.boatNow(s, { ...s.conditions, alerts: "" }).lv) fail("wind pin now should match boatNow");
+    const w = { ...s, alerts: [{ event: "Small Craft Advisory" }] }, W = api.windLevel(w, ni);
+    if (W.lv !== 1 || W.why !== "small craft advisory") fail(`an advisory should colour the pin and say why, got ${JSON.stringify(W)}`);
+    const hrs = api.fcHours(s, "redfish", f, t0, t0 + 9 * 36e5);
+    for (let i = ni + 1; i < 10; i++) if (api.windLevel(s, i).lv !== hrs[i].lv) fail(`hour ${i}: pin ${api.windLevel(s, i).lv}, hourly view ${hrs[i].lv}`);
+    if ([2, 3, 4, 5, 6].map(i => api.windLevel(s, i).lv).join() !== "1,0,1,,1") fail("caution, no-go, gusts, unknown waves and fog pins");
+    storage.set("boat", "none");
+    if (api.windLevel(s, 3).lv !== null) fail("no boat verdict on the wind pins without a boat");
+    storage.set("boat", "small");
+    const day = "2030-01-05", r = { t0: api.ctKeyStart(day), n: 48 };
+    api.setFC(null);
+    if (api.windDayI(r, "now") !== -1 || api.windDayI(r, day) !== 12) fail("a picked day with no best window should open at noon");
+    api.setFC({ spots: { a: { ...f, start: new Date(now - 20 * 36e5).toISOString() } } });
+    if (api.windRef() !== null) fail("a forecast that has run out shouldn't be drawn as now");
+  }
   const gen = h => new Date(Date.now() - h * 36e5).toISOString();
   api.setFC({ spots: { a: fc(null) } });
   api.setDATA({ generated: gen(30), spots: [spot] });

@@ -2,30 +2,61 @@
 // in the spot details (seaState), wind and wave readings in words, and the wind forecast layer on the map. map.html
 // loads it after account.js and before app.js; its start-up code stays in app.js. Moved here unchanged from app.js.
 const OC_BUILD_WIND="__OC_BUILD__";   // the deploy stamps this with the build id app.js checks
-// ---- Wind forecast on the map: while it's on, pins show wind (arrow and speed) for a chosen hour ----
-let WIND_I=null;                                     // forecast hour shown (from the forecast start); null = now
-function windRef(){const a=FC&&FC.spots&&Object.values(FC.spots).find(x=>x&&x.start&&x.wind);return a?{t0:Date.parse(a.start),n:a.wind.length}:null}
-function windIdx(){const r=windRef();if(!r)return 0;const i=WIND_I==null?Math.round((Date.now()-r.t0)/36e5):WIND_I;return Math.max(0,Math.min(r.n-1,i))}
-const WCLS=v=>v==null?"wn":v<10?"w0":v<15?"w1":v<20?"w2":"w3";      // mph: calm, breezy, windy, strong
-function windAt(s){const f=FC&&FC.spots&&FC.spots[s.id];if(!f||!f.wind)return null;const S=seaSeries(f),i=windIdx();
- return{w:S.wind[i],g:S.gust[i],d:S.dir[i],h:S.wave[i]}}
+// ---- Wind forecast on the map: while it's on, pins show wind (arrow, speed, gusts) for a chosen hour, coloured by the
+// person's own boat limits (the same go / caution / no-go as the rest of the page) ----
+let WIND_I=null,WIND_DAY=null;                       // forecast hour slid to (-1 = now); null = follow the day picked on the page
+const windNowI=r=>Math.max(0,Math.round((Date.now()-r.t0)/36e5));
+// null with no forecast, or one that has run out: the pins then keep their scores
+function windRef(){const a=FC&&FC.spots&&Object.values(FC.spots).find(x=>x&&x.start&&x.wind);if(!a)return null;
+ const r={t0:Date.parse(a.start),n:a.wind.length};return windNowI(r)<r.n?r:null}
+function windIdx(){const r=windRef();if(!r)return 0;
+ const day=typeof BBDAY==="string"?BBDAY:"now";if(day!==WIND_DAY){WIND_DAY=day;WIND_I=null}
+ return Math.max(windNowI(r),Math.min(r.n-1,WIND_I==null?windDayI(r,day):WIND_I))}
+// A day picked on the page: when the plan's top spot has its best 3 hours that day, or noon if it has none
+function windDayI(r,day){if(day==="now")return-1;
+ const id=typeof PLAN==="object"&&PLAN&&PLAN.ids&&PLAN.ids[0]||sel,s=DATA&&DATA.spots.find(x=>x.id===id),w=s&&dayScore(s,sp,day);
+ return Math.round(((w?w.from:ctKeyStart(day)+12*36e5)-r.t0)/36e5)}
+const WCLS=v=>v==null?"wn":v<10?"w0":v<15?"w1":v<20?"w2":"w3";      // mph, when fishing without a boat: calm, breezy, windy, strong
+function windAt(s,i=windIdx()){const f=FC&&FC.spots&&FC.spots[s.id];if(!f||!f.wind)return null;const S=seaSeries(f);
+ return{w:S.wind[i],g:S.gust[i],d:S.dir[i],h:S.wave[i],i}}
+// The boat verdict for the hour shown, and why when it isn't the wind or waves. Now: the page's own (boatNow, with
+// weather warnings); a later hour: the same rule as the hour-by-hour view.
+function windLevel(s,i){const B=BOATS[boat()],r=windRef(),x=windAt(s,i);if(!B||!r||!x||x.w==null)return{lv:null,why:""};
+ if(x.i===windNowI(r)){const b=boatNow(s,{...s.conditions,alerts:(s.alerts||[]).map(a=>a.event).join("|")});
+  return b&&!b.wait?{lv:b.lv,why:b.lv<2?(b.why.match(/^(?!wind )[^;]*?(?=, wind |$)/)||b.why.match(/readings are [^,]*/)||[""])[0]:""}:{lv:null,why:""}}
+ const S=seaSeries(FC.spots[s.id]),fog=S.fog[x.i],lv=seaLevel(B,x.w,x.g,x.h,S.wave.some(v=>v!=null));
+ if(r.t0+x.i*36e5<suddenUntil(s))return{lv:0,why:"weather warning"};
+ return{lv:fogLevel(lv,fog),why:lv!=null&&fogLevel(lv,fog)<lv?"dense fog":""}}
+const windClass=(s,x)=>boat()==="none"?WCLS(x.w):["w3","w2","w0"][windLevel(s).lv]||"wn";
+const windTime=()=>{const r=windRef(),i=windIdx();return!r||i===windNowI(r)?"Now":new Date(r.t0+i*36e5).toLocaleString([],{timeZone:CT_TZ,weekday:"short",hour:"numeric"})};
 function windIcon(s){const x=windAt(s)||{};
- return L.divIcon({className:`pin wpin ${WCLS(x.w)}${s.id===sel?" sel":""}${s.user?" user":""}`,iconSize:[0,0],
-  html:`<span>${x.d!=null?windArrow(x.d):""}<b>${x.w==null?"–":wspd(x.w)}</b></span>`})}
-function windTip(s){const x=windAt(s);if(!x||x.w==null)return`${esc(s.name)}: no wind forecast`;const u=windUnit();
- return`${esc(s.name)}: ${x.d!=null?windCompass(x.d)+" ":""}${wspd(x.w)} ${u}${x.g!=null&&x.g>=x.w+5?`, gusts ${wspd(x.g)}`:""}${x.h!=null?` · waves ${ftTxt(x.h)}`:""}`}
+ return L.divIcon({className:`pin wpin ${windClass(s,x)}${s.id===sel?" sel":""}${s.user?" user":""}`,iconSize:[0,0],
+  html:`<span>${x.d!=null?windArrow(x.d):""}<b>${x.w==null?"–":wspd(x.w)}</b>${x.g!=null&&x.g>=x.w+5?`<i>g${wspd(x.g)}</i>`:""}</span>`})}
+// "E 12 mph, gusts 20 · waves 2 ft · caution for your small boat (dense fog)"
+function windLine(s){const x=windAt(s);if(!x||x.w==null)return"no wind forecast for this hour";
+ const v=windLevel(s),bt=BOAT_SHORT[boat()];
+ return`${x.d!=null?windCompass(x.d)+" ":""}${wspd(x.w)} ${windUnit()}${x.g!=null&&x.g>=x.w+5?`, gusts ${wspd(x.g)}`:""}${x.h!=null?` · waves ${ftTxt(x.h)}`:""}${!bt?"":v.lv==null?" · no wave forecast, so not judged for your boat"
+  :` · ${["no-go","caution","OK"][v.lv]} for your ${bt}${v.why?` (${esc(v.why)})`:""}`}`}
+const windTip=s=>`${esc(s.name)}, ${windTime()==="Now"?"now":windTime()}: ${windLine(s)}`;
+// Where the numbers come from and when they were fetched, or why there are none
+function windNote(){if(!windRef())return FC_WAIT?"Loading the wind forecast. Pins show scores until it's here.":"The wind forecast isn't available right now, so pins still show scores.";
+ const t=FC.generated?Date.parse(FC.generated):NaN,m=(Date.now()-t)/6e4;
+ return`Pins show wind, not scores. Forecast from the National Weather Service or Open-Meteo${isNaN(t)?"":m>=GO_MAX_MIN?`. <b>This copy is ${ageTxt(m)}</b>, so check a newer forecast before you go`:`, updated ${new Date(t).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"})}`}.`}
 function windBarSync(){
- const r=windRef(),rg=$("wbrange"),tl=$("wbtime");if(!rg||!tl)return;
- if(r){const i=windIdx(),nowI=Math.round((Date.now()-r.t0)/36e5);rg.max=r.n-1;rg.value=i;
-  const atNow=i===Math.max(0,Math.min(r.n-1,nowI));tl.textContent=atNow?"Now":new Date(r.t0+i*36e5).toLocaleString([],{timeZone:CT_TZ,weekday:"short",hour:"numeric"});
-  const nb=$("wbnow");if(nb)nb.hidden=atNow}
- const kt=windUnit()==="kt",cuts=kt?["under 9","9–13","13–17","17+"]:["under 10","10–15","15–20","20+"];
- const k=$("wbkey");if(k)k.innerHTML=cuts.map((c,j)=>`<span><i class="wk${j}"></i>${c}</span>`).join("")+`<span class="wb-u">${kt?"knots":"mph"}</span>`}
+ const r=windRef(),rg=$("wbrange"),tl=$("wbtime"),bar=$("windbar"),o=OVLAYER.wind;if(!rg||!tl)return;
+ if(bar)bar.hidden=!o||!r;
+ if(o){const nt=windNote();if(o.note!==nt){o.note=nt;renderOvNote()}}
+ if(!r)return;
+ const i=windIdx(),tx=windTime();rg.min=windNowI(r);rg.max=r.n-1;rg.value=i;rg.setAttribute("aria-valuetext",tx);
+ tl.textContent=tx;const nb=$("wbnow");if(nb)nb.hidden=tx==="Now";
+ const kt=windUnit()==="kt",bt=BOAT_SHORT[boat()],k=$("wbkey"),dot=(c,t)=>`<span><i class="wk${c}"></i>${t}</span>`;
+ if(k)k.innerHTML=(bt?`<span class="wb-u">Your ${bt}:</span>`+dot(0,"Wind OK")+dot(2,"Caution")+dot(3,"No-go")+(DATA&&DATA.spots.some(s=>MK[s.id]&&MAP.hasLayer(MK[s.id])&&windLevel(s).lv==null)?dot("n","Not known"):"")
+  :(kt?["under 9","9–13","13–17","17+"]:["under 10","10–15","15–20","20+"]).map((c,j)=>dot(j,c)).join(""))+`<span>${kt?"knots":"mph"}, g = gusts</span>`}
 function windPins(){if(!MAP||!DATA)return;
- for(const s of DATA.spots){const m=MK[s.id];if(m&&MAP.hasLayer(m)){m.setIcon(windIcon(s));m.unbindTooltip().bindTooltip(windTip(s),{direction:"top",offset:[0,-16]})}}
+ if(windRef())for(const s of DATA.spots){const m=MK[s.id];if(m&&MAP.hasLayer(m)){m.setIcon(windIcon(s));m.unbindTooltip().bindTooltip(windTip(s),{direction:"top",offset:[0,-16]})}}
  windBarSync();declutterPins()}
 function windMapRefresh(){
- const on=!!OVLAYER.wind,bar=$("windbar");if(bar)bar.hidden=!on;
+ const on=!!OVLAYER.wind,bar=$("windbar");if(bar)bar.hidden=!on||!windRef();
  if(!on)WIND_I=null;
  if(DATA)render();else if(on)windBarSync();
 }
@@ -34,7 +65,7 @@ const BOATS={small:{n:"Small boat (under 25 ft)",go:[3,15],cau:[5,20]},mid:{n:"M
 // Most Louisiana inshore boats are under 25 ft, so the go / no-go check assumes a small boat until told otherwise
 const BOAT_OPTS={...Object.fromEntries(Object.entries(BOATS).map(([k,b])=>[k,b.n])),none:"No boat (bank, pier or wading)"};
 function boat(){try{const v=localStorage.getItem("boat");return v&&BOAT_OPTS[v]?v:"small"}catch(e){return"small"}}
-function setBoat(v){try{localStorage.setItem("boat",v)}catch(e){}seaState()}
+function setBoat(v){try{localStorage.setItem("boat",v)}catch(e){}seaState();if(OVLAYER.wind)windPins()}
 // ---- Wind and waves: the forecast many people come for ----
 // The NWS gridded forecast comes first (official, and it forecasts waves for bays, sounds and Lake
 // Pontchartrain); the model forecast (Open-Meteo wind; marine-model waves offshore) fills any gaps.

@@ -1307,7 +1307,7 @@ async function ovData(f){if(!(f in OVDATA))OVDATA[f]=fetch(dataPath(f)+"?t="+Mat
 const ovDate=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})};
 async function buildOverlay(k){
  if(k==="depth")return depthOverlay();
- if(k==="wind")return{layer:L.layerGroup(),note:"Wind forecast: pins show wind, not scores. Turn it off to see scores again."};
+ if(k==="wind")return{layer:L.layerGroup(),note:windNote()};
  if(k==="radar")return radarOverlay();
  if(k==="friends")return friendOverlay();
  if(k==="launches")return launchOverlay(await ovData(OVF.launches));
@@ -2422,7 +2422,7 @@ function mapInit(){
 }
 // Map pins are score badges: the number is the score for the chosen species, colored by rating
 function pinIcon(s,r){
- if(OVLAYER.wind)return windIcon(s);
+ if(OVLAYER.wind&&windRef())return windIcon(s);
  const na=!r||r.gate,v=na?"–":r.total;
  return L.divIcon({className:`pin${na?" na":""}${!na&&r.nogo?" nogo":""}${!na&&!r.nogo&&r.total>=90?" top":""}${s.id===sel?" sel":""}${s.user?" user":""}${s.zone==="offshore"?" off":""}`,iconSize:[0,0],
   html:`<span${na?"":` data-s="${SCN(r.total)}"`}>${v}</span>`});
@@ -2458,7 +2458,7 @@ function mapUpdate(list){
   const ok=s.id===sel||passesFilter(s,r,f,favs);if(ok)shown++;
   if(ok&&!MAP.hasLayer(m))m.addTo(MAP);else if(!ok&&MAP.hasLayer(m)){MAP.removeLayer(m);return}else if(!ok)return;
   m.setIcon(pinIcon(s,r));m.setZIndexOffset(s.id===sel?1000:0);
-  m.unbindTooltip().bindTooltip(OVLAYER.wind?windTip(s):`${esc(s.name)}${day?` (${esc(dayLong(day))})`:""}: ${r.gate?"n/a":r.total+" "+lab(r.total)}${r.win?`, best ${esc(winTxt(r.win,false))}`:""}${!r.gate&&r.nogo?` · no-go for your ${esc(BOAT_SHORT[boat()]||"boat")}`:""}`,{direction:"top",offset:[0,-16]})});
+  m.unbindTooltip().bindTooltip(OVLAYER.wind&&windRef()?windTip(s):`${esc(s.name)}${day?` (${esc(dayLong(day))})`:""}: ${r.gate?"n/a":r.total+" "+lab(r.total)}${r.win?`, best ${esc(winTxt(r.win,false))}`:""}${!r.gate&&r.nogo?` · no-go for your ${esc(BOAT_SHORT[boat()]||"boat")}`:""}`,{direction:"top",offset:[0,-16]})});
  if(OVLAYER.wind)windBarSync();
  mapFilterUI(shown,list.length);
  list.forEach(({s,r})=>PINPRI[s.id]=r.gate?-1:r.nogo?r.total/200:r.total);
@@ -2478,9 +2478,9 @@ function declutterPins(){
   const always=s.id===sel||s.user||favs.includes(s.id);
   items.push({el,always,pri:(always?1e4:0)+(PINPRI[s.id]??-1),p:MAP.latLngToContainerPoint(m.getLatLng())})}
  items.sort((a,b)=>b.pri-a.pri);
- const kept=[];
+ const kept=[],wide=OVLAYER.wind&&windRef()?72:42;      // wind pins with gusts are wider
  for(const it of items){
-  const clash=kept.some(k=>Math.abs(k.x-it.p.x)<42&&Math.abs(k.y-it.p.y)<30);
+  const clash=kept.some(k=>Math.abs(k.x-it.p.x)<wide&&Math.abs(k.y-it.p.y)<30);
   const mini=!it.always&&clash;
   it.el.classList.toggle("mini",mini);
   if(!mini)kept.push(it.p);
@@ -2492,7 +2492,8 @@ document.addEventListener("DOMContentLoaded",()=>{
  const rg=$("wbrange");if(!rg)return;
  rg.addEventListener("input",()=>{WIND_I=+rg.value;windPins()});
  document.querySelectorAll("#windbar [data-wstep]").forEach(b=>b.onclick=()=>{const r=windRef();if(!r)return;WIND_I=Math.max(0,Math.min(r.n-1,windIdx()+ +b.dataset.wstep));windPins()});
- $("wbnow").onclick=()=>{WIND_I=null;windPins()};
+ $("wbnow").onclick=()=>{WIND_I=-1;windPins()};
+ $("wboff").onclick=()=>{const cb=document.querySelector('#overlays [data-ov="wind"]');cb.checked=false;cb.dispatchEvent(new Event("change",{bubbles:true}))};
 });
 // Fold-away sections of the detail card. Open/closed is remembered per section.
 function secState(){try{return JSON.parse(localStorage.getItem("oc-secs")||"{}")||{}}catch(e){return{}}}
@@ -2561,7 +2562,8 @@ function pinPreview(){
  el.innerHTML=`<button type="button" class="pp-x" aria-label="Close preview">✕</button>
   <div class="pp-top"><span class="pp-score" style="color:${c}">${r.gate?"–":r.total}</span><div class="pp-name"><b>${esc(spot.name)}</b>
   <span class="note">${esc(SP[sp].name)} · ${r.gate?"not scored here":lab(r.total)}</span></div></div>
-  <p class="pp-why">${r.gate?esc(r.gate):verdictTxt(r)}</p>
+  <p class="pp-why">${r.gate?esc(r.gate):verdictTxt(r)}</p>${OVLAYER.wind&&windRef()?`
+  <p class="pp-why"><b>Wind${windTime()==="Now"?" now":", "+windTime()}:</b> ${windLine(spot)}</p>`:""}
   <div class="pp-btns"><button type="button" class="t on pp-go">See details</button><button type="button" class="t pp-log">Log a catch</button></div>`;
  el.hidden=false;
  el.querySelector(".pp-x").onclick=()=>{el.hidden=true};
