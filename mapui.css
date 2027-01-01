@@ -117,6 +117,7 @@ html[data-theme="dark"] .basetiles.sattiles{filter:brightness(.8)!important}
 .hud .ring{width:14px;height:14px;border-radius:4px;box-shadow:0 0 0 2px var(--con-bg),0 0 0 4px var(--con-hi);margin-left:4px}
 #depthinfo{background:color-mix(in srgb,var(--con-bg) 90%,transparent)!important;color:var(--con-mu)!important;border:1px solid var(--con-line)!important}
 #depthinfo .dnow{color:var(--con-ink)!important}
+#depthinfo .myspotform input,#depthinfo .myspotform button{color:var(--con-ink)}
 .pin span{border-radius:7px!important;font-family:"JetBrains Mono",var(--font-ui)!important;letter-spacing:-.04em}
 /* desktop: the map fills the screen; the panel floats over it */
 @media(min-width:900px){

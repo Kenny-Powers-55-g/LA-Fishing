@@ -395,12 +395,16 @@ def boem_zip(kind):
                 ("  10004", "1", "WD", "    73", "D", "  -89.8000", " 28.9000")]   # removed (see below)
         txt = "\r\n".join(_fixed(112, a=(4, c), b=(12, n), c=(15, ar), d=(17, bl), e=(23, nm), f=(86, lo), g=(100, la))
                           for c, n, ar, bl, nm, lo, la in rows)
+    elif kind == "mast":
+        txt = "\r\n".join(_fixed(90, a=(1, c), b=(51, ft)) for c, ft in [("   10001", "   98"), ("   10002", "     ")])
     else:
         rows = [("   10001", "  1", ""), ("   10002", "  1", ""), ("   10003", "  1", ""), ("   10004", "  1", "01-JAN-2020")]
-        txt = "\r\n".join(_fixed(148, a=(9, c), b=(82, n), c=(44, rm)) for c, n, rm in rows)
+        more = {"   10001": ("FIXED", "01-JAN-1981", "TERMIN"), "   10002": ("CAIS", "", "PROD")}
+        txt = "\r\n".join(_fixed(148, a=(9, c), b=(82, n), c=(44, rm), d=(85, more.get(c, ("",) * 3)[0]),
+                                 e=(20, more.get(c, ("",) * 3)[1]), f=(129, more.get(c, ("",) * 3)[2])) for c, n, rm in rows)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("platloc.DAT" if kind == "loc" else "platstru.DAT", txt)
+        z.writestr(zipfile.ZipInfo(f"plat{kind}.DAT", (2026, 12, 1, 15, 38, 0)), txt)
     return buf.getvalue()
 
 def png(w, h, pixel, filters=(0,)):
@@ -454,7 +458,7 @@ def fake_bytes(url, timeout=60, quiet_404=False):
     bump("bytes")
     if not STATE.get("boem_files"):
         return None                                  # default: BOEM files "down", ArcGIS fallback is used
-    return boem_zip("loc" if "platloc" in url else "stru")
+    return boem_zip("loc" if "platloc" in url else "mast" if "platmast" in url else "stru")
 
 def no_network(*a, **k):
     """Anything that still tries the real internet in a test fails at once instead of waiting on it."""
