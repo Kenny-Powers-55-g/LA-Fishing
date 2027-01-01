@@ -1283,7 +1283,7 @@ async function depthAt(ll){const tap=++DEPTH_TAPN,stale=()=>tap!==DEPTH_TAPN;   
  if(dp&&dp.ft!=null){
   const tn=await onRiver(ll.lat,ll.lng).catch(()=>false)?"river":tideHere(ll.lat,ll.lng,DATA,Date.now(),dp.ft);if(stale())return;
   el.innerHTML=depthTapHTML(depthPilotText(dp,tn),pos);
-  const hab=await habitatAt(ll).catch(()=>"");if(stale())return;if(hab)el.querySelector(".dpos").textContent+=` · ${hab[0].toUpperCase()+hab.slice(1)}.`;
+  await habitatShow(el,ll);if(stale())return;
   saveMySpotForm(ll,dp.ft<1?Math.max(.1,+dp.ft.toFixed(1)):Math.round(dp.ft));chlTap(ll);return}   // 0 would mean "not set"
  // outside the depth tiles' coverage and not water on our marsh map: nothing to look up (and no wait for NOAA)
  const kind=await marshKindAt(ll).catch(()=>null),dryHere=dp&&dp.none&&kind&&kind!=="water",m=dryHere?0:await depthMeters(ll.lat,ll.lng);if(stale())return;
@@ -1295,14 +1295,13 @@ async function depthAt(ll){const tap=++DEPTH_TAPN,stale=()=>tap!==DEPTH_TAPN;   
  if(m==null)el.innerHTML=depthTapHTML({head:"Couldn't look up the depth",src:"NOAA's depth service didn't answer. Switch the map to Nautical chart to read depths."},pos);
  else if(ok)el.innerHTML=depthTapHTML({head:`About ${ft.toLocaleString()} ft deep`,src:`${DEPTH_SRC}: a depth model, not a survey right here. Check your depth finder.`},pos);
  else el.innerHTML=depthTapHTML(depthNoneText(dryHere||m>0?kind:null,lake,near&&near.d<=6&&/^lake average/.test(near.s.depth_src||"")&&near.s.depth_ft),pos);
- const hab=await habitatAt(ll).catch(()=>"");if(stale())return;
- if(hab)el.querySelector(".dpos").textContent+=` · ${hab[0].toUpperCase()+hab.slice(1)}.`;
+ await habitatShow(el,ll);if(stale())return;
  saveMySpotForm(ll,ft);chlTap(ll);
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
 const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",oysters:"habitat.json",grass:"grass.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
 const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",breakcool:"#1f6fff",color03:"#7ad6ff",color1:"#a6ee5a",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a",launch:"#e8edf2"};
-async function ovData(f){if(!(f in OVDATA))OVDATA[f]=fetch(dataPath(f)+"?t="+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null).then(d=>d&&deepClean(d)).catch(()=>null);return OVDATA[f]}
+async function ovData(f){if(!(f in OVDATA))OVDATA[f]=fetch(dataPath(f)+"?t="+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null).then(d=>d&&deepClean(d)).catch(()=>null).then(d=>{if(!d)delete OVDATA[f];return d});return OVDATA[f]}   // a failed file is asked for again next time
 const ovDate=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})};
 async function buildOverlay(k){
  if(k==="depth")return depthOverlay();
@@ -1492,18 +1491,25 @@ function breakTap(ll){
  const g=OVLAYER.breaks&&OVLAYER.breaks.layer,el=$("depthinfo");if(!g||!g.brk||!DEPTHPIN||!DEPTHPIN.getLatLng().equals(ll))return;
  const h=breakNear(g.brk,MAP.latLngToContainerPoint(ll),matchMedia("(pointer:coarse)").matches?22:12,q=>MAP.latLngToContainerPoint(q)),old=el.querySelector(".brk-tap");
  if(old)old.remove();if(h)el.insertAdjacentHTML("afterbegin",`<span class="brk-tap">${breakText(h,g.brk.time)}</span>`)}
-// Oyster reefs (LDWF reefs and cultch plants, TNC reefs) and LDWF's public seed grounds, from habitat.json.
-// Polygons are [[ring, ...holes], ...] with [lat, lon] corners. Seed grounds take no taps (they cover whole bays);
-// a map tap names the reef or seed ground under it instead (habitatAt).
+// Oyster bottom (LDWF's reef and cultch outlines, TNC reefs) and LDWF's public seed grounds, from habitat.json.
+// Polygons are [[ring, ...holes], ...] with [lat, lon] corners. Nothing here takes taps: it has its own pane under the
+// other layers, so rigs and ramps stay tappable, and a map tap says what's under it or how far the nearest is (habitatAt).
 const yr=t=>{const d=new Date(t);return isNaN(d)?"":d.getFullYear()};
+const OYPLANT="#b5411f",oyPlanted=n=>/cultch plant|former artificial/i.test(n||"");
+// the closer in, the more the chart's soundings show through the shapes
+const oyStyle=z=>z<11?{weight:0,fillOpacity:.9}:z<13?{weight:1,fillOpacity:.6}:{weight:1.5,fillOpacity:.5};
 function oysterOverlay(d){
  const reefs=d.reefs||[],seed=d.seed||[];if(!reefs.length)return{layer:null,note:"no oyster reefs loaded"};
- const R=L.canvas({padding:.5});
- const seeds=seed.map(([n,a,polys])=>L.polygon(polys,{renderer:R,color:OVCOL.seed,weight:1.5,dashArray:"5 4",fillOpacity:.05,interactive:false}));
- const rs=reefs.map(([n,a,polys])=>L.polygon(polys,{renderer:R,color:"#5a3200",weight:1,fillColor:OVCOL.oyster,fillOpacity:.85,smoothFactor:.5,bubblingMouseEvents:true})
-  .bindTooltip(`${esc(n)}${a?` · about ${a.toLocaleString()} acres`:""}`,{sticky:true}));
- return{layer:L.layerGroup(seeds.concat(rs)),
-  note:`<span class="legendline" style="border-color:${OVCOL.oyster}"></span>${reefs.length.toLocaleString()} oyster reefs (LDWF, incomplete) <span class="legendline" style="border-color:${OVCOL.seed};border-top-style:dashed"></span>seed grounds`};
+ const pane=MAP.getPane("oysters")||MAP.createPane("oysters");pane.style.zIndex=390;pane.style.pointerEvents="none";
+ const R=L.canvas({padding:.5,pane:"oysters"}),at=o=>({renderer:R,pane:"oysters",interactive:false,...o});
+ // seed grounds: a dark dash on a light line, so it shows on marsh, chart and satellite
+ const seeds=seed.flatMap(([n,a,polys])=>[L.polygon(polys,at({color:"#fff",weight:4,opacity:.75,fill:false})),L.polygon(polys,at({color:"#6b2f00",weight:2,dashArray:"7 5",fill:false}))]);
+ const rs=reefs.slice().sort((a,b)=>oyPlanted(a[0])-oyPlanted(b[0])).map(([n,a,polys])=>{const p=oyPlanted(n);   // planted ones on top
+  return L.polygon(polys,at({color:p?"#4a1300":"#5a3200",fillColor:p?OYPLANT:OVCOL.oyster,smoothFactor:.5,...oyStyle(MAP.getZoom())}))});
+ const layer=L.layerGroup(seeds.concat(rs));let w=oyStyle(MAP.getZoom()).weight;
+ const restyle=()=>{const st=oyStyle(MAP.getZoom());if(st.weight!==w){w=st.weight;rs.forEach(p=>p.setStyle(st))}};
+ layer.on("add",()=>{restyle();MAP.on("zoomend",restyle)}).on("remove",()=>{MAP.off("zoomend",restyle);R.remove()});   // the canvas too: Leaflet leaves it behind
+ return{layer,note:`<span class="legendline" style="border-color:${OVCOL.oyster};border-top-width:9px"></span>oyster bottom <span class="legendline" style="border-color:${OYPLANT};border-top-width:9px"></span>planted shell or rock <span class="legendline" style="border-color:#6b2f00;border-top-style:dashed;background:#fff;box-shadow:0 0 0 1px #fff"></span>public seed ground · mostly LDWF surveys from 2012-13; many reefs aren't mapped`};
 }
 function grassOverlay(d){
  const beds=d.beds||[];if(!beds.length)return{layer:null,note:"no grass beds loaded"};
@@ -1515,12 +1521,39 @@ function grassOverlay(d){
 function inRing(la,lo,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[a1,o1]=r[i],[a2,o2]=r[j];
  if((o1>lo)!==(o2>lo)&&la<(a2-a1)*(lo-o1)/(o2-o1)+a1)c=!c}return c}
 const inPolys=(la,lo,polys)=>polys.some(([outer,...holes])=>inRing(la,lo,outer)&&!holes.some(h=>inRing(la,lo,h)));
-// What the oyster layer has under a tapped point, when that layer is on: "" if nothing
+// What the oyster layer has at a tapped point: the patch under it (with that patch's own size: the source's acreage
+// can be for hundreds of patches together), or the nearest patch within 3 miles, and the seed ground it's in.
+function ringAcres(r){let a=0;const k=Math.cos(r[0][0]*Math.PI/180),[y0,x0]=r[0];
+ for(let i=0,j=r.length-1;i<r.length;j=i++)a+=(r[j][1]-x0)*(r[i][0]-y0)-(r[i][1]-x0)*(r[j][0]-y0);
+ return Math.abs(a)/2*k*69.05**2*640}
+function oysterTap(d,la,lo){
+ const sg=(d.seed||[]).find(r=>inPolys(la,lo,r[2])),out={seed:sg?sg[0]:null,reef:null,mi:null,dir:null,acres:null};
+ const ky=69.05,kx=ky*Math.cos(la*Math.PI/180),MAX=3;let best=MAX,bx=0,by=0,hit=null;
+ for(const[n,,polys]of d.reefs||[])for(const p of polys){
+  if(inPolys(la,lo,[p])){if(!hit||oyPlanted(n))hit={n,p};continue}
+  if(hit)continue;
+  const g=p[0];for(let i=1;i<g.length;i++){
+   const y1=(g[i-1][0]-la)*ky,y2=(g[i][0]-la)*ky;if(Math.min(Math.abs(y1),Math.abs(y2))>best&&y1*y2>0)continue;
+   const x1=(g[i-1][1]-lo)*kx,dx=(g[i][1]-lo)*kx-x1,dy=y2-y1,q=dx*dx+dy*dy,t=q?Math.max(0,Math.min(1,-(x1*dx+y1*dy)/q)):0,x=x1+t*dx,y=y1+t*dy,m=Math.hypot(x,y);
+   if(m<best){best=m;bx=x;by=y;out.reef=n}}}
+ if(hit){out.reef=hit.n;out.mi=0;out.acres=Math.max(0,ringAcres(hit.p[0])-hit.p.slice(1).reduce((s,h)=>s+ringAcres(h),0))}
+ else if(out.reef){out.mi=best;out.dir=["N","NE","E","SE","S","SW","W","NW"][Math.round(Math.atan2(bx,by)*4/Math.PI+8)%8]}
+ return out}
+function oysterTapHTML(o){
+ const kind=oyPlanted(o.reef)?o.reef.replace(/^LDWF cultch plant \((.*)\)$/,"$1 planted by LDWF to grow oysters").replace(/^Former.*/,"a former LDWF artificial reef"):/Conservancy/.test(o.reef||"")?"an oyster reef mapped by The Nature Conservancy":"oyster bottom mapped by LDWF (natural reef or planted shell)";
+ const ac=o.acres==null?"":o.acres<1?", under 1 acre":`, about ${Math.round(o.acres).toLocaleString()} acre${Math.round(o.acres)===1?"":"s"} in this patch`;
+ const far=o.mi==null?"":o.mi<.1?"under 0.1 mi":`about ${o.mi.toFixed(1)} mi`,h=[];
+ if(o.mi===0)h.push(`<b>On ${esc(kind)}</b>${ac}. Trout, redfish, drum and sheepshead feed around shell. Work the edges, and ease in: it can be shallow.`);
+ else if(o.mi!=null)h.push(`<b>Nearest mapped oyster bottom:</b> ${far} ${o.dir}.`);
+ else h.push("No mapped oyster bottom within 3 miles. Many reefs were never mapped.");
+ if(o.seed)h.push(`Inside ${esc(o.seed)}.`);
+ const a=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+ return`<div class="dhab">${h.join(" ")}${o.mi===0||o.seed?`<details class="dmore"><summary>Taking oysters?</summary>${a("https://legis.la.gov/Legis/Law.aspx?d=105292","State law")}: two sacks a person a day at most, only in public areas open for harvest and in water the health department has approved. On a private lease you need the leaseholder's written permission; leases aren't shown on this map. Check ${a("https://www.wlf.louisiana.gov/page/oyster-season","LDWF's season page")} and the ${a("https://ldh.la.gov/bureau-of-sanitarian-services/molluscan-shellfish-program","LDH shellfish maps")} first.</details>`:""}</div>`}
 async function habitatAt(ll){
- if(!OVLAYER.oysters)return"";const d=await ovData("habitat.json");if(!d)return"";
- const reef=(d.reefs||[]).find(r=>inPolys(ll.lat,ll.lng,r[2])),sg=(d.seed||[]).find(r=>inPolys(ll.lat,ll.lng,r[2]));
- return[reef&&`on a mapped reef: ${reef[0]}`,sg&&`inside ${sg[0]}`].filter(Boolean).join("; ");
-}
+ if(!OVLAYER.oysters)return"";const d=await ovData("habitat.json");
+ return d&&(d.reefs||[]).length?oysterTapHTML(oysterTap(d,ll.lat,ll.lng)):""}
+// adds it to the tap's box, unless another tap has come since
+async function habitatShow(el,ll){const h=await habitatAt(ll).catch(()=>"");if(h&&DEPTHPIN&&DEPTHPIN.getLatLng().equals(ll))el.insertAdjacentHTML("beforeend",h)}
 // ---- Radar: live NWS reflectivity on the map, and storms near the selected spot ----
 const RADAR="https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer";
 const RadarTiles=HAS_L&&L.TileLayer.extend({getTileUrl(c){
