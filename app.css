@@ -101,6 +101,7 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .dmode{display:flex;width:max-content;border-radius:10px;background:var(--fill);padding:2px;margin:0 0 6px}
 .dmode button{min-height:32px;padding:0 12px;border:0;background:transparent;color:var(--tx);font:600 var(--fs-caption) var(--sys,system-ui);border-radius:8px;cursor:pointer}
 .dmode button[aria-pressed="true"]{background:var(--ac);color:var(--onac);box-shadow:0 1px 4px rgba(0,0,0,.18)}   /* stands out in dark mode too */
+#depthinfo .brk-tap{display:block;margin-bottom:6px}#depthinfo .brk-tap b{display:block;font-size:var(--fs-label);color:var(--con-ink)}   /* the temperature break under a tap */
 /* a tap's depth: the depth, its source, the tide details folded away, the position */
 #depthinfo .dnow,#depthinfo .dsrc,#depthinfo .dpos{display:block}
 #depthinfo .dnow{font-size:var(--fs-label);color:var(--tx);margin-bottom:2px}
