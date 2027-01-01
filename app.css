@@ -93,6 +93,7 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .overlays label{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
 #ovnote{flex-basis:100%}
 .legendline{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin:0 4px 0 8px}
+.grasskey{display:inline-block;width:18px;height:11px;vertical-align:-1px;margin:0 4px 0 8px;border:1.5px solid #0f4a2a;border-radius:2px;background:repeating-linear-gradient(90deg,#c9f24b 0 3px,#0f4a2a 3px 4px)}
 .dsws{display:inline-flex;vertical-align:middle;margin:0 4px}
 .dsc{display:inline-flex;flex-direction:column;align-items:flex-end;width:17px}
 .dsw{display:block;width:17px;height:8px}
