@@ -1453,6 +1453,71 @@ class Tropical(unittest.TestCase):
         self.assertEqual(t["level"], "none")
         self.assertEqual(t["storms"], [])
 
+    def _with(self, change, path=None):
+        """tropical() with the fake NHC service, after change(url, features) has had a go at each answer."""
+        fakes.install(ingest)
+        mod = sys.modules["oc_ingest.tropical"]
+        saved = mod.arcgis_geojson
+        mod.arcgis_geojson = lambda url, **k: change(int(url.rsplit("/", 1)[1]), saved(url, **k))
+        path = path or os.path.join(tempfile.mkdtemp(), "t.json")
+        try:
+            short = ingest.tropical(fakes.now, path)
+        finally:
+            mod.arcgis_geojson = saved
+        with open(path) as f:
+            return short, json.load(f)
+
+    def test_real_point_fields(self):
+        # Field values as NHC published them for Ida, advisory 9 (archive al092021_5day_009.zip)
+        def ida(lid, fs):
+            if lid == 6:
+                for f, (valid, kt) in zip(fs, (("28/1200", 75), ("29/1200", 115), ("30/1200", 60), ("31/1200", 25))):
+                    f["properties"].update(stormname="Hurricane Ida", advdate="1000 AM CDT Sat Aug 28 2021", validtime=valid,
+                                           maxwind=kt, tcdir=315, tcspd=14, gust=9999)
+            return fs
+        short, t = self._with(ida)
+        st = t["storms"][0]
+        self.assertTrue(short["text"].startswith("Hurricane Ida (85 mph)"), short["text"])      # not "Hurricane Hurricane Ida"
+        self.assertEqual(st["advisory"], "2021-08-28T15:00:00+00:00")
+        self.assertEqual([p[6] for p in st["points"]], ["2021-08-28T15:00:00+00:00", "2021-08-29T12:00:00+00:00",
+                                                        "2021-08-30T12:00:00+00:00", "2021-08-31T12:00:00+00:00"])
+        self.assertEqual((st["move_deg"], st["move_kt"], st["gust_kt"]), (315, 14, None))        # 9999 means missing
+        adv = ingest.parse_iso("2021-08-30T15:00:00Z")
+        trop = sys.modules["oc_ingest.tropical"]
+        self.assertEqual(trop._valid_time("01/1200", adv).isoformat(), "2021-09-01T12:00:00+00:00")   # over a month end
+        self.assertEqual(trop._ct(trop._valid_time("01/0000", adv)), "Tue 7 PM")
+        self.assertIsNone(trop._advisory_time("soon"))
+        for n, want in (("Potential Tropical Cyclone Nine", "Nine"), ("Post-Tropical Cyclone Ida", "Ida"), ("Ida", "Ida")):
+            self.assertEqual(trop._called(n), want)
+
+    def test_watches_that_fail_to_load_are_not_read_as_none(self):
+        path = os.path.join(tempfile.mkdtemp(), "t.json")
+        down = lambda lid, fs: None if lid == 9 else fs
+        short, t = self._with(down, path)                             # nothing saved to fall back on: says so
+        self.assertEqual(t["storms"][0]["missing"], ["ww"])
+        self.assertIn("didn't load", short["text"])
+        self._with(lambda lid, fs: fs, path)
+        short, t = self._with(down, path)                             # the last file's watch lines stay up
+        self.assertEqual(short["level"], "watch")
+        self.assertEqual(t["storms"][0]["missing"], ["ww"])
+
+    def test_areas_being_watched(self):
+        box = lambda w, s, **p: {"geometry": {"type": "Polygon", "coordinates": [[[w, s], [w + 2, s], [w + 2, s + 2], [w, s + 2], [w, s]]]},
+                                 "properties": {"basin": "Atlantic", **p}}
+        areas = [box(-60, 12, prob7day="80%"), box(-93, 26, prob7day="20%"), box(-91, 26, prob7day="60%"),
+                 box(-43, 26, prob7day="0%"), {**box(-97, 18, prob7day="90%"), "properties": {"basin": "East Pacific", "prob7day": "90%"}}]
+        only = lambda fs: lambda lid, _: fs if lid == 3 else []
+        short, t = self._with(only(areas))
+        self.assertEqual([(o["prob7"], o["gulf"]) for o in t["outlook"]], [("80%", False), ("60%", True), ("20%", True)])
+        self.assertEqual(short["level"], "gulf")
+        self.assertIn("in the Gulf (60% chance", short["text"])
+        short, t = self._with(only(areas[:1]))
+        self.assertEqual(short["level"], "none")
+        self.assertIn("Atlantic or Caribbean (80% chance", short["text"])
+        short, t = self._with(only(None))
+        self.assertFalse(t["outlook_ok"])
+        self.assertIn("didn't load", short["text"])
+
     def test_point_in_cone(self):
         ring = [[28, -91], [28, -89], [30, -89], [30, -91]]
         self.assertTrue(ingest._inside(29, -90, ring))
