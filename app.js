@@ -1311,7 +1311,7 @@ async function buildOverlay(k){
  if(k==="friends")return friendOverlay();
  if(k==="launches")return launchOverlay(await ovData(OVF.launches));
  const d=await ovData(OVF[k]);if(!d)return{layer:null,note:k==="deadzone"
-  ?"not available: no summer survey map yet (NOAA's Gulf Hypoxia Watch is offline; the LSU-LUMCON cruise map is added each August)."
+  ?"couldn't load the survey map. Check your signal, then turn this layer off and on"
   :"isn't available yet (it's added by the next data update)"};
  const R=L.canvas({padding:.5}),line=(lines,color,w,dash)=>L.polyline(lines,{renderer:R,color,weight:w,opacity:.95,dashArray:dash,interactive:false});
  if(k==="breaks")return breakOverlay(d);
@@ -1868,12 +1868,51 @@ function divPanel(spot){
   <div class="note">Flow from USGS gauges.</div></div>`;
 }
 // ---- Dead zone (low bottom oxygen) from the summer survey: NOAA's map, or the LSU-LUMCON cruise map traced by hand ----
+// One ship's survey each July. It's a guide while the bottom is short of oxygen (May to October of the survey's year, the
+// same months as hypoxia_flag) and history after that: then it's drawn fainter with a dashed edge, and the words say so.
+const DZ_COL="#7a1fa2",DZ_NEAR=5;
+const dzNow=(d,c=ctParts())=>d.year===c.y&&c.mo>=5&&c.mo<=10;
+// "July 24 to 30, 2026", or "summer 2026" when the file has no cruise dates
+function dzWhen(d){
+ const[a,b]=String(d.cruise||"").split("/").map(x=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(x);return m&&{y:+m[1],m:["January","February","March","April","May","June","July","August","September","October","November","December"][m[2]-1],d:+m[3]}});
+ if(!a||!b||!a.m||!b.m)return d.year?`summer ${+d.year}`:"a past summer";
+ return`${a.m} ${a.d} to ${a.m===b.m?"":b.m+" "}${b.d}, ${b.y}`}
+// What the map is worth today, in a sentence
+function dzToday(d,c=ctParts()){
+ if(dzNow(d,c))return c.mo>=9?"Wind or a storm may have broken it up since.":"Wind and currents move it, so the edge is a guide.";
+ return c.mo>=5&&c.mo<=10?`That was ${c.y-d.year>1?"years ago":"last summer"}. Low oxygen can be back now, but not in exactly this place. The new map usually comes out in August.`:
+  "It clears in the fall, so there's no need to stay away now. Use it to see where to watch next summer."}
+// Square corners from tracing the picture, cut twice: the tracing's steps aren't real
+function dzRing(r){for(let n=0;n<2;n++){const o=[];r.forEach(([a,b],i)=>{const[c,d]=r[(i+1)%r.length];o.push([a*.75+c*.25,b*.75+d*.25],[a*.25+c*.75,b*.25+d*.75])});r=o}return r}
+// The nearest edge: {mi, la, lo}
+function dzEdge(la,lo,rings){let best=null;const k=Math.cos(la*Math.PI/180);
+ for(const r of rings)r.forEach((p,i)=>{const q=r[(i+1)%r.length],x=(q[1]-p[1])*k,y=q[0]-p[0],t=Math.max(0,Math.min(1,((lo-p[1])*k*x+(la-p[0])*y)/(x*x+y*y||1))),
+  a=p[0]+t*y,o=p[1]+t*(q[1]-p[1]),mi=milesJS(la,lo,a,o);if(!best||mi<best.mi)best={mi,la:a,lo:o}});return best}
+// What a tap says: inside the area, or (in season) just outside it; "" anywhere else
+function dzText(d,rings,la,lo,c=ctParts()){
+ const inside=rings.some(r=>inRing(la,lo,r)),now=dzNow(d,c),e=dzEdge(la,lo,rings);if(!e||!inside&&!(now&&e.mi<=DZ_NEAR))return"";
+ const mi=e.mi<1?"under a mile":`about ${Math.round(e.mi)} mile${Math.round(e.mi)>1?"s":""}`,way=dir8(bearingTo([la,lo],[e.la,e.lo]));
+ if(!inside)return`<b>Just outside the dead zone</b> The edge is ${mi} ${way}. Shrimp and bottom fish pushed out by low oxygen often crowd within a couple of miles of it, so this side is worth a look. Surveyed ${dzWhen(d)}. ${dzToday(d,c)}`;
+ return now?`<b>Dead zone: low oxygen on the bottom</b> Surveyed ${dzWhen(d)}. Most fish and shrimp leave the bottom here. Fish higher up, like the upper part of a rig, or try the edge, ${mi} ${way}. ${dzToday(d,c)}`:
+  `<b>Dead zone in ${+d.year||"a past summer"}</b> A ship found too little oxygen for most fish on the bottom here, ${dzWhen(d)}. ${dzToday(d,c)}`}
+// Adds the dead zone under a tap to the tap's box
+async function deadzoneTap(ll){
+ const el=$("depthinfo"),g=()=>OVLAYER.deadzone&&OVLAYER.deadzone.layer.dz,here=()=>g()&&DEPTHPIN&&DEPTHPIN.getLatLng().equals(ll);if(!ll||!here())return;
+ const z=g(),t=dzText(z.d,z.rings,ll.lat,ll.lng);if(!t)return;
+ if(!z.rings.some(r=>inRing(ll.lat,ll.lng,r))){const k=await marshKindAt(ll).catch(()=>null);if(k&&k!=="water"||!here())return}   // the beach isn't "just outside"
+ const old=el.querySelector(".dz-tap");if(old)old.remove();el.insertAdjacentHTML("afterbegin",`<span class="brk-tap dz-tap">${t}</span>`)}
 function deadzoneOverlay(d){
- const R=L.svg(),ls=[...(d.areas||[]).map(r=>L.polygon(r,{renderer:R,color:"#8e44ad",weight:1.5,fillOpacity:.25,interactive:false})),
-  ...(d.lines||[]).map(p=>L.polyline(p,{renderer:R,color:"#8e44ad",weight:2,interactive:false}))];
- if(!ls.length)return{layer:null,note:"no survey data"};
- const yr=d.year,cur=yr===ctParts().y;
- return{layer:L.layerGroup(ls),note:`<span class="legendline" style="border-color:#8e44ad"></span>low bottom oxygen${yr?`, ${/LUMCON/.test(d.source||"")?"LSU-LUMCON cruise":"NOAA survey"} ${yr}`:""}${cur?"":" (not this year's: shows where it usually forms)"} · forms each summer, gone by fall`};
+ const now=dzNow(d),rings=(d.areas||[]).filter(r=>r.length>2).map(dzRing),lines=(d.lines||[]).filter(l=>l.length>1);
+ if(!rings.length&&!lines.length)return{layer:null,note:"no survey map to show"};
+ // stripes, so the chart and the sea under them still read; a white edge keeps it clear on dark water
+ const R=L.svg({padding:.5}),o={renderer:R,interactive:false,lineJoin:"round"},dash=now?null:"7 6",G=L.layerGroup([
+  ...rings.map(r=>L.polygon(r,{...o,stroke:false,fillColor:"url(#dzhatch)",fillOpacity:now?.75:.5})),
+  ...[["#fff",now?5:4,.85],[DZ_COL,2.4,1]].flatMap(([color,weight,opacity])=>[...rings.map(r=>L.polygon(r,{...o,fill:false,color,weight,opacity,dashArray:color===DZ_COL?dash:null})),
+   ...lines.map(l=>L.polyline(l,{...o,color,weight,opacity,dashArray:color===DZ_COL?dash:null}))])]);
+ G.dz={d,rings};
+ G.on("add",()=>{const s=R._container;if(s&&!s.querySelector("#dzhatch"))s.insertAdjacentHTML("afterbegin",`<defs><pattern id="dzhatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0H12V12H0Z" fill="${DZ_COL}" fill-opacity=".22"/><path d="M2 0V12" stroke="${DZ_COL}" stroke-width="3"/><path d="M4.25 0V12" stroke="#fff" stroke-width="1.5" stroke-opacity=".7"/></pattern></defs>`)});
+ return{layer:G,note:`<span class="dzkey${now?"":" past"}"></span>${now?"Dead zone: low oxygen on the bottom":"Past dead zone"}, <b>surveyed ${dzWhen(d)}</b>. ${
+  now?"Fish the edges or up off the bottom":ctParts().mo>=5&&ctParts().mo<=10?"An old map: this summer's usually comes out in August":"Not there now: it forms each summer and clears in the fall"}${rings.length?". Tap it for more":""}`};
 }
 // ---- Compare spots side by side ----
 let CMP=null,CMP_Z=null;
@@ -2196,8 +2235,8 @@ function mapInit(){
     if(ME)MAP.removeLayer(ME);ME=L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#2f8cff",fillOpacity:1}).addTo(MAP);
     MAP.setView(ll,Math.max(MAP.getZoom(),11));depthAt({lat:ll[0],lng:ll[1]})},
     ()=>{$("depthinfo").textContent="Couldn't get your location (permission off or no signal)."},{enableHighAccuracy:true,timeout:15000})};
-  MAP.on("click",e=>{const id=pinNear(e.containerPoint),ll=e.latlng;if(id)return MK[id].fire("click");if(rigTap(e.containerPoint)||reefTap(e.containerPoint))return;
-   const d=Promise.resolve(depthAt(ll));sstTap(ll,d);breakTap(ll);d.catch(()=>{}).then(()=>{breakTap(ll);photoTap(ll)})});   // the break shows while the depth loads
+  MAP.on("click",e=>{const id=pinNear(e.containerPoint),ll=e.latlng;if(id)return MK[id].fire("click");if(reefTap(e.containerPoint))return;if(rigTap(e.containerPoint)){deadzoneTap(DEPTHPIN&&DEPTHPIN.getLatLng());return}
+   const d=Promise.resolve(depthAt(ll));sstTap(ll,d);breakTap(ll);deadzoneTap(ll);d.catch(()=>{}).then(()=>{breakTap(ll);deadzoneTap(ll);photoTap(ll)})});   // the break shows while the depth loads
   initOverlays();
   $("savemap").onclick=saveMapOffline;if($("delmap")){$("delmap").onclick=deleteSavedMaps;showSavedTiles()}
   DATA.spots.forEach(addMarker);
