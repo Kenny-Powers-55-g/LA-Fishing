@@ -25,10 +25,10 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
   different deploys, the page reloads once. A new script or style file must go in `sw.js` `SET`, the `own` and `cp`
   lists in `.github/workflows/update.yml`, and the preload list in `map.html` (`node tests/check_site.js` and
   `node tests/check_speed.js` check).
-- The app's styles are in `tokens.css` (the design system: colours, type scale, spacing, light/dark/boat palettes; custom properties only) and `app.css` (everything else). Change colours and sizes in `tokens.css`.
+- The app's styles are in `tokens.css` (the design system: colours, type scale, spacing, light/dark/boat palettes; custom properties only) and `app.css` (panels, lists, dialogs and charts) and `mapui.css` (header, answer card, spot page, pins and map controls). Change colours and sizes in `tokens.css`.
 - Terms and Privacy are drafts marked "needs legal review"; fill in each **[PLACEHOLDER]** on the About, Terms and Privacy pages.
-- To add the phone screenshot to the landing page, save it as `phone-map.png` and replace the `<div class="shot">` block
-  (the HTML comment in `index.html` shows the exact `<img>`). Add `phone-map.png` to the `cp` list in `.github/workflows/update.yml` and to `PAGES` in `sw.js`.
+- The landing page's app pictures are `shot-answer.webp`, `shot-spot.webp` (phone, 780 px wide) and `shot-map.webp` (computer): real screenshots,
+  to retake when those screens change.
 - Weather data from Open-Meteo is used under CC BY 4.0 and its free tier is for non-commercial use: check its terms before charging for the app or showing ads.
 - Wind, gusts, wind direction and waves come from the National Weather Service's gridded forecast (api.weather.gov)
   wherever it covers a spot: bays, sounds, Lake Pontchartrain and the coastal waters out to about 60 miles. It's official,
@@ -265,6 +265,12 @@ Tests: `node tests/check_count.js`.
   older copy for reefs LDWF doesn't list (Mississippi, Alabama, a few deepwater sites). When LDWF posts new lists,
   download them in a browser (wlf.louisiana.gov blocks scripts), rebuild `ldwf_reefs.json` with the new date, and the
   next update rebuilds `reefs.json`.
+- **Marsh map** (the default base map; no effect on scores): `marsh/` holds 1,392 small tiles of water, marsh, swamp, land,
+  towns and roads, built by hand about once a year with `python3 scripts/marshmap_build.py <cache dir>` from USGS land
+  cover (NLCD 2021) and Census roads, both public domain. `app.js` (`MarshLayer`) colours them for the light, dark and
+  boat themes, so there is one set of tiles. The nautical chart and satellite are still in Layers.
+- **The water drawing** (`waterDraw` in `app.js`): the picture at the top of the answer card and every spot page, drawn
+  from that spot's own tide times, water clarity, daylight and best hours (swell offshore).
 - **Structure nearby** (spot card and spot pages; no effect on scores): `nearby_structure` in `oc_ingest/places.py`
   gives each saltwater spot its nearest mapped oyster reef, the seed ground it sits in, the nearest artificial reef
   and nearby platforms, from `habitat.json`, `reefs.json` and `rigs.json`. Measured from the spot's pin.

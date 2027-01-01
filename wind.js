@@ -13,7 +13,7 @@ function windIcon(s){const x=windAt(s)||{};
  return L.divIcon({className:`pin wpin ${WCLS(x.w)}${s.id===sel?" sel":""}${s.user?" user":""}`,iconSize:[0,0],
   html:`<span>${x.d!=null?windArrow(x.d):""}<b>${x.w==null?"–":wspd(x.w)}</b></span>`})}
 function windTip(s){const x=windAt(s);if(!x||x.w==null)return`${esc(s.name)}: no wind forecast`;const u=windUnit();
- return`${esc(s.name)}: ${x.d!=null?windCompass(x.d)+" ":""}${wspd(x.w)} ${u}${x.g!=null&&x.g>=x.w+5?`, gusts ${wspd(x.g)}`:""}${x.h!=null?` · waves ${ftTxt(x.h)}`:""}`}
+ return`${esc(s.name)}: ${x.d!=null?windCompass(x.d)+" ":""}${wspd(x.w)} ${u}${x.g!=null&&x.g>=x.w+5?`, gusts ${wspd(x.g)}`:""}${x.h!=null?`, waves ${ftTxt(x.h)}`:""}`}
 function windBarSync(){
  const r=windRef(),rg=$("wbrange"),tl=$("wbtime");if(!rg||!tl)return;
  if(r){const i=windIdx(),nowI=Math.round((Date.now()-r.t0)/36e5);rg.max=r.n-1;rg.value=i;
@@ -105,7 +105,7 @@ function fcWindNow(spot){const f=FC&&FC.spots&&FC.spots[spot.id];if(!f||!f.wind)
 // The Wind cell: the reading, plus the forecast when they disagree by 8 mph or more. Readings often come from a
 // gauge in a sheltered harbor (Lake Pontchartrain: 3 mph at the lakefront, 16 forecast for the open lake).
 function windShown(spot,c,dir){if(c.wind==null)return null;const fw=fcWindNow(spot),d=dir&&c.wdir!=null?" "+windCompass(c.wdir):"";
- return `${c.wind} mph${d}`+(fw!=null&&Math.abs(fw-c.wind)>=8?` · forecast ${Math.round(fw)}`:"")}
+ return `${c.wind} mph${d}`+(fw!=null&&Math.abs(fw-c.wind)>=8?`, forecast ${Math.round(fw)}`:"")}
 // "Go" is never said on readings this old (minutes): a warning could have gone out since. (STALE_MIN, in app.js, is when
 // the page calls the data itself old.)
 const GO_MAX_MIN=180;
@@ -162,16 +162,16 @@ function seaState(){
  let i0=0;while(i0<n-1&&tsOf(i0)<now-18e5)i0++;
  // Now, and the rest of today's daylight (or tomorrow's, after dark)
  const g0=S.gust[i0],w0=S.wind[i0];
- const nowTxt=w0==null?"":`<b>Now</b> ${windArrow(S.dir[i0])} ${S.dir[i0]!=null?windCompass(S.dir[i0])+" ":""}${wspd(w0)} ${u}${g0!=null&&g0>=w0+5?`, gusts ${wspd(g0)}`:""}${S.wave[i0]!=null?` · waves ${ftTxt(S.wave[i0])}`:""}`;
+ const nowTxt=w0==null?"":`<b>Now</b> ${windArrow(S.dir[i0])} ${S.dir[i0]!=null?windCompass(S.dir[i0])+" ":""}${wspd(w0)} ${u}${g0!=null&&g0>=w0+5?`, gusts ${wspd(g0)}`:""}${S.wave[i0]!=null?`, waves ${ftTxt(S.wave[i0])}`:""}`;
  const daylight=(from,key)=>{const o=[];for(let i=from;i<n;i++){const ts=tsOf(i);if(dayKey(ts)!==key)break;if(lightNow(spot,ts)!=="Night")o.push(i)}return o};
  let label="Today",idx=daylight(i0,dayKey(now));
  if(!idx.length){const k=dayKey(now+864e5);let j=i0;while(j<n&&dayKey(tsOf(j))!==k)j++;idx=daylight(j,k);label="Tomorrow"}
  const pickI=(a,ix)=>ix.map(i=>a[i]);
  const lvOf=ix=>{const v=ix.map(i=>L[i]).filter(x=>x!=null);return v.length?Math.min(...v):null};
  const dayLine=(ix)=>{const gs=pickI(S.gust,ix).filter(x=>x!=null),ws=pickI(S.wind,ix);const gmax=gs.length?Math.max(...gs):null,wmax=Math.max(...ws.filter(x=>x!=null));
-  return`${mainDir(pickI(S.dir,ix))} ${spdRange(ws)} ${u}${gmax!=null&&gmax>=wmax+5?`, gusts to ${wspd(gmax)}`:""}${hasW&&pickI(S.wave,ix).some(x=>x!=null)?` · waves ${ftRange(pickI(S.wave,ix))}`:""}`};
+  return`${mainDir(pickI(S.dir,ix))} ${spdRange(ws)} ${u}${gmax!=null&&gmax>=wmax+5?`, gusts to ${wspd(gmax)}`:""}${hasW&&pickI(S.wave,ix).some(x=>x!=null)?`, waves ${ftRange(pickI(S.wave,ix))}`:""}`};
  const lt=lvOf(idx);
- const todayTxt=idx.length?`<b>${label}</b> ${dayLine(idx)}${lt!=null?` · <span class="ww-b l${lt}">${LV_TXT[lt]}</span> for a ${({small:"small boat",mid:"mid-size boat",large:"large offshore boat",none:"small boat"})[boat()]||"boat"}`:""}`:"";
+ const todayTxt=idx.length?`<b>${label}</b> ${dayLine(idx)}${lt!=null?`, <span class="ww-b l${lt}">${LV_TXT[lt]}</span> for a ${({small:"small boat",mid:"mid-size boat",large:"large offshore boat",none:"small boat"})[boat()]||"boat"}`:""}`:"";
  // Best stretch of "go" hours
  const runs=[];{let a=null;for(let i=i0;i<=n;i++){if(i<n&&L[i]===2){if(a==null)a=i}else if(a!=null){runs.push([a,i]);a=null}}}
  const known=L.slice(i0).filter(x=>x!=null).length,best=runs.reduce((b,r)=>!b||r[1]-r[0]>b[1]-b[0]?r:b,null);
@@ -230,7 +230,7 @@ function seaState(){
   <div class="ww-chart">${svg}<p class="note ww-legend"><span><i class="lg-w"></i>Wind</span><span><i class="lg-g"></i>Gusts</span>${hasW?`<span><i class="lg-h"></i>Waves</span>`:""}<span><i class="lg-go"></i>Go</span><span><i class="lg-ng"></i>No-go</span></p></div>
   <p class="note ww-src">${S.nws?`National Weather Service forecast (${esc(S.office||"")} office)`:"Model forecast (Open-Meteo)"}${!hasW?". No wave forecast for this spot":""}. <a href="https://forecast.weather.gov/MapClick.php?lat=${spot.lat}&amp;lon=${spot.lon}" target="_blank" rel="noopener">Official NWS forecast</a></p>
   <p class="note ww-src">"Go" for this boat means waves up to ${B.go[0]} ft and wind up to ${cv(B.go[1])} ${u}; "caution" up to ${B.cau[0]} ft and ${cv(B.cau[1])} ${u}, or gusts over ${cv(B.cau[1])} ${u}. Rough guides, not safety standards. Forecasts get less reliable after about day 3.</p>`;
- {const sm=$("wwsum");if(sm)sm.textContent=todayTxt?"· "+todayTxt.replace(/<[^>]+>/g,"").replace(/\s+/g," ").replace(/^(Today|Tomorrow) /,"$1: ").trim():""}
+ {const sm=$("wwsum");if(sm)sm.textContent=todayTxt?todayTxt.replace(/<[^>]+>/g,"").replace(/\s+/g," ").replace(/^(Today|Tomorrow) /,"$1: ").trim():""}
  const bsel=$("boatsel");if(bsel)bsel.onchange=e=>setBoat(e.target.value);
  el.querySelectorAll("[data-wu]").forEach(b=>b.onclick=()=>setWindUnit(b.dataset.wu));
  el.querySelectorAll(".ww-dh").forEach(b=>b.onclick=()=>{const p=$(b.getAttribute("aria-controls"));if(!p)return;const o=p.hidden;p.hidden=!o;b.setAttribute("aria-expanded",o)});

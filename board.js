@@ -71,7 +71,7 @@
       var lv = card.querySelector(".demo-live"); if (lv) { lv.textContent = "Last readings"; lv.className += " old"; }
       set("demowhen", "Best spot then for");
     }
-    set("demoup", "Updated " + when + " · estimates, not guarantees");
+    set("demoup", "Updated " + when + ". Estimates, not guarantees.");
     var ll = document.getElementById("liveline");
     if (ll && c.spots > 0) { ll.textContent = "Last updated " + (today ? "at " : "") + when + ": " + c.spots + " spots scored for " + c.fish + " fish."; ll.hidden = false; }
     card.hidden = false;

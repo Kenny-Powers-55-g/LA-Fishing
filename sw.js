@@ -5,18 +5,19 @@
 //   Scores, forecast and the other data: the network first, the saved copy if that fails or takes too long.
 //   Other pages: the same. The map library is saved the first time it loads.
 const BUILD = "__OC_BUILD__";
-const V = "la-fishing-v134-" + BUILD;
+const V = "la-fishing-v135-" + BUILD;
 const DATA_CACHE = "la-fishing-data";           // the latest data files (kept across app versions)
 const CDN_CACHE = "la-fishing-cdn-v2";          // kept across app versions
 const TILE_CACHE = "la-fishing-tiles";          // map areas saved for offline (kept too)
+const MARSH_CACHE = "la-fishing-marsh-1";        // our own map's tiles, kept as they are seen (new number when the map is rebuilt)
 const TILE_RE = /^https:\/\/(gis\.charttools\.noaa\.gov|gis\.ngdc\.noaa\.gov)\/.*(\/tile\/|exportImage)/;
 // The app's own files. The deploy stamps every one with BUILD (.github/workflows/update.yml, same list).
 const SET = ["map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "config.js", "count.js", "site.css", "site.js", "forward.js", "board.js", "track.js"];
 // Served from the saved copy too; these hardly ever change
-const STILL = ["fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon.svg", "apple-touch-icon.png"];
+const STILL = ["fonts/barlow-400.woff2", "fonts/barlow-600.woff2", "fonts/barlow-700.woff2", "fonts/barlow-condensed-600.woff2", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable.png", "favicon.svg", "apple-touch-icon.png"];
 // Saved for offline, but asked for from the network first. Only the smallest home-page photo: the larger ones
 // (about 0.5 MB) are saved when first shown.
-const PAGES = ["./", "index.html", "about.html", "contact.html", "terms.html", "privacy.html", "hero-800.webp"];
+const PAGES = ["./", "index.html", "about.html", "contact.html", "terms.html", "privacy.html", "hero-800.webp", "shot-answer.webp"];
 const DATA_RE = /\/(latest|forecast|status|history|scores-daily|board|ocean|rigs|reefs|habitat|grass|river|sources|index|launches|tropical|deadzone|community)\.json$/;
 const CDN_RE = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm\/@supabase)\//;
 const SLOW_MS = 4000;                            // data: give up waiting on the network after this
@@ -60,7 +61,7 @@ const keepOldData = async old => {
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys().then(async keys => {
-      const old = keys.filter(k => ![V, CDN_CACHE, TILE_CACHE, DATA_CACHE].includes(k));
+      const old = keys.filter(k => ![V, CDN_CACHE, TILE_CACHE, DATA_CACHE, MARSH_CACHE].includes(k));
       await keepOldData(old).catch(() => {});
       return Promise.all(old.map(k => caches.delete(k)));
     }).then(() => self.clients.claim()).then(dropOpaqueTiles)
@@ -137,6 +138,12 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (u.origin !== location.origin) return;
+  // Our own map's tiles: a saved copy first, and every one seen is kept (small, and they only change when the map is rebuilt)
+  if (/\/marsh\/.*\.(png|json)$/.test(u.pathname)) {
+    e.respondWith(caches.open(MARSH_CACHE).then(c => c.match(req.url).then(m => m || caches.open(TILE_CACHE).then(t => t.match(req.url))).then(m => m ||
+      fetch(req).then(r => { if (r.ok) c.put(req.url, r.clone()).catch(() => {}); return r; }))));
+    return;
+  }
   // Our depth tiles (the LA-Fishing-depth repository's Pages site, region/z/x/y.png): a saved copy first, else the network, like the chart tiles; not kept in
   // the app's cache, so moving around the map doesn't fill it
   if (/^\/LA-Fishing-depth\/(?:w\d{4}n\d{4}\/)?\d+\/\d+\/\d+\.png$/.test(u.pathname)) {
