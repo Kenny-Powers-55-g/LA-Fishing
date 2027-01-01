@@ -73,6 +73,9 @@ html[data-theme="dark"] .bb-row{background:linear-gradient(170deg,#0d2a47,#081d3
 @media (prefers-color-scheme: dark){html:not([data-theme="light"]) .basetiles.sattiles{filter:brightness(.8)!important}}
 html[data-theme="dark"] .basetiles.sattiles{filter:brightness(.8)!important}
 #map.base-sat{background:#0d2a3f!important}
+#map.base-sat .leaflet-overlay-pane::before{display:none}
+#map.base-sat .mlab span{color:#fff;text-shadow:0 0 2px #04121f,0 0 3px #04121f,0 0 6px #04121f}
+#map.base-sat .mlab.ml-w span{color:#cfeaff}
 /* ---- console, timeline, rows, map tools ---- */
 /* Instrument map page (prototype) */
 :root{--side:408px}

@@ -380,6 +380,57 @@ async function marshUrls(b,t,z0,z1){const ix=await marshIndex(),out=new Set([new
  for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const s=marshSrc(ix,{x,y,z},sharp);if(s&&s.name)out.add(new URL(MARSH_DIR+s.name+".png",location.href).href)}}
  return[...out]}
+// ---- Satellite base map: USGS National Map orthoimagery (USDA NAIP aerial photos), public domain, no key.
+// Two sources. The saved tiles are quick but stop at about 8 ft a pixel and are some years old (USGS says 2017-2021).
+// From zoom 15 one picture of just the area on screen is added from USGS's newer full-detail photos (about 1 ft a pixel
+// on the coast). That server takes 2 to 20 seconds and sometimes fails, so the tiles stay up underneath.
+const SAT_URL="https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/",SAT_NAIP="https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/",SAT_ZMAX=16,SAT_CLOSE=15;
+const satLite=()=>{const c=navigator.connection;return!!c&&(!!c.saveData||/2g/.test(c.effectiveType||""))};
+// The photo blocks are 1/16 degree squares, each flown on one day
+const satQuad=(lat,lon)=>Math.floor(lat*16)+","+Math.floor(lon*16);
+const satWhen=j=>{const t=((j&&j.features)||[]).map(f=>f.attributes&&f.attributes.acquisition_date).filter(t=>t>0);
+ return t.length?new Date(Math.max(...t)).toLocaleDateString("en-US",{timeZone:"UTC",month:"short",year:"numeric"}):""};
+const SAT_DATES=new Map();
+function satDate1(lat,lon){const k=satQuad(lat,lon);
+ if(!SAT_DATES.has(k)){const g=encodeURIComponent(JSON.stringify({x:+lon.toFixed(4),y:+lat.toFixed(4),spatialReference:{wkid:4326}}));
+  SAT_DATES.set(k,fetch(`${SAT_NAIP}query?f=json&geometry=${g}&geometryType=esriGeometryPoint&spatialRel=esriSpatialRelIntersects&where=Category%3D1&outFields=acquisition_date&returnGeometry=false`)
+   .then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{if(!j.features)throw 0;return satWhen(j)}).catch(()=>{SAT_DATES.delete(k);return""}))}
+ return SAT_DATES.get(k)}
+// One picture a little bigger than the screen, at the screen's own sharpness, at most about 2.5 million pixels
+function satCloseUrl(sw,ne,w,h,dpr){const k=Math.min(Math.min(dpr||1,2),Math.sqrt(2.5e6/(w*h)));
+ return`${SAT_NAIP}exportImage?bbox=${[sw.x,sw.y,ne.x,ne.y].map(v=>v.toFixed(1)).join()}&bboxSR=3857&imageSR=3857&size=${Math.round(w*k)},${Math.round(h*k)}&format=jpgpng&compressionQuality=75&f=image`}
+const SatLayer=HAS_L&&L.GridLayer.extend({
+ getTileUrl:c=>`${SAT_URL}${c.z}/${c.y}/${c.x}`,
+ // On a sharp phone screen each tile is the four from one zoom closer; a missing one shows the plain tile behind it
+ createTile(c,done){const el=document.createElement("div"),sharp=(window.devicePixelRatio||1)>1.4&&c.z>=9&&c.z<SAT_ZMAX&&!satLite();let left=sharp?4:1,ok=0,back=false;
+  const end=()=>{if(--left)return;el._miss=!ok;done(ok?null:new Error("tile"),el)};
+  const add=(u,css,first)=>{const im=document.createElement("img");im.alt="";im.style.cssText="position:absolute;"+css;im.onload=()=>{ok++;end()};
+   im.onerror=()=>{im.remove();if(sharp&&!back){back=true;left++;add(this.getTileUrl(c),"left:0;top:0;width:256px;height:256px",true)}end()};
+   im.src=u;first?el.prepend(im):el.append(im)};
+  if(!sharp)add(this.getTileUrl(c),"left:0;top:0;width:256px;height:256px");
+  else for(const i of[0,1])for(const j of[0,1])add(this.getTileUrl({z:c.z+1,x:c.x*2+i,y:c.y*2+j}),`left:${i*128}px;top:${j*128}px;width:128px;height:128px`);
+  return el},
+ onAdd(m){L.GridLayer.prototype.onAdd.call(this,m);this.on("load",this._say,this);m.on("moveend",this._move,this);this._move()},
+ onRemove(m){clearTimeout(this._t);this._drop();m.off("moveend",this._move,this);this.off("load",this._say,this);L.GridLayer.prototype.onRemove.call(this,m)},
+ _drop(){if(this._im){this._im.onload=this._im.onerror=null;this._im.src="";this._im=null}if(this._pic){this._pic.remove();this._pic=null}this._when=""},
+ _move(){const m=this._map,z=m.getZoom();clearTimeout(this._t);
+  if(z<SAT_CLOSE||(this._pic&&z<this._picz))this._drop();
+  if(z>=SAT_CLOSE&&!satLite()){if(this._pic&&z===this._picz&&this._pic.getBounds().contains(m.getBounds()))this._date();else this._t=setTimeout(()=>this._load(1),500)}
+  this._say()},
+ _load(tries){const m=this._map;if(!m)return;const z=m.getZoom(),b=m.getBounds().pad(.1),S=m.getSize(),P=L.CRS.EPSG3857,im=new Image();
+  if(this._im){this._im.onload=this._im.onerror=null;this._im.src=""}
+  this._im=im;im.alt="";
+  im.onload=()=>{if(this._im!==im)return;this._im=null;const old=this._pic,base=this.getContainer();
+   this._pic=L.imageOverlay(im,b,{pane:"tilePane",className:"basetiles sattiles"}).addTo(m);this._picz=z;if(old)old.remove();
+   im.style.zIndex=base.style.zIndex;base.after(im);this._when="";this._say();this._date()};   // just above the tiles, under every other layer
+  im.onerror=()=>{if(this._im!==im)return;this._im=null;if(tries>0)this._t=setTimeout(()=>this._load(tries-1),1500);this._say()};
+  im.src=satCloseUrl(P.project(b.getSouthWest()),P.project(b.getNorthEast()),S.x*1.2,S.y*1.2,window.devicePixelRatio);this._say()},
+ _date(){const c=this._map.getCenter(),k=satQuad(c.lat,c.lng);satDate1(c.lat,c.lng).then(d=>{if(!this._map||!this._pic)return;const n=this._map.getCenter();if(satQuad(n.lat,n.lng)===k){this._when=d;this._say()}})},
+ getAttribution(){return this._att||this.options.attribution},
+ // The corner of the map says how old the photo on screen is
+ _say(){const m=this._map;if(!m)return;const t=Object.values(this._tiles).filter(t=>t.current),none=!this._pic&&t.length>0&&t.every(t=>t.loaded&&t.el._miss),
+   a=none?"No aerial photo here":this._pic?"Aerial photo: USGS/USDA"+(this._when?", "+esc(this._when):""):this._im?"Aerial photo: about 2017–2021, sharper one loading…":this.options.attribution;
+  if(a===this.getAttribution())return;const A=m.attributionControl;if(A)A.removeAttribution(this.getAttribution());this._att=a;if(A)A.addAttribution(a)}});
 const BASES={
  marsh:{mk:()=>new MarshLayer({minZoom:4,maxZoom:16,className:"marshtiles",attribution:"Land cover: USGS NLCD 2021. Roads: US Census"}),max:16,
    note:"OceanCast's own map of the marsh, from USGS land cover (2021). Marsh washes out and ponds open up, so it can differ from what you find. Not for navigation."},
@@ -388,11 +439,9 @@ const BASES={
    note:"NOAA nautical chart with soundings and depth contours. Zoom in to read the soundings. Not for navigation."},
  shade:{mk:()=>new NceiShade("",{maxZoom:14,className:"basetiles",attribution:"NOAA NCEI DEM Global Mosaic"}),max:14,
    note:"Seafloor depth shading from NOAA NCEI: deeper water is darker blue. Shows the shelf edge, canyons and lumps; tap the map for a depth reading."},
- // USGS National Map orthoimagery (USDA NAIP aerial photos, about 1 m): public domain, no key. Covers land and the
- // marsh and bays; there is no imagery far offshore, so those tiles are blank or "not found" (see setBase).
- sat:{mk:()=>L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
-   {maxZoom:17,maxNativeZoom:16,className:"basetiles sattiles",attribution:"USGS The National Map: Orthoimagery (USDA NAIP)"}),max:17,
-   note:"Aerial photos from USGS and USDA (updated every few years, not live): marsh edges, cuts, ponds and reefs near shore. No photos far offshore."}
+ sat:{mk:()=>new SatLayer({maxZoom:18,maxNativeZoom:SAT_ZMAX,className:"basetiles sattiles",attribution:"Aerial photo: USGS/USDA, about 2017–2021"}),max:18,save:SAT_ZMAX,
+   fail:()=>MAP.getZoom()>=13?"No aerial photo loaded here. They stop a few miles offshore; closer in, the photo server may be down.":"",
+   note:"Aerial photos from USGS and USDA, not live. Zoom in close and a newer, sharper photo loads (up to 20 seconds, needs a signal); the corner of the map says when it was taken. Storms and erosion move marsh edges. No photos far offshore. Not for navigation."}
 };
 let BASELAYER=null,DEPTHPIN=null;
 function setBase(k){
@@ -402,8 +451,8 @@ function setBase(k){
  BASELAYER=B.mk();let errs=0,loads=0;
  // Warn only if nothing loads: some layers (satellite photos far offshore) have no tile for parts of the map
  BASELAYER.on("tileload",()=>{loads++});
- BASELAYER.on("tileerror",()=>{if(++errs===6&&!loads)$("basenote").textContent="This map layer isn't loading right now. Try another one."});
- BASELAYER.addTo(MAP);BASELAYER.bringToBack();marshLabels(k==="marsh");MAP.setMaxZoom(B.max);
+ BASELAYER.on("tileerror",()=>{if(++errs===6&&!loads)$("basenote").textContent=(B.fail&&B.fail())||"This map layer isn't loading right now. Try another one."});
+ BASELAYER.addTo(MAP);BASELAYER.bringToBack();marshLabels(k==="marsh"||k==="sat");MAP.setMaxZoom(B.max);
  $("basenote").textContent=B.note;
  if(OVLAYER.depth&&OVLAYER.depth.regs)OVLAYER.depth.layer.eachLayer(l=>l.redraw&&l.redraw());   // depth is drawn opaque on the satellite photo
  try{localStorage.setItem("la-fish-mapbase",k)}catch(e){}
@@ -938,7 +987,7 @@ async function saveMapOffline(){
  if(!MAP||!BASELAYER||!("caches" in window))return msg("Offline maps aren't supported in this browser.");
  const base=$("basesel").value;
  if(base==="street")return msg("The street map's terms don't allow saving areas. Switch to Nautical chart or Depth shading, then try again.");
- const b=MAP.getBounds(),z0=Math.max(5,MAP.getZoom()),z1=Math.min(z0+3,BASES[base].max);let urls=[];
+ const b=MAP.getBounds(),zm=BASES[base].save||BASES[base].max,z0=Math.min(zm,Math.max(5,MAP.getZoom())),z1=Math.min(z0+3,zm);let urls=[];
  const t=(lat,lon,z)=>[Math.floor((lon+180)/360*2**z),Math.floor((1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*2**z)];
  if(base==="marsh"){try{urls=await marshUrls(b,t,z0,z1)}catch(e){return msg("Couldn't reach the map. Try again with a connection.")}}
  else for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
