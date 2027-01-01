@@ -423,3 +423,26 @@ body.nv-calm.nv-keyon .hud{display:flex!important}
 #detail .big .conf{color:var(--con-mu)!important}
 #detail .big .conf.stale,#detail .big .conf.old{color:var(--accent-on-brand)!important}
 .bb-answer .bb-tie{margin:8px 0 0;padding-right:54px;color:var(--con-mu)!important;font-size:13px}
+
+/* ---- Tap areas: at least 44px tall for a thumb on a moving deck ---- */
+.hs-day,#basesel,#mapbar .seg button,#mapbar .mf-chk,#savemap,.hs-table>summary,.dcard>summary{min-height:44px!important}
+.hs-table>summary,.dcard>summary{display:flex;align-items:center;flex-wrap:wrap;gap:0 6px}
+.dcard>summary{margin-block:-8px}
+#layersclose{min-width:44px}
+
+/* ---- Boat mode: the sizes above are fixed, so the promised bigger text is set here ---- */
+html.boat .nvb .bb-row .bb-t>b{font-size:19px}
+html.boat .nvb .bb-row .bb-t>.note:not(.bb-why){font-size:16px}
+html.boat .nvb .bb-row .bb-tr,html.boat .nvb .bb-tie{font-size:15px!important}
+html.boat .nvb .bb-row .bb-sc{width:52px!important;height:52px!important;font-size:23px!important}
+html.boat .nvb .bb-row{grid-template-columns:52px minmax(0,1fr) auto!important}
+html.boat .nvb .bb-kick{font-size:14px!important;letter-spacing:.06em!important}
+html.boat .nvb .nv-pl,html.boat .nvb .st-short,html.boat .nvb .pin .nv-lab{font-size:14px!important}
+html.boat .nvb .bb-day span,html.boat .nvb .nv-seg button,html.boat .nvb .nv-all,html.boat .nvb .nv-all span,html.boat .nvb .nv-act button,html.boat .nvb .nv-fish{font-size:15px!important;letter-spacing:.02em}
+html.boat .nvb .nv-jump button{font-size:16px!important}
+html.boat .nvb .bb-days{grid-auto-columns:minmax(66px,1fr)}
+html.boat .nvb .bb-day b.score{font-size:22px!important}
+html.boat .hs-day,html.boat #basesel,html.boat #mapbar .seg button,html.boat #mapbar .mf-chk,html.boat #savemap,html.boat .hs-table>summary{min-height:var(--tap)!important}
+html.boat .nvb .nv-seg button{letter-spacing:0!important;padding-inline:9px!important}
+html.boat .nvb .nv-all{letter-spacing:0!important;padding-inline:2px!important}
+html.boat .nvb .nv-act button{font-size:14px!important;letter-spacing:0}

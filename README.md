@@ -21,13 +21,14 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
   `node scripts/catchflows.js` logs a catch (photo, limits, community report) and checks the log and Patterns.
   If one of those files fails to load, the page asks for it again at once; if it still can't, it reloads once and then
   says plainly that part of OceanCast didn't load (`node scripts/loadfail.js` checks this for each file).
-  The deploy stamps `map.html` and each of those files except `mapui.js` with one build id; if a cache ever hands over files from
-  different deploys, the page reloads once. A new script file must go in `sw.js` `ASSETS` and the
-  `cp` list in `.github/workflows/update.yml` (`node tests/check_site.js` checks).
+  The deploy stamps the app's own files and `sw.js` with one build id; if a cache ever hands over files from
+  different deploys, the page reloads once. A new script or style file must go in `sw.js` `SET`, the `own` and `cp`
+  lists in `.github/workflows/update.yml`, and the preload list in `map.html` (`node tests/check_site.js` and
+  `node tests/check_speed.js` check).
 - The app's styles are in `tokens.css` (the design system: colours, type scale, spacing, light/dark/boat palettes; custom properties only) and `app.css` (everything else). Change colours and sizes in `tokens.css`.
 - Terms and Privacy are drafts marked "needs legal review"; fill in each **[PLACEHOLDER]** on the About, Terms and Privacy pages.
 - To add the phone screenshot to the landing page, save it as `phone-map.png` and replace the `<div class="shot">` block
-  (the HTML comment in `index.html` shows the exact `<img>`). Add `phone-map.png` to the `cp` list in `.github/workflows/update.yml` and to `ASSETS` in `sw.js`.
+  (the HTML comment in `index.html` shows the exact `<img>`). Add `phone-map.png` to the `cp` list in `.github/workflows/update.yml` and to `PAGES` in `sw.js`.
 - Weather data from Open-Meteo is used under CC BY 4.0 and its free tier is for non-commercial use: check its terms before charging for the app or showing ads.
 - Wind, gusts, wind direction and waves come from the National Weather Service's gridded forecast (api.weather.gov)
   wherever it covers a spot: bays, sounds, Lake Pontchartrain and the coastal waters out to about 60 miles. It's official,
@@ -374,6 +375,11 @@ is public, and it holds only what the site already shows: nothing from anyone's 
 - Spots that are no-go for the person's boat right now are never put forward as the best spot: they get no top-score
   ring and are greyed with a dashed red edge on the map, the fish picker's "best at" skips them, and on the spot card
   the score dial and rating are greyed ("Excellent fishing, but not for your boat now").
+- Opening: the app's own files (`SET` in sw.js) always come from the copy saved on the phone, so it opens at once even on
+  a stalled signal. The deploy's build id changes `sw.js` whenever any of them changes; the phone then saves the new files
+  as one set, only if every one carries that id, and switches over (the page reloads once if that's within 15 seconds of
+  opening and nobody has touched it; otherwise the next open has it). The home page saves the app too.
+  `node scripts/swflows.js <data dir>` tests all of this with a real service worker.
 - Offline: at install, sw.js also saves latest.json, forecast.json, history.json, scores-daily.json and the map library,
   so a phone that opened the map once has scores, wind and waves, and the map without signal. When the network is slow
   (4 s) or down, sw.js answers data files with its saved copy marked `X-OC-Saved`; the page shows it as "Saved ·
@@ -386,6 +392,8 @@ is public, and it holds only what the site already shows: nothing from anyone's 
   forecast, history and daily scores use fixed addresses the browser re-checks (`cache:"no-cache"`) instead of a new
   address each time, so an unchanged file is a tiny "not modified" answer. The saved copy of the scores is only
   rewritten when the data is newer.
+  Best hours already worked out are remembered (`memo` in scoring.js) until the readings, forecast, boat, tuning or quarter
+  hour changes, and the day strip's other days are filled in just after the chosen one, so a tap doesn't rescore the week.
 - Satellite clarity sets whose newest image is older than `SAT_MAX_AGE_D` (10 days) are skipped for a day
   (`KD_OLD_RECHECK_H`, kept in the station cache as "kdold"), and such old readings are never used: asking NOAA's
   stopped VIIRS sets at every spot was costing minutes of timeouts a run.

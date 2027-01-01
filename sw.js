@@ -1,36 +1,69 @@
-// Caches the app so it opens offline. Data files and the page are network-first with the
-// saved copy as backup; on a weak connection the saved copy is used after a few seconds.
-// The map library is cached the first time it loads.
-const V = "la-fishing-v132";
+// Saves the app so it opens at once, with or without signal.
+//   The app's own files (SET): always from the saved copy. They're saved together as one matching set when this file
+//     changes, which the deploy makes sure of: it stamps BUILD below with an id made from all of those files. Until a
+//     new set is complete, the old one keeps being used, so a page never runs with files from two versions.
+//   Scores, forecast and the other data: the network first, the saved copy if that fails or takes too long.
+//   Other pages: the same. The map library is saved the first time it loads.
+const BUILD = "__OC_BUILD__";
+const V = "la-fishing-v133-" + BUILD;
+const DATA_CACHE = "la-fishing-data";           // the latest data files (kept across app versions)
 const CDN_CACHE = "la-fishing-cdn-v2";          // kept across app versions
 const TILE_CACHE = "la-fishing-tiles";          // map areas saved for offline (kept too)
 const TILE_RE = /^https:\/\/(gis\.charttools\.noaa\.gov|gis\.ngdc\.noaa\.gov)\/.*(\/tile\/|exportImage)/;
-// Saved at install. Only the smallest home-page photo: the larger ones (about 0.5 MB) are saved when first shown.
-const ASSETS = ["./", "index.html", "map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "about.html", "contact.html", "terms.html", "privacy.html", "site.css", "site.js", "count.js", "forward.js", "board.js", "track.js", "hero-800.webp", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon.svg", "apple-touch-icon.png"];
+// The app's own files. The deploy stamps every one with BUILD (.github/workflows/update.yml, same list).
+const SET = ["map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "config.js", "count.js", "site.css", "site.js", "forward.js", "board.js", "track.js"];
+// Served from the saved copy too; these hardly ever change
+const STILL = ["fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon.svg", "apple-touch-icon.png"];
+// Saved for offline, but asked for from the network first. Only the smallest home-page photo: the larger ones
+// (about 0.5 MB) are saved when first shown.
+const PAGES = ["./", "index.html", "about.html", "contact.html", "terms.html", "privacy.html", "hero-800.webp"];
 const DATA_RE = /\/(latest|forecast|status|history|scores-daily|board|ocean|rigs|reefs|habitat|grass|river|sources|index|launches|tropical|deadzone|community)\.json$/;
 const CDN_RE = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm\/@supabase)\//;
-const SLOW_MS = 4000;                            // give up waiting on the network after this
+const SLOW_MS = 4000;                            // data: give up waiting on the network after this
+const SLOW_PAGE_MS = 2500;                       // pages: the same
 // Saved at install too, so a phone that opened the map once has scores, the forecast (wind, waves and the boat
 // verdict) and the map itself offline. The page's own first downloads happen before this worker runs.
 const DATA_FIRST = ["latest.json", "forecast.json", "history.json", "scores-daily.json"];
 const CDN_FIRST = ["https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js?oc=2",
                    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css?oc=2"];
 
+// One file of the set. The browser's own copy (the page has usually just loaded it) is used if it carries this
+// build's stamp; if not, it's asked for again past every cache. Still the wrong one: throw, and try another day.
+const TYPE = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8" };
+async function fetchOfSet(f) {
+  for (const again of [false, true]) {
+    const r = again ? await fetch(f + "?b=" + BUILD, { cache: "reload" }) : await fetch(f).catch(() => null);
+    const text = r && r.ok ? await r.text() : "";
+    if (text && (BUILD.startsWith("__") || text.includes(BUILD)))   // not stamped: a copy run from the repository
+      return new Response(text, { headers: { "Content-Type": TYPE[f.split(".").pop()] } });
+  }
+  throw new Error(f + " isn't from build " + BUILD);
+}
+
 self.addEventListener("install", e => {
-  // Cache each file on its own so one missing file (say, an icon) doesn't break offline mode
+  // The set is all or nothing. Anything else is saved on its own, so one missing icon doesn't matter.
   e.waitUntil(Promise.all([
-    caches.open(V).then(c => Promise.all(ASSETS.concat(DATA_FIRST).map(a => c.add(a).catch(() => null)))),
+    Promise.all(SET.map(f => fetchOfSet(f).then(r => [f, r]))).then(got => caches.open(V).then(c => Promise.all(got.map(([f, r]) => c.put(f, r))))),
+    caches.open(V).then(c => Promise.all(STILL.concat(PAGES).map(a => c.add(new Request(a, { cache: "no-cache" })).catch(() => null)))),
+    caches.open(DATA_CACHE).then(c => Promise.all(DATA_FIRST.map(a => c.add(a).catch(() => null)))),
     caches.open(CDN_CACHE).then(c => Promise.all(CDN_FIRST.map(u => c.match(u).then(m => m ||
       fetch(u, { mode: "cors", credentials: "omit" }).then(r => (r.ok ? c.put(u, r) : null))).catch(() => null)))),
   ]));
   self.skipWaiting();
 });
 
+// Data saved by an older version (they kept it with the app's files): carried over if nothing newer was saved
+const keepOldData = async old => {
+  const to = await caches.open(DATA_CACHE);
+  for (const k of old) { const c = await caches.open(k); for (const q of await c.keys()) if (DATA_RE.test(new URL(q.url).pathname) && !(await to.match(q))) await to.put(q, await c.match(q)); }
+};
 self.addEventListener("activate", e => {
   e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== V && k !== CDN_CACHE && k !== TILE_CACHE).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim()).then(dropOpaqueTiles)
+    caches.keys().then(async keys => {
+      const old = keys.filter(k => ![V, CDN_CACHE, TILE_CACHE, DATA_CACHE].includes(k));
+      await keepOldData(old).catch(() => {});
+      return Promise.all(old.map(k => caches.delete(k)));
+    }).then(() => self.clients.claim()).then(dropOpaqueTiles)
   );
 });
 // Map areas saved before v125 were unreadable ("opaque") copies, which browsers count at about 1 MB each against
@@ -48,7 +81,7 @@ const markSaved = m => {
 const tellFresh = (key, type = "oc-fresh") => self.clients.matchAll({ type: "window" })
   .then(cs => cs.forEach(c => c.postMessage({ type, path: String(key) })));
 
-// Network first. If the network fails, or is slower than SLOW_MS and a saved copy exists,
+// Network first. If the network fails, or is slower than SLOW_MS (SLOW_PAGE_MS for pages) and a saved copy exists,
 // use the saved copy. The network response still updates the cache when it arrives.
 // mark: data files, whose saved copies are marked (above).
 function networkFirst(req, key, fallback, mark) {
@@ -68,7 +101,7 @@ function networkFirst(req, key, fallback, mark) {
     if (r.redirected && req.mode === "navigate") return Response.redirect(r.url, 302);
     if (r.ok) {
       const c = r.clone();
-      caches.open(V).then(x => x.put(key, c)).then(() => { if (usedSaved) tellFresh(key); });
+      caches.open(mark ? DATA_CACHE : V).then(x => x.put(key, c)).then(() => { if (usedSaved) tellFresh(key); });
     }
     return r;
   });
@@ -77,7 +110,7 @@ function networkFirst(req, key, fallback, mark) {
   // A server error (say a GitHub Pages 503) counts as no answer when a saved copy exists
   const good = net.then(r => (r.ok || (r.status >= 300 && r.status < 400) ? r : caches.match(key).then(m => (m ? asSaved(m) : r))));
   good.then(() => { answered = true; }, () => {});
-  const slow = new Promise(res => setTimeout(res, SLOW_MS)).then(() => (answered ? null : caches.match(key)));
+  const slow = new Promise(res => setTimeout(res, mark ? SLOW_MS : SLOW_PAGE_MS)).then(() => (answered ? null : caches.match(key)));
   return Promise.race([good.catch(saved), slow.then(m => (m ? asSaved(m) : good.catch(saved)))])
     .then(r => r || saved());
 }
@@ -117,13 +150,16 @@ self.addEventListener("fetch", e => {
     return;
   }
 
-  // Data JSON: keyed by pathname so the ?t= cache-buster still finds the saved copy.
-  // With nothing saved, answer 503 so the page shows its own "could not load" message.
-  // Site settings (config.js): network first so a change shows up on the next visit
-  if (u.pathname.endsWith("/config.js")) {
-    e.respondWith(networkFirst(req, u.pathname));
+  const scope = new URL(self.registration.scope);
+  // The app's own files: the saved set, straight away. (Not in it, which only happens if the browser cleared it: the network.)
+  const own = u.pathname.startsWith(scope.pathname) ? u.pathname.slice(scope.pathname.length) : "";
+  if (SET.includes(own) || STILL.includes(own)) {
+    e.respondWith(caches.open(V).then(c => c.match(own)).then(m => m || fetch(req)));
     return;
   }
+
+  // Data JSON: keyed by pathname so the ?t= cache-buster still finds the saved copy.
+  // With nothing saved, answer 503 so the page shows its own "could not load" message.
   // (not the depth layer's index.json and sources.json: those aren't the forecast, and a slow one mustn't say "refresh failed")
   if (DATA_RE.test(u.pathname) && !u.pathname.startsWith("/LA-Fishing-depth/")) {
     e.respondWith(networkFirst(req, u.pathname, () =>
@@ -131,11 +167,9 @@ self.addEventListener("fetch", e => {
     return;
   }
 
-  // App shell. Offline, a page that wasn't saved gets the saved home page; in a subfolder (spots/, fish/) that's
+  // Every other page and picture. Offline, a page that wasn't saved gets the saved home page; in a subfolder (spots/, fish/) that's
   // a redirect to it, since the home page's relative links (site.css, images) would break under spots/.
-  const scope = new URL(self.registration.scope);
-  const offline = () => u.pathname.endsWith("/map.html") ? caches.match("map.html")
-    : u.pathname.slice(0, u.pathname.lastIndexOf("/") + 1) === scope.pathname ? caches.match("index.html")
+  const offline = () => u.pathname.slice(0, u.pathname.lastIndexOf("/") + 1) === scope.pathname ? caches.match("index.html")
     : Response.redirect(new URL("index.html", scope).href, 302);
   e.respondWith(networkFirst(req, req, req.mode === "navigate" ? offline : null));
 });

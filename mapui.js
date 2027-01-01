@@ -301,7 +301,7 @@
     document.querySelectorAll(".nv-ph").forEach(x => x.remove());
     if (k !== "spot") document.querySelectorAll(".nv-act").forEach(x => x.remove());
     if (k === "spot") {
-      actions();
+      actions(); radarNear(spotOf(sel));
       if (!phone()) { const i = rankIds().indexOf(sel); $("panel-fish").prepend(head(`<span class="nv-k">${esc(($("bbtitle") || {}).textContent || "Best spots now")}</span>${fishBtn()}`, i >= 0 ? `${i + 1} of ${n}` : "")); }
       jumps();
     } else if (k === "list") $("panel-fish").prepend(head(`<b>All ${n} spots</b><span class="nv-k">Best first · ${fishBtn()}</span>`));

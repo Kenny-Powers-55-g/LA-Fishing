@@ -770,7 +770,7 @@ function radarDbz(px){
  return null}
 const RADAR_NEAR={};
 async function radarNear(spot){
- const el=$("radarnear");if(!el||!spot||spot.lat==null)return;
+ const el=$("radarnear");if(!el||!spot||spot.lat==null||!document.body.classList.contains("nv-spot"))return;   // only once its page is open (mapui.js asks then)
  const key=spot.id,hit=RADAR_NEAR[key];
  const show=r=>{if(sel!==key||!$("radarnear"))return;const e=$("radarnear");
   if(r==null){e.textContent="";return}
@@ -1131,7 +1131,7 @@ function mapInit(){
     if(ME)MAP.removeLayer(ME);ME=L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#2f8cff",fillOpacity:1}).addTo(MAP);
     MAP.setView(ll,Math.max(MAP.getZoom(),11));depthAt({lat:ll[0],lng:ll[1]})},
     ()=>{$("depthinfo").textContent="Couldn't get your location (permission off or no signal)."},{enableHighAccuracy:true,timeout:15000})};
-  MAP.on("click",e=>depthAt(e.latlng));
+  MAP.on("click",e=>{const id=pinNear(e.containerPoint);if(id)MK[id].fire("click");else depthAt(e.latlng)});
   initOverlays();
   $("savemap").onclick=saveMapOffline;if($("delmap")){$("delmap").onclick=deleteSavedMaps;showSavedTiles()}
   DATA.spots.forEach(addMarker);
@@ -1192,6 +1192,10 @@ function mapUpdate(list){
 // dots; zooming in brings their labels back. The selected spot, starred spots and your own pins always
 // keep a full pin. Tap a dot to open that spot.
 const PINPRI={};
+// A tap that just misses a pin (the dots are small, and decks move) opens the nearest one within reach of a fingertip
+function pinNear(p){const reach=matchMedia("(pointer:coarse)").matches?24:10;let id=null,bd=reach;
+ for(const k in MK){const m=MK[k];if(!MAP.hasLayer(m))continue;const q=MAP.latLngToContainerPoint(m.getLatLng()),d=Math.hypot(q.x-p.x,q.y-p.y);if(d<=bd){bd=d;id=k}}
+ return id}
 function declutterPins(){
  if(!MAP||!DATA)return;const favs=getFavs(),items=[];
  for(const s of DATA.spots){const m=MK[s.id];if(!m||!MAP.hasLayer(m))continue;const el=m.getElement();if(!el)continue;
@@ -1498,7 +1502,7 @@ function bestCandidates(fish,area,n){
 function windowTxt(x,fish){const w=bestWindowFor(x,fish);return w?winTxt(w):""}
 function trendOf(x,fish,v){if(!DAILY)return null;const y=DAILY[ymd(Date.now()-864e5)],p=y&&y[x.id+"|"+fish];return p==null||v==null?null:v-p}
 // ---- Today: the answer first, a day picker, one ranked list with the boat verdict on every row ----
-let BBDAY="now",BBALL=false,BB_CACHE={k:"",v:null};
+let BBDAY="now",BBALL=false;
 const dayKey=ts=>ctDay(ts);
 // Said once per section when the phone is on another time zone: every forecast time on the page is Louisiana's
 const tzNote=()=>ctOther()?`<p class="note tznote">Times are Louisiana time (Central).</p>`:"";
@@ -1510,29 +1514,34 @@ function bbDays(){
   if(d===0&&!todayOpen())continue;
   const dt=new Date(t);out.push({k:dayKey(t),t,n:d===0?"Today":`${dt.toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"})} ${ctParts(t).d}`})}
  return out}
+// The day strip shows every day's best score, which means scoring the whole week. The chosen day comes first; the other
+// days are worked out just after, one at a time, so a tap answers straight away.
+const bbKey=(fish,area,day)=>[fish,area,day,day==="now"?Math.floor(Date.now()/6e4):""].join("|");
+let BB_FILL=0;
+function bbFill(fish,area,keys){clearTimeout(BB_FILL);BB_FILL=setTimeout(()=>{
+ const k=keys.find(k=>!memo().lists.has(bbKey(fish,area,k)));if(k==null){renderBestBets();return}
+ bbRank(fish,area,k);bbFill(fish,area,keys)},0)}
 // Every spot in the area, scored for the chosen day: now (current score and boat verdict now), or that day's
 // best 3-hour window that ends before dark and is safe for the boat
 function bbRank(fish,area,day){
- const key=[DATA.generated,FC?(FC.generated||1):0,fish,area,day,boat(),Math.floor(Date.now()/9e5)].join("|");
- if(BB_CACHE.k===key)return BB_CACHE.v;
+ // Every day's list is kept (the day strip shows them all). "Now" is redone each minute, like the spot page's score.
+ const lists=memo().lists,key=bbKey(fish,area,day);
+ if(lists.has(key))return lists.get(key);
  const A=AREAS.find(a=>a.k===area),tropNo=DATA.tropical&&DATA.tropical.rank>=4,out=[];
  for(const x of DATA.spots){
   if(x.user||!inArea(x,area)||(tropNo&&x.zone==="offshore"))continue;
   const mi=A&&A.lat!=null&&x.lat!=null?milesJS(A.lat,A.lon,x.lat,x.lon):null;let o=null;
   if(day==="now"){const q=score(fish,x);if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65))continue;
    const B=boatNow(x,condFor(x)),w=FC?bestWindowFor(x,fish):null;o={x,v:q.total,reason:q.reason||"",lv:B&&!B.wait?B.lv:null,why:B&&B.why||"",win:w?winTxt(w):"",wlv:w&&!w.safe?w.lv:null}}
-  else{const f=FC&&FC.spots&&FC.spots[x.id];if(!f)continue;
-   const d0=ctKeyStart(day),hs=fcHours(x,fish,f,d0,d0+864e5-1),w=pickWindow(hs);if(!w)continue;
+  else{const w=dayScore(x,fish,day);if(!w)continue;
    o={x,v:w.v,reason:"",lv:w.lv,why:w.safe?"":"wind or waves over your boat's limit all day",win:winTxt(w,false)}}
   o.mi=mi;o.rank=o.v+(mi==null?0:2*(1-Math.min(mi,60)/60));out.push(o)}
- out.sort((a,b)=>b.rank-a.rank);BB_CACHE={k:key,v:out};return out}
+ out.sort((a,b)=>b.rank-a.rank);lists.set(key,out);return out}
 // One spot's forecast for a day picked in the day strip: its best 3-hour window (as in bbRank), or null.
 // Used by the map pins and the spot page, so they show the same score as the list for that day.
-let DAYSC={k:"",v:{}};
 function dayScore(s,fish,day){
- const key=[FC?(FC.generated||1):0,fish,day,boat()].join("|");if(DAYSC.k!==key)DAYSC={k:key,v:{}};
- if(!(s.id in DAYSC.v)){const f=FC&&FC.spots&&FC.spots[s.id],d0=ctKeyStart(day);DAYSC.v[s.id]=f?pickWindow(fcHours(s,fish,f,d0,d0+864e5-1)):null}
- return DAYSC.v[s.id]}
+ const f=FC&&FC.spots&&FC.spots[s.id];if(!f)return null;
+ return remember(s,"day|"+fish+"|"+day,()=>{const d0=ctKeyStart(day);return pickWindow(fcHours(s,fish,f,d0,d0+864e5-1))})}
 const dayLong=day=>{const t=typeof day==="string"?ctKeyStart(day)+12*36e5:+day;return ctDay(t)===ctDay(Date.now())?"Today":new Date(t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"})};
 // The boat verdict chip. "now" chips are about this hour only; a window that's rough for the boat gets its own
 // "then" chip next to its time, so a green "Go now" can't be read as covering the best fishing time.
@@ -1585,8 +1594,11 @@ function renderBestBets(){
  if(!days.some(d=>d.k===BBDAY))BBDAY="now";
  const day=days.find(d=>d.k===BBDAY),all=bbRank(fish,area,BBDAY),NS=BBDAY==="now"?nowState(fish):null;
  // Day chips, each with that day's best score near you
- const dayTop={};
- const dd=$("bbdays");dd.innerHTML=days.length>1?days.map(d=>{const r=bbRank(fish,area,d.k),top=r.find(o=>o.lv==null||o.lv>=1);dayTop[d.k]=top||null;
+ const dayTop={},todo=days.map(d=>d.k).filter(k=>k!==BBDAY&&!memo().lists.has(bbKey(fish,area,k)));
+ if(todo.length)bbFill(fish,area,todo);
+ const dd=$("bbdays");dd.innerHTML=days.length>1?days.map(d=>{
+  if(todo.includes(d.k))return`<button type="button" class="bb-day wait" data-day="${esc(d.k)}" aria-pressed="false" aria-label="${esc(d.n)}"><span>${esc(d.n)}</span><b class="score">…</b></button>`;
+  const r=bbRank(fish,area,d.k),top=r.find(o=>o.lv==null||o.lv>=1);dayTop[d.k]=top||null;
   const lbl=top?`${d.n}: best ${top.v}`:r.length?`${d.n}: too rough for your ${BOAT_SHORT[boat()]||"boat"}`:`${d.n}: no scores`;
   return`<button type="button" class="bb-day${d.k===BBDAY?" on":""}" data-day="${esc(d.k)}" aria-pressed="${d.k===BBDAY}" aria-label="${esc(lbl)}"><span>${esc(d.n)}</span>${top?`<b class="score" data-s="${SCN(top.v)}">${top.v}</b>`:r.length?`<b class="ww-b l0 sm">No-go</b>`:`<b class="note">–</b>`}</button>`}).join(""):"";
  bbDaysEdges(dd,true);
@@ -2338,12 +2350,13 @@ addEventListener("online",()=>{setOffline(false);load(true)});
 addEventListener("offline",()=>setOffline(true));
 // Offline support. If a new version of the app takes over in the first few seconds after opening
 // (the usual case right after an update), reload once so the new version shows straight away.
-// Later than that, the new version simply applies next time, so nothing typed is lost.
-if("serviceWorker"in navigator){const had=!!navigator.serviceWorker.controller,t0=Date.now();let swReloaded=false;
+// Later than that, or once the page has been touched, the new version simply applies next time, so nothing is lost.
+if("serviceWorker"in navigator){const had=!!navigator.serviceWorker.controller,t0=Date.now();let swReloaded=false,used=false;
+ for(const ev of["pointerdown","keydown"])addEventListener(ev,()=>{used=true},{once:true,capture:true});
  navigator.serviceWorker.addEventListener("message",e=>{const m=e.data||{};if(!/latest\.json$/.test(m.path||"")||!DATA||!FROM_SAVED)return;
   // The download has just been saved: read it from there rather than downloading it again
   if(m.type==="oc-fresh")caches.match(m.path).then(r=>r&&r.json()).then(x=>{if(x&&Array.isArray(x.spots)&&x.spots.length&&DATA&&FROM_SAVED){FRESH=x;load(true)}}).catch(()=>{});else if(m.type==="oc-failed"){REFRESH_FAILED=true;showAge()}});
- navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!swReloaded&&Date.now()-t0<15000){swReloaded=true;location.reload()}});
+ navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!swReloaded&&!used&&Date.now()-t0<15000){swReloaded=true;location.reload()}});
  addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{try{r.update()}catch(e){}}).catch(()=>{}))}
 let ip=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();ip=e;$("install").hidden=false});
 $("install").onclick=()=>{if(ip){ip.prompt();ip=null;$("install").hidden=true}};

@@ -115,6 +115,11 @@ img,svg{max-width:100%}
 /* ---- Landing: detail sections and the live example card ---- */
 .demo{position:relative;z-index:1;margin:0;background:var(--card);color:var(--tx);border-radius:14px;padding:22px;box-shadow:0 18px 40px rgba(4,16,26,.35);max-width:380px;justify-self:center;width:100%}
 .demo[hidden]{display:none}
+/* Its place is held while the scores load (board.js), so nothing below jumps when they arrive */
+html.js .demo.wait[hidden]{display:block;min-height:660px}
+html.js .demo.wait[hidden]>*{visibility:hidden}
+@media(max-width:375px){html.js .demo.wait[hidden]{min-height:690px}}
+@media(min-width:420px){html.js .demo.wait[hidden]{min-height:590px}}
 .demo-cap{display:flex;align-items:center;gap:10px;font-size:var(--fs-label);font-weight:600;color:var(--mu);margin-bottom:14px}
 .demo-live.old,html.ow .demo-live.old{background:#8A5300;color:#fff}
 .demo-live{background:#2E7D32;color:#fff;font-size:var(--fs-caption);font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px}

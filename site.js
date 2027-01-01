@@ -4,6 +4,7 @@
 (function () {
   "use strict";
   var root = document.documentElement;
+  root.classList.add("js");
 
   // Never run inside someone else's frame (a meta CSP can't set frame-ancestors).
   try { if (self !== top) { root.style.display = "none"; top.location = self.location; } } catch (e) {}

@@ -29,6 +29,10 @@
 <title>OceanCast: Louisiana fishing forecast and live conditions</title>
 <meta name="apple-mobile-web-app-title" content="OceanCast"><meta name="application-name" content="OceanCast">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css?oc=2" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
+<!-- Every file the page needs, asked for together: the scripts below run in order, and without this list each one
+     waited for the one before it to arrive. Same files as the tags below. -->
+<link rel="preload" href="config.js" as="script"><link rel="preload" href="count.js" as="script"><link rel="preload" href="tokens.css" as="style"><link rel="preload" href="app.css" as="style"><link rel="preload" href="mapui.css" as="style">
+<link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js?oc=2" as="script" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous"><link rel="preload" href="scoring.js" as="script"><link rel="preload" href="account.js" as="script"><link rel="preload" href="wind.js" as="script"><link rel="preload" href="myalerts.js" as="script"><link rel="preload" href="catches.js" as="script"><link rel="preload" href="app.js" as="script"><link rel="preload" href="mapui.js" as="script">
 <script src="config.js"></script>
 <script src="count.js"></script>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b1014">

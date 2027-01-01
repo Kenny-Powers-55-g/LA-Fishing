@@ -49,9 +49,14 @@ const CT_DAY=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago"});
 // traveller (or a phone left on another zone) sees the same "Today", "best 6-9 AM" and hour chart as everyone else.
 const CT_TZ="America/Chicago",CT_WD={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6},
  CT_PARTS=new Intl.DateTimeFormat("en-US",{timeZone:CT_TZ,hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",weekday:"short"});
-function ctParts(ts=Date.now()){const o={};for(const p of CT_PARTS.formatToParts(ts))o[p.type]=p.value;
- return{y:+o.year,mo:+o.month,d:+o.day,h:+o.hour%24,mi:+o.minute,wd:CT_WD[o.weekday]}}
-const ctHour=ts=>ctParts(ts).h,ctDay=ts=>CT_DAY.format(ts);   // ctDay: "2026-12-24", Louisiana's date
+// Louisiana is a whole number of hours from UTC, so everything but the minute is the same all through an hour. Asking
+// the browser is slow and the forecast asks tens of thousands of times, so each hour's answer is remembered.
+const CTP_C=new Map(),CTD_C=new Map();
+function perHour(C,ts,work){const h=Math.floor(ts/36e5);let v=C.get(h);if(v===undefined){if(C.size>5000)C.clear();v=work(h*36e5);C.set(h,v)}return v}
+function ctParts(ts=Date.now()){const b=perHour(CTP_C,+ts,t=>{const o={};for(const p of CT_PARTS.formatToParts(t))o[p.type]=p.value;
+ return{y:+o.year,mo:+o.month,d:+o.day,h:+o.hour%24,wd:CT_WD[o.weekday]}});
+ return{y:b.y,mo:b.mo,d:b.d,h:b.h,mi:Math.floor(ts/6e4)-Math.floor(ts/36e5)*60,wd:b.wd}}
+const ctHour=ts=>ctParts(ts).h,ctDay=(ts=Date.now())=>perHour(CTD_C,+ts,t=>CT_DAY.format(t));   // ctDay: "2026-12-24", Louisiana's date
 // When Louisiana's day starts: the day of ts, or `add` days later (06:00 UTC is midnight CST or 1 AM CDT)
 // When the Louisiana day named by a ctDay key ("2026-12-24") starts
 const ctKeyStart=k=>ctMidnight(Date.UTC(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10),12));
@@ -59,8 +64,8 @@ function ctMidnight(ts=Date.now(),add=0){const p=ctParts(ts),g=Date.UTC(p.y,p.mo
 // True when the phone's clock isn't on Louisiana time right now (the page then says times are Louisiana's)
 const ctOther=(ts=Date.now())=>{const p=ctParts(ts),d=new Date(ts);return p.h!==d.getHours()||p.mi!==d.getMinutes()};
 function closedNow(p,ts=Date.now()){
- if(p.dated){const day=CT_DAY.format(ts);for(const r of p.dated)if(day>=r.from&&day<=r.to)return`Closed season (${r.txt}). Release only. Verify with ${r.src}`}
- if(!p.closed)return null;const[,mo,da]=CT_DAY.format(ts).split("-").map(Number),n=mo*100+da;
+ if(p.dated){const day=ctDay(ts);for(const r of p.dated)if(day>=r.from&&day<=r.to)return`Closed season (${r.txt}). Release only. Verify with ${r.src}`}
+ if(!p.closed)return null;const[,mo,da]=ctDay(ts).split("-").map(Number),n=mo*100+da;
  const wins=Array.isArray(p.closed[0][0])?p.closed:[p.closed];
  const inside=wins.some(([[a,b],[c,e]])=>{const from=a*100+b,to=c*100+e;return from<=to?n>=from&&n<=to:n>=from||n<=to});   // also handles Dec-Feb style closures
  return inside?`Closed season (${p.closedTxt}). Release only. Verify with ${p.closedSrc||"LDWF"}`:null}
@@ -1049,8 +1054,16 @@ function pickWindow(hs){
  return{...best,safe:safe.length>0,rough:top!==best&&top.v>best.v+2&&top.lv!=null&&top.lv<2?top:null,steady}}
 function bestWindowFor(spot,spId,hours=36){
  const f=FC&&FC.spots&&FC.spots[spot.id];if(!f)return null;
- const now=Date.now();return pickWindow(fcHours(spot,spId,f,now-18e5,now+hours*36e5));
+ return remember(spot,"win|"+spId+"|"+hours,()=>{const now=Date.now();return pickWindow(fcHours(spot,spId,f,now-18e5,now+hours*36e5))});
 }
+// Best hours already worked out, so a tap doesn't score the whole forecast again. Everything is dropped as soon as
+// anything they came from changes: new readings or forecast, the boat, catch-log or community tuning, and every
+// quarter hour (windows start at :00 and :30, so none runs past its time). Treat what comes back as read-only.
+let MEMO={k:[],spots:new WeakMap(),lists:new Map()};
+function memo(){const k=[DATA,FC,FC_WAIT,COMM,COMM_ON,COMM_PLAIN,TUNE,TUNE_ON,boat(),Math.floor(Date.now()/9e5)];
+ if(k.some((v,i)=>v!==MEMO.k[i]))MEMO={k,spots:new WeakMap(),lists:new Map()};return MEMO}
+function remember(spot,key,work){const M=memo();let m=M.spots.get(spot);if(!m)M.spots.set(spot,m=new Map());
+ let v=m.get(key);if(v===undefined){v=work();m.set(key,v)}return v}
 // "Sat 6–9 AM", or "Sat 6 AM–5 PM (steady)", plus a warning when even the best window is rough for the boat
 function winTxt(w,withDay=true){
  const d=t=>new Date(t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"}),h=t=>new Date(t).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"});
@@ -1142,7 +1155,7 @@ const AREAS=[
  {k:"delta",n:"Plaquemines & the Delta",sub:"Venice, Barataria, Empire, Chandeleur",lat:29.4,lon:-89.6},
  {k:"north",n:"North Louisiana lakes",sub:"Toledo Bend, Caddo, Black Lake, Bistineau",lat:31.8,lon:-92.5},
  {k:"offshore",n:"Offshore",sub:"Rigs, reefs and banks in the Gulf",zone:"offshore"}];
-const ymd=ms=>CT_DAY.format(ms);   // Louisiana date, the same key scripts/snapshot.js writes
+const ymd=ms=>ctDay(ms);   // Louisiana date, the same key scripts/snapshot.js writes
 function areaOf(s){if(s.zone==="offshore")return"offshore";let best=null,bd=1e9;
  for(const a of AREAS){if(a.zone)continue;const d=milesJS(s.lat,s.lon,a.lat,a.lon);if(d<bd){bd=d;best=a.k}}return best}
 const inArea=(s,k)=>!k||areaOf(s)===k;

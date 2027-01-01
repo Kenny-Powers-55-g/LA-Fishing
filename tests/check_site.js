@@ -51,7 +51,7 @@ if (!read("account.js").includes('OC_BUILD_ACCOUNT="__OC_BUILD__"')) fail("accou
 if (!read("wind.js").includes('OC_BUILD_WIND="__OC_BUILD__"')) fail("wind.js lacks the OC_BUILD_WIND stamp");
 if (!read("myalerts.js").includes('OC_BUILD_ALERTS="__OC_BUILD__"')) fail("myalerts.js lacks the OC_BUILD_ALERTS stamp");
 if (!read("catches.js").includes('OC_BUILD_CATCHES="__OC_BUILD__"')) fail("catches.js lacks the OC_BUILD_CATCHES stamp");
-if (!/sed -i "s\/__OC_BUILD__\/\$build\/g" site\/map\.html site\/scoring\.js site\/account\.js site\/wind\.js site\/myalerts\.js site\/catches\.js site\/app\.js/.test(wf)) fail("update.yml does not stamp the build id");
+if (!/sed -i "s\/__OC_BUILD__\/\$build\/g" site\/map\.html site\/scoring\.js site\/account\.js site\/wind\.js site\/myalerts\.js site\/catches\.js site\/app\.js site\/sw\.js/.test(wf)) fail("update.yml does not stamp the build id");
 // Every local script a page loads must be cached for offline use and published by the deploy
 {
   const { pageScripts } = require("../scripts/scoring");

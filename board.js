@@ -5,6 +5,9 @@
   "use strict";
   var card = document.getElementById("demo");
   if (!card) return;
+  // The page holds the card's place; let it go if the scores can't be read or take too long
+  function letGo() { card.classList.remove("wait"); }
+  var late = setTimeout(letGo, 8000);
   function band(s) {
     return s >= 75 ? { w: "Excellent", k: "ex" } : s >= 55 ? { w: "Good", k: "gd" } : s >= 35 ? { w: "Fair", k: "fr" } : { w: "Poor", k: "po" };
   }
@@ -68,5 +71,10 @@
     var ll = document.getElementById("liveline");
     if (ll && c.spots > 0) { ll.textContent = "Last updated " + (today ? "at " : "") + when + ": " + c.spots + " spots scored for " + c.fish + " fish."; ll.hidden = false; }
     card.hidden = false;
-  }).catch(function () {});
+  }).catch(function () {}).then(function () { clearTimeout(late); letGo(); });
+  // Save the app to this phone while they read, so it opens at once, even at a ramp with no signal. Not on a
+  // connection that's slow or set to save data.
+  var net = navigator.connection || {};
+  if ("serviceWorker" in navigator && !net.saveData && !/2g$/.test(net.effectiveType || ""))
+    window.addEventListener("load", function () { setTimeout(function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }, 2000); });
 })();
