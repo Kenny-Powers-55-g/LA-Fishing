@@ -492,3 +492,8 @@ html.boat .mlab.shnm span{font-size:16px}
 .shsw i{font-style:normal;font-size:12px}
 .shline{border-color:#ffaa28;margin-left:0}
 #shagain{font:inherit;font-weight:600;color:var(--ac);background:none;border:0;padding:8px 4px;text-decoration:underline;cursor:pointer}
+/* Loop Current & eddies layer: current arrows and names */
+.eddyarr svg{display:block;transform:translate(-50%,-50%)}
+.eddylab b{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:700 13px/1 var(--font-ui);color:#1b3fc4;background:rgba(255,255,255,.88);border-radius:7px;padding:3px 6px}
+.eddylab b.loop{transform:translate(10px,8px)}   /* beside its line, not on it */
+.eddylab b.warm,.eddylab b.loop{color:#b80b4e}
