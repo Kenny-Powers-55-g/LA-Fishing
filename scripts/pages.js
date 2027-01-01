@@ -154,7 +154,7 @@ function main() {
       .sort((a, b) => a[1] - b[1]).slice(0, 4).map(([x, mi]) => { const l = Object.entries(S[x.id]).sort((a, b) => b[1].v - a[1].v), t = l.find(([k]) => FEATURED.includes(k)) || l[0]; return { x, mi, t }; });
     const body = `${crumbs(T, [["Home", "../index.html", ""], ["Spots", "index.html", "spots/index.html"], [s.name, "", `spots/${s.id}.html`]])}
 <h1>${esc(s.name)} fishing report</h1>
-<p class="meta">${esc(area ? area + ", Louisiana" : "Louisiana")}, updated ${esc(when)}</p>
+<p class="meta">${esc(area ? area + ", Louisiana" : "Louisiana")} · updated ${esc(when)}</p>
 ${top ? `<div class="answer"><p class="answer-k">${FEATURED.includes(top[0]) ? "Best of the popular fish right now" : "Best right now"}</p>
 <p class="answer-v"><b>${esc(api.SP[top[0]].name)}: ${top[1].v}</b> <span class="band b-${band(top[1].v).toLowerCase()}">${band(top[1].v)}</span></p>
 <dl><dt>Best time</dt><dd>${esc(bt ? bt.when : "Open the map for hours")}</dd>${bt && bt.boat ? `<dt>Boating</dt><dd>${esc(bt.boat)}</dd>` : ""}${top[1].why ? `<dt>Why</dt><dd>${esc(top[1].why)}</dd>` : ""}</dl>
@@ -198,8 +198,8 @@ ${P.tip ? `<h2>Tips</h2><p>${esc(P.tip)}</p>` : ""}
   for (const s of spots) (byArea[areaName(s) || "Other"] = byArea[areaName(s) || "Other"] || []).push(s);
   const dir = `<h1>Louisiana fishing spots and fish</h1>
 <p>Every spot and fish OceanCast scores, updated hourly. Updated ${esc(when)}.</p>
-<h2>Fish</h2><p class="dir">${fishIds.map(k => `<a href="../fish/${k}.html">${esc(api.SP[k].name)}</a>`).join("\n")}</p>
-${Object.keys(byArea).sort().map(a => `<h2>${esc(a)}</h2><p class="dir">${byArea[a].sort((x, y) => x.name.localeCompare(y.name)).map(s => `<a href="${s.id}.html">${esc(s.name)}</a>`).join("\n")}</p>`).join("\n")}`;
+<h2>Fish</h2><p>${fishIds.map(k => `<a href="../fish/${k}.html">${esc(api.SP[k].name)}</a>`).join(" · ")}</p>
+${Object.keys(byArea).sort().map(a => `<h2>${esc(a)}</h2><p>${byArea[a].sort((x, y) => x.name.localeCompare(y.name)).map(s => `<a href="${s.id}.html">${esc(s.name)}</a>`).join(" · ")}</p>`).join("\n")}`;
   write("spots/index.html", page(T, "spots/index.html", "Louisiana fishing spots and fish | OceanCast", "Every Louisiana fishing spot and fish OceanCast scores, with today's best spots, conditions and limits, updated every hour.", dir));
   // fish/index.html: the same directory (its links are written for the spots/ folder, so fix them up)
   fs.writeFileSync(path.join(DIR, "fish/index.html"), page(T, "spots/index.html", "Louisiana fishing spots and fish | OceanCast", "Every Louisiana fishing spot and fish OceanCast scores, with today's best spots, conditions and limits, updated every hour.",

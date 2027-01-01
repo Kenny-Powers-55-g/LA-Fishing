@@ -16,8 +16,5 @@ described in that doc changes, update the doc too.
   (also with `W=desktop`) and look at the shots.
 - After layout or style changes, `node scripts/screens.js map <dir>` and `node scripts/screens.js pages <dir>` screenshot
   every map panel state and site page (light/dark, desktop/phone) and report page errors and overflow. Look at the shots.
-- Look: colours, type sizes and corners come only from `tokens.css`. Copper is for fishing scores; green, yellow and red
-  are only for the boat check. The landing page's app pictures (`shot-*.webp`) are real screenshots: retake them when
-  the answer card, spot page or map changes.
 - Bump the version in `sw.js` on each deploy. Merge to main and deploy only when the user says so.
 - Never commit secrets (VAPID_PRIVATE_KEY, SUPABASE_SECRET_KEY); don't write to live Supabase from tests.

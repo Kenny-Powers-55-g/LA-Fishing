@@ -107,15 +107,17 @@
 
   // ---------------- the console, the timeline and the spot cards ----------------
   function decorateBest() {
-        // fish and area: a clear switcher at the top of the panel, with one-tap chips for the fish used most
+    const ans = document.querySelector("#bbanswer .bb-ans");
+    // fish and area: a clear switcher at the top of the panel, with one-tap chips for the fish used most
     drawPick();
-        // day bars
+    const sc = ans && ans.querySelector(".rd-sc"); if (sc) paint(sc, parseInt(sc.textContent, 10));
+    // day bars
     document.querySelectorAll("#bbdays .bb-day").forEach(d => { const v = parseInt(d.querySelector("b") && d.querySelector("b").textContent, 10); if (!isNaN(v)) { d.style.setProperty("--v", v); paint(d, v); } });
     // cards: one short reason, the gauge colour, the selected one outlined
     document.querySelectorAll("#bblist .bb-row").forEach(r => {
       const v = parseInt(r.querySelector(".bb-sc") && r.querySelector(".bb-sc").textContent, 10);
-      if (!isNaN(v)) paint(r, v);
-      const n = r.querySelector(".bb-t>.note:not(.bb-why)"); if (n && !n.dataset.trim) { n.dataset.trim = 1; n.title = n.textContent; n.textContent = n.textContent.replace(/, \d+ mi$/, ""); }
+      if (!isNaN(v)) { r.style.setProperty("--v", v); paint(r, v); }
+      const n = r.querySelector(".bb-t>.note:not(.bb-why)"); if (n && !n.dataset.trim) { n.dataset.trim = 1; n.title = n.textContent; n.textContent = n.textContent.split(" · ")[0]; }
       r.classList.toggle("nv-sel", UI.panel === "spot" && r.dataset.id === sel);
     });
     // the row of tabs over the cards
@@ -131,7 +133,7 @@
     const nowWord = (typeof BBDAY !== "string" || BBDAY === "now") && !(typeof nowState === "function" && nowState().old) ? "Best now" : "Best";
     const seg1 = document.querySelector('.nv-seg [data-seg="best"]'); if (seg1 && seg1.textContent !== nowWord) seg1.textContent = nowWord;
     const n = rankIds().length;
-    const all = document.querySelector(".nv-all"); if (all) { all.innerHTML = `See all ${n}`; all.setAttribute("aria-label", `See all ${n} spots`); all.hidden = !n; }
+    const all = document.querySelector(".nv-all"); if (all) { all.innerHTML = `All ${n} <span aria-hidden="true">→</span>`; all.setAttribute("aria-label", `See all ${n} spots`); all.hidden = !n; }
     filterSeg();
     tip();
   }
@@ -153,7 +155,7 @@
     const lis = [...list.children];
     if (UI.seg === "saved") {
       const f = getFavs(); lis.forEach(li => { const r = li.querySelector("[data-id]"); li.hidden = !r || !f.includes(r.dataset.id); });
-      if (!lis.some(li => !li.hidden)) msg = f.length ? "None of your saved spots score for this fish right now." : "No saved spots yet. Open a spot and press Save to keep it here.";
+      if (!lis.some(li => !li.hidden)) msg = f.length ? "None of your saved spots score for this fish right now." : "No saved spots yet. Open a spot and press ★ Save to keep it here.";
     } else if (UI.seg === "near") {
       if (!UI.pos) { lis.forEach(li => li.hidden = true); msg = UI.posErr || "Finding your location…"; }
       else {
@@ -199,13 +201,7 @@
       else if (lab) lab.remove();
       if (!p.m._nvHook) { p.m._nvHook = 1; p.m.on("click", () => { if (!B.classList.contains("mapfull")) openPanel("spot"); }); }
     });
-    // Nothing overlaps: the plan's pins and names claim their room first, then a number that would touch one becomes a dot
-    const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1], kept = [], at = p => MAP.latLngToContainerPoint(p.m.getLatLng());
-    const tops = ps.filter(p => p.el.classList.contains("p-best"));
-    tops.forEach(p => { const q = at(p), b = [q.x - 25, q.y - 47, q.x + 25, q.y], tight = p.id !== sel && kept.some(k => hit(k, b)), cl = p.el.classList; p.q = q; p.tight = tight; if (cl.contains("p-tight") !== tight) cl.toggle("p-tight", tight); if (!tight) kept.push(b); });
-    tops.forEach(p => { const l = p.el.querySelector(".nv-lab"); if (!l) return; const w = l.textContent.length * 3.9 + 8, b = [p.q.x - w, p.q.y + 2, p.q.x + w, p.q.y + 24], off = p.tight || kept.some(k => hit(k, b)); if (!off) kept.push(b); if (l.classList.contains("off") !== off) l.classList.toggle("off", off); });
-    ps.forEach(p => { const cl = p.el.classList; if (p.id === sel || cl.contains("p-best") || cl.contains("p-far") || cl.contains("nv-dot") || cl.contains("mini")) return; const q = at(p), b = [q.x - 19, q.y - 36, q.x + 19, q.y]; if (kept.some(k => hit(k, b))) cl.add("nv-dot"); else kept.push(b); });
-    if (typeof marshFit === "function") marshFit();
+    if (typeof marshFit === "function") marshFit();   // place names make room for the pins
     // keep the Friends tab's request badge in step with the app's own
     const fb = $("frbadge"); if (fb) { frDot.hidden = fb.hidden; if (frDot.textContent !== fb.textContent) frDot.textContent = fb.textContent; }
   }
@@ -226,7 +222,7 @@
     if (!phone()) {
       const sz = UI.full ? btn("nv-sz nv-back", '<span aria-hidden="true">⤡</span> Smaller', "Show the map again") : btn("nv-sz", '<span aria-hidden="true">⤢</span>', "Open as a full page");
       if (!UI.full) sz.title = "Full page";
-      sz.onclick = () => { UI.full = !UI.full; B.classList.toggle("nv-full", UI.full); hourStrip(); render1(); };
+      sz.onclick = () => { UI.full = !UI.full; B.classList.toggle("nv-full", UI.full); render1(); };
       p.appendChild(sz);
     }
     if (phone()) { const x = btn("nv-x", "✕", "Close"); x.onclick = () => closePanel(); p.appendChild(x); }
@@ -235,9 +231,9 @@
   const fishBtn = () => `<button type="button" class="nv-hf" aria-label="Fish: ${esc(fishName())}. Change fish">${esc(fishName())} <span aria-hidden="true">▾</span></button>`;
   document.addEventListener("click", e => { if (e.target.closest(".nv-hf")) pickFish(); });
   // ---- spot page: a row of jump buttons to its main parts; the one in view is lit ----
-  const grp = k => document.querySelector(`#detail details[data-sec="${k}"]`);
-  const JUMPS = [["Now", () => document.querySelector("#detail .big")], ["Hourly", () => $("hourly")], ["Tide", () => grp("g-wx")],
-    ["Water", () => grp("g-water")], ["Rules", () => grp("rules")], ["7 days", () => $("outlook")]];   // page order
+  const JUMPS = [["Now", () => document.querySelector("#detail .big")], ["Hourly", () => $("hourly")], ["Tides", () => sec(/^Tides/)],
+    ["Wind", () => sec(/^Wind and waves/)], ["Rules", () => sec(/^Limits/)], ["7 days", () => $("outlook")]];   // page order
+  function sec(re) { return [...document.querySelectorAll("#detail details.dsec")].find(d => re.test((d.querySelector("summary") || {}).textContent ? d.querySelector("summary").textContent.trim() : "")); }
   const scroller = () => phone() ? $("spotsheet") : $("main");
   function jumpOffset() {
     const ph = document.querySelector(".nv-ph"), sh = document.querySelector("#spotsheet .sheethead"), bar = document.querySelector(".nv-jump");
@@ -251,7 +247,7 @@
     if (items.length < 2) return;
     const bar = mk("nav", "nv-jump"); bar.setAttribute("aria-label", "Jump to");
     items.forEach(([l, el], i) => { const b = btn(i ? "" : "on", esc(l)); b.onclick = () => {
-      openTo(el);
+      if (el.tagName === "DETAILS") el.open = true;
       el.style.scrollMarginTop = jumpOffset() + "px"; el.scrollIntoView({ block: "start", behavior: "smooth" });
       const h = el.querySelector("summary,h3,.dh"); if (h) { h.tabIndex = h.tabIndex < 0 ? -1 : h.tabIndex; }
     }; bar.appendChild(b); });
@@ -278,13 +274,13 @@
     document.querySelectorAll(".nv-act").forEach(x => x.remove());
     const a = mk("div", "nv-act"); a.setAttribute("role", "group"); a.setAttribute("aria-label", "Spot actions");
     const fav = getFavs().includes(sel);
-    const save = btn(fav ? "on" : "", `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.500h12v17l-6-4.500-6 4.500z"/></svg>${fav ? "Saved" : "Save"}`); save.setAttribute("aria-pressed", fav);
+    const save = btn(fav ? "on" : "", `<span aria-hidden="true">${fav ? "★" : "☆"}</span>${fav ? "Saved" : "Save"}`); save.setAttribute("aria-pressed", fav);
     save.onclick = () => { toggleFav(sel); actions(); };
-    const dir = btn("", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.500s7-6.300 7-12a7 7 0 1 0-14 0c0 5.700 7 12 7 12z"/><circle cx="12" cy="9.500" r="2.300"/></svg>Directions');
+    const dir = btn("", '<span aria-hidden="true">➜</span>Directions');
     dir.onclick = () => { const s = spotOf(sel); if (s && s.lat != null) open(`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`, "_blank", "noopener"); };
-    const sh = btn("", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500m-4.500 4L12 3l4.500 4.500M6 11.500H4.500v9h15v-9H18"/></svg>Share');
+    const sh = btn("", '<span aria-hidden="true">↗</span>Share');
     sh.onclick = () => { const b = $("shareBtn"); if (b) b.click(); else if (navigator.share) navigator.share({ url: location.href }).catch(() => {}); };
-    const log = btn("", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Log a catch');
+    const log = btn("", '<span aria-hidden="true">+</span>Log a catch');
     log.onclick = () => { quickLog(sp, sel); if (!phone()) openPanel("log", true); };
     a.append(save, dir, sh, log);
     const s = document.querySelector("#spotsheet .sheethead"); if (s) s.after(a); else $("spotsheet").prepend(a);
@@ -302,7 +298,7 @@
       actions(); radarNear(spotOf(sel));
       if (!phone()) { const i = rankIds().indexOf(sel); $("panel-fish").prepend(head(`<span class="nv-k">${esc(($("bbtitle") || {}).textContent || "Best spots now")}</span>${fishBtn()}`, i >= 0 ? `${i + 1} of ${n}` : "")); }
       jumps();
-    } else if (k === "list") $("panel-fish").prepend(head(`<b>${RANK_STATE ? "All of Louisiana" : `All ${n} spots`}</b><span class="nv-k">Best first for ${fishBtn()}</span>`));
+    } else if (k === "list") $("panel-fish").prepend(head(`<b>${RANK_STATE ? "All of Louisiana" : `All ${n} spots`}</b><span class="nv-k">Best first · ${fishBtn()}</span>`));
     else if (k === "log") $("panel-log").prepend(head('<b>My catches</b><span class="nv-k">Your log, on top of the map</span>'));
     else if (k === "friends") $("panel-friends").prepend(head('<b>Friends</b><span class="nv-k">Shared spots and catches</span>'));
     document.querySelectorAll("#bblist .bb-row").forEach(r => r.classList.toggle("nv-sel", k === "spot" && r.dataset.id === sel));
@@ -365,7 +361,7 @@
   let tipEl = null;
   function tip() {
     if (tipEl || phone() || store("oc-nvtip") || !store("oc-setup")) return;
-    tipEl = mk("div", "nv-tip", '<span><b>New here?</b> Tap any pin or card for the details. </span>');
+    tipEl = mk("div", "nv-tip", '<span><b>New here?</b> Tap any pin or card for the details. Press <span class="k">⤢</span> on a panel to open it as a full page.</span>');
     tipEl.setAttribute("role", "status");
     const ok = btn("", "Got it"); ok.onclick = dismissTip; tipEl.appendChild(ok); B.appendChild(tipEl);
   }
@@ -373,8 +369,8 @@
   function dismissTip() { if (!tipEl || tipEl === true) return; tipEl.remove(); tipEl = true; store("oc-nvtip", "1"); }
   const mc = $("mapcard");
   if (mc && !mc.querySelector(".hud")) {
-    const h = mk("div", "hud", '<span class="lab">Score</span><span class="ramp"></span><span class="lab">darker copper is better</span>');
-    h.id = "nvkey"; h.setAttribute("role", "note"); h.setAttribute("aria-label", "Score key: pin colours run from pale (0) to deep copper (90 and up). The big named pins are your pick and its backups. Dots are lower scores or spots too close together to label");
+    const h = mk("div", "hud", '<span class="lab">Score</span><span class="ramp"></span><span class="ring"></span><span class="lab">Your pick</span>');
+    h.id = "nvkey"; h.setAttribute("role", "note"); h.setAttribute("aria-label", "Score key: pin colours run from pale (0) to deep green (90 and up); the spots with an amber ring are your pick and its backups");
     [0, 35, 55, 65, 75, 80, 85, 90].forEach(v => { const i = mk("i"); i.textContent = v; paint(i, v); h.querySelector(".ramp").appendChild(i); });
     mc.appendChild(h);
   }

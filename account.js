@@ -183,7 +183,7 @@ function friendOverlay(){
  const list=friendSpots();if(!list.length)return{layer:null,note:"no friends are sharing spots yet"};
  return{layer:L.layerGroup(list.map(m=>L.marker([m.lat,m.lon],{icon:L.divIcon({className:"fpin",iconSize:[14,14]}),keyboard:false,title:`${m.name} (${m.who})`})
    .bindPopup(()=>{const d=document.createElement("div");d.className="fpop";
-    d.innerHTML=`<b>${esc(m.name||"Spot")}</b><div class="note">Shared by ${esc(m.who)}${m.one?" with you":""}${+m.depth_ft>0?`, about ${esc(m.depth_ft)} ft`:""}</div><button type="button" class="t">Save to my spots</button>`;
+    d.innerHTML=`<b>${esc(m.name||"Spot")}</b><div class="note">Shared by ${esc(m.who)}${m.one?" with you":""}${+m.depth_ft>0?` · about ${esc(m.depth_ft)} ft`:""}</div><button type="button" class="t">Save to my spots</button>`;
     d.querySelector("button").onclick=e=>{const r=saveFriendSpot(m);e.target.textContent=r==="dup"?"Already in your spots":"Saved to your spots";if(r==="saved")e.target.disabled=true};
     return d}))),
   note:`<span class="legendline" style="border-color:#b36bff"></span>${list.length} spot${list.length>1?"s":""} shared by friends`};
@@ -260,7 +260,7 @@ function avatar(name,cls=""){const n=String(name||"?");return`<span class="fava 
 const agoTxt=t=>{const s=(Date.now()-t)/1e3;if(!isFinite(s))return"";if(s<3600)return`${Math.max(1,Math.round(s/60))} min ago`;if(s<86400)return`${Math.round(s/3600)} h ago`;
  const d=Math.round(s/86400);return d<=1?"yesterday":d<7?`${d} days ago`:new Date(t).toLocaleDateString([],{month:"short",day:"numeric"})};
 const resTag=r=>r==="caught"?`<span class="res caught">Caught</span>`:r==="slow"?`<span class="res slow">Slow</span>`:`<span class="res">Nothing</span>`;
-const catchTxt=L=>`${esc(SP[L.sp]?.name||L.sp||"Catch")}, ${esc(niceDate(L.date))}`;
+const catchTxt=L=>`${esc(SP[L.sp]?.name||L.sp||"Catch")} · ${esc(niceDate(L.date))}`;
 // The name of the spot a friend's catch was at: a site spot, or one of their own spots they shared
 function fSpotName(L,f){const s=DATA&&DATA.spots.find(x=>x.id===L.spot&&!x.user);if(s)return s.name;
  const m=fSpots(f).find(x=>x.id===L.spot);return m?m.name:"one of their own spots"}
@@ -350,7 +350,7 @@ async function openShareNew(pre,start){
     <label class="shopt${mode==="all"?" on":""}"><input type="radio" name="shmode" value="all" ${mode==="all"?"checked":""}><span><b>Everything</b><span class="note">All your spots and your whole catch log, including ones you add later</span></span></label>
     <label class="shopt${mode==="pick"?" on":""}${ACCT.noItems?" off":""}"><input type="radio" name="shmode" value="pick" ${mode==="pick"?"checked":""} ${ACCT.noItems?"disabled":""}><span><b>Choose spots and catches</b><span class="note">${ACCT.noItems?"Needs the newest supabase/setup.sql":"Pick as many as you like"}</span></span></label></div>
    ${mode==="pick"?(spots.length||logs.length?`${spots.length?`<div class="shhead"><span>Your spots</span><button type="button" class="linkbtn" data-siall="spot">Select all</button></div><div class="shlist">${spots.map(m=>item("spot",m.id,esc(m.name),m.depth_ft?`about ${esc(m.depth_ft)} ft`:"your pin")).join("")}</div>`:""}
-     ${logs.length?`<div class="shhead"><span>Your catches</span><button type="button" class="linkbtn" data-siall="catch">Select all</button></div><div class="shlist shlong">${logs.map(L=>item("catch",L.id,catchTxt(L),`${L.result==="caught"?"Caught":L.result==="slow"?"Slow":"Nothing"}${(DATA&&DATA.spots.find(s=>s.id===L.spot))?", "+esc(DATA.spots.find(s=>s.id===L.spot).name):""}`)).join("")}</div>`:""}`
+     ${logs.length?`<div class="shhead"><span>Your catches</span><button type="button" class="linkbtn" data-siall="catch">Select all</button></div><div class="shlist shlong">${logs.map(L=>item("catch",L.id,catchTxt(L),`${L.result==="caught"?"Caught":L.result==="slow"?"Slow":"Nothing"}${(DATA&&DATA.spots.find(s=>s.id===L.spot))?" · "+esc(DATA.spots.find(s=>s.id===L.spot).name):""}`)).join("")}</div>`:""}`
      :`<p class="note">Save a spot on the map or log a catch first.</p>`):""}
    <div class="shhead"><span>${mode==="all"?"Who sees everything":"Share with"}</span><button type="button" class="linkbtn" data-shall>Select everyone</button></div>
    <div class="shlist">${friendRows}</div>
@@ -392,8 +392,8 @@ function friendsHTML(){
   <p>See where your friends are fishing and what they're catching, and plan trips together. Share a single spot or catch with just the friends you pick.</p>
   <div class="fprev" aria-label="Example of a friend's activity"><div class="fhead"><span class="fwho">${avatar("jake_fishes")}<b>jake_fishes</b></span><span class="fex">Example</span></div>
    <div class="fact">Shared a spot with you: <b>Point au Fer reef</b></div>
-   <div class="fact"><span class="res caught">Caught</span> Redfish at Cocodrie, yesterday, score 81</div>
-   <div class="fact"><span class="ftrip">Trip</span> Sat 6–9 AM at Grand Isle, 2 going</div></div>
+   <div class="fact"><span class="res caught">Caught</span> Redfish at Cocodrie · yesterday · score 81</div>
+   <div class="fact"><span class="ftrip">Trip</span> Sat 6–9 AM at Grand Isle · 2 going</div></div>
   <button class="t primary" type="button" id="frsignin">Sign in or create an account</button>`}
  if(ACCT.social==="err")return`<p class="msg err">${esc(ACCT.smsg)}</p>`;
  if(ACCT.social!=="ok")return`<p class="msg">Loading your friends…</p>`;
@@ -428,7 +428,7 @@ function friendsHTML(){
      const theirs=ns||nc?[ns?`${ns} spot${ns===1?"":"s"}`:"",nc?`${nc} catch${nc===1?"":"es"}`:""].filter(Boolean).join(" and "):"nothing yet";
      const yours=[S.spots?"all spots":"",S.catches?"all catches":"",mine?`${mine} picked`:""].filter(Boolean).join(", ")||"nothing";
      const last=fCatches(f).map(L=>L.date).sort().pop();
-     return`<button type="button" class="fline" data-fview="${id}">${avatar(ACCT.names[id])}<span class="fmeta"><b>${nm(id)}</b><span class="note">Shares ${theirs} with you, You share ${yours}</span>${last?`<span class="flast">Last trip ${esc(niceDate(last))}</span>`:""}</span><span class="chev" aria-hidden="true">›</span></button>`}).join("")}</div>`
+     return`<button type="button" class="fline" data-fview="${id}">${avatar(ACCT.names[id])}<span class="fmeta"><b>${nm(id)}</b><span class="note">Shares ${theirs} with you · You share ${yours}</span>${last?`<span class="flast">Last trip ${esc(niceDate(last))}</span>`:""}</span><span class="chev" aria-hidden="true">›</span></button>`}).join("")}</div>`
     :`<div class="empty-cta"><span class="note">No friends yet. Send them an invite link, or ask for their username.</span><button type="button" class="t on" data-invite>Invite a friend</button></div>`}
    ${fsp?`<button class="t fmapall" type="button" data-mapall>Show friends' spots on the map (${fsp})</button>`:""}
    <h4 id="fraddh">Add a friend</h4>
@@ -463,7 +463,7 @@ function activityHTML(fr){
   const L=r.it,site=DATA&&DATA.spots.find(x=>x.id===L.spot&&!x.user),fs=!site&&fSpots(r.f).find(x=>x.id===L.spot);
   return`<div class="fitem">${avatar(n)}<div class="fbody">${head}
    <div class="fwhat">${resTag(L.result)} ${esc(SP[L.sp]?.name||L.sp||"")} at ${site?`<button type="button" class="linkbtn" data-fopen="${esc(site.id)}" data-fopensp="${esc(L.sp||"")}">${esc(site.name)}</button>`:fs?`<button type="button" class="linkbtn" data-fspot="${uid}|${esc(fs.id)}">${esc(fs.name)}</button>`:esc(fSpotName(L,r.f))}</div>
-   <div class="note">${r.one?esc(niceDate(L.date))+", ":""}${L.depth!=null?`${esc(L.depth)} ft, `:""}${L.scoreAtLog!=null?`score that day ${esc(L.scoreAtLog)}`:"no score saved"}</div></div></div>`};
+   <div class="note">${r.one?esc(niceDate(L.date))+" · ":""}${L.depth!=null?`${esc(L.depth)} ft · `:""}${L.scoreAtLog!=null?`score that day ${esc(L.scoreAtLog)}`:"no score saved"}</div></div></div>`};
  return cta+chips+(shown.length?`<div class="ffeed">${shown.slice(0,40).map(item).join("")}</div>`
   :`<p class="note fempty">${!fr.length?"Add a friend to see what they share with you.":rows.length?"Nothing of that kind yet.":"Nothing yet. When friends share a spot or a catch with you, or log trips they share, it shows up here."}</p>`);
 }
@@ -475,8 +475,8 @@ function friendView(id){
  const tag=x=>x.one?` <span class="ftag">Just for you</span>`:"";
  const spotRows=spots.map(m=>`<div class="fsrow"><span class="fmeta"><b>${esc(m.name||"Spot")}</b>${tag(m)}${+m.depth_ft>0?`<span class="note">about ${esc(m.depth_ft)} ft</span>`:""}</span>
    <span class="row3"><button type="button" class="t" data-fspot="${id}|${esc(m.id)}">Map</button><button type="button" class="t" data-fsave="${id}|${esc(m.id)}">Save</button></span></div>`).join("");
- const catchRow=L=>`<div class="fcatch"><b>${esc(SP[L.sp]?.name||L.sp||"")}</b> @ ${esc(fSpotName(L,f))}, ${esc(niceDate(L.date))}${L.depth!=null?`, ${esc(L.depth)} ft`:""}${tag(L)}
-   <span class="note">${L.result==="caught"?"Caught":L.result==="slow"?"Slow":"Nothing"}${L.scoreAtLog!=null?`, score ${esc(L.scoreAtLog)}`:""}</span></div>`;
+ const catchRow=L=>`<div class="fcatch"><b>${esc(SP[L.sp]?.name||L.sp||"")}</b> @ ${esc(fSpotName(L,f))} · ${esc(niceDate(L.date))}${L.depth!=null?` · ${esc(L.depth)} ft`:""}${tag(L)}
+   <span class="note">${L.result==="caught"?"Caught":L.result==="slow"?"Slow":"Nothing"}${L.scoreAtLog!=null?` · score ${esc(L.scoreAtLog)}`:""}</span></div>`;
  const picked=[];for(const [key,set] of Object.entries(ACCT.items))if(set.has(id)){const i=key.indexOf(":"),k=key.slice(0,i),iid=key.slice(i+1);
   const it=k==="spot"?getMy().find(m=>m.id===iid):getLogs().find(L=>String(L.id)===iid);if(it)picked.push({k,iid,label:k==="spot"?esc(it.name):catchTxt(it)})}
  return`<div class="fview">
@@ -587,8 +587,8 @@ function tripsHTML(fr){
   const known=names.filter(id=>id===me||ACCT.names[id]),others=names.length-known.length;
   const goingTxt=(mine?["You"]:[]).concat(known.map(who)).join(", ")+(others?` +${others}`:"");
   const sp=SP[t.sp]?SP[t.sp].name:"",has=DATA&&DATA.spots.some(x=>x.id===t.spot_id);
-  return`<div class="ftrip-card"><div class="fhead"><b>${esc(niceDate(t.day))}, ${esc(tripHours(t))}</b><span class="note">${mine?"Your plan":`${who(t.owner)}'s plan`}</span></div>
-   <div>${has?`<button type="button" class="linkbtn" data-tripspot="${esc(t.spot_id)}" data-tripsp="${esc(t.sp||"")}">${esc(t.spot_name)}</button>`:esc(t.spot_name)}${sp?`, ${esc(sp)}`:""}${t.score!=null?`, score ${esc(t.score)} when planned`:""}</div>
+  return`<div class="ftrip-card"><div class="fhead"><b>${esc(niceDate(t.day))} · ${esc(tripHours(t))}</b><span class="note">${mine?"Your plan":`${who(t.owner)}'s plan`}</span></div>
+   <div>${has?`<button type="button" class="linkbtn" data-tripspot="${esc(t.spot_id)}" data-tripsp="${esc(t.sp||"")}">${esc(t.spot_name)}</button>`:esc(t.spot_name)}${sp?` · ${esc(sp)}`:""}${t.score!=null?` · score ${esc(t.score)} when planned`:""}</div>
    ${t.note?`<div class="note">“${esc(t.note)}”</div>`:""}
    <div class="note">Going: ${goingTxt||"no one yet"}</div>
    <div class="row3">${mine?`<button type="button" class="t danger" data-tripcancel="${esc(t.id)}">Cancel trip</button>`:in_?`<button type="button" class="t" data-tripleave="${esc(t.id)}">Can't make it</button>`:`<button type="button" class="t on" data-tripjoin="${esc(t.id)}">I'm in</button>`}</div></div>`};
@@ -614,7 +614,7 @@ function openTripPlan(spotId){
   $("tphours").innerHTML=(W?`<option value="${W.f}-${W.t}">Best fishing: ${hourTxt(W.f)}–${hourTxt(W.t)} (${W.v})</option>`:"")+
    [["5-10","Morning (5–10 AM)"],["10-14","Midday (10 AM–2 PM)"],["14-19","Afternoon (2–7 PM)"],["18-24","Evening and night (6 PM on)"],["0-24","All day"]].map(([v,l])=>`<option value="${v}">${l}</option>`).join("")};
  d.querySelector("#tpbody").innerHTML=`<p><b>${esc(SP[fish]?.name||"")}</b> at <b>${esc(spot.name)}</b></p>
-  <label>Day<select id="tpday">${days.map((D,i)=>`<option value="${i}">${esc(D.n)}${D.w?`, best ${D.w.v}`:""}</option>`).join("")}</select></label>
+  <label>Day<select id="tpday">${days.map((D,i)=>`<option value="${i}">${esc(D.n)}${D.w?` · best ${D.w.v}`:""}</option>`).join("")}</select></label>
   <label>Hours<select id="tphours"></select></label>
   <label>Note for friends <span class="note">(optional)</span><input id="tpnote" maxlength="140" placeholder="e.g. Leaving the Cocodrie launch at 5:30, room for one more"></label>
   <p class="note">All your friends will see this plan and who's going. They never see your saved spots unless you share them.</p>
@@ -654,7 +654,7 @@ function socialHTML(){
  if(ACCT.social!=="ok"||!ACCT.profile)return`<div class="sec"><h4>Friends</h4><p class="note">${ACCT.social==="err"?esc(ACCT.smsg):"Pick a username in the Friends tab to start adding friends."}</p>
   <button class="t" type="button" id="gofriends">Open Friends</button></div>`;
  const n=ACCT.links.filter(r=>r.status==="accepted").length,req=ACCT.links.filter(r=>r.status==="pending"&&r.addressee===meId()).length;
- return`<div class="sec"><h4>Friends</h4><p class="note">${n} friend${n===1?"":"s"}${req?`, <b>${req} request${req>1?"s":""} waiting</b>`:""}. Add friends and choose what each one sees in the Friends tab.</p>
+ return`<div class="sec"><h4>Friends</h4><p class="note">${n} friend${n===1?"":"s"}${req?` · <b>${req} request${req>1?"s":""} waiting</b>`:""}. Add friends and choose what each one sees in the Friends tab.</p>
   <button class="t" type="button" id="gofriends">Open Friends</button></div>`;
 }
 function signinOptsHTML(u){

@@ -118,7 +118,7 @@ function sharePreview(){
  if(!cb.dataset.init){cb.checked=pref;cb.dataset.init="1"}
  cb.disabled=!st.ok;box.classList.toggle("off",!st.ok);
  const res={caught:"Caught",slow:"Slow / few",none:"Nothing"}[$("logResult").value]||"";
- el.innerHTML=st.ok?`Sends only: <b>${esc(st.sp.name)}</b>, <b>${esc(res)}</b>, somewhere in <b>${esc(st.A.n)}</b>${st.A.sub?` (${esc(st.A.sub)})`:""}, how today's readings graded.
+ el.innerHTML=st.ok?`Sends only: <b>${esc(st.sp.name)}</b> · <b>${esc(res)}</b> · somewhere in <b>${esc(st.A.n)}</b>${st.A.sub?` (${esc(st.A.sub)})`:""} · how today's readings graded.
   Never your spot, pins, depth, time, sizes, counts, bait, notes, photos or name. <button type="button" class="aboutlink" data-commpriv>How your spots stay private</button>`:esc(st.why)}
 const ANON_PRIV=()=>`<ul>
  <li><b>Big areas only.</b> A report names one of seven areas, like Terrebonne &amp; Lafourche (Houma, Cocodrie, Fourchon and Leeville all count as one). Never a spot, a pin, coordinates or depth.</li>
@@ -161,7 +161,7 @@ function baitHint(){const b=$("logBait"),k=$("logSp")&&$("logSp").value;if(!b)re
 // Editing a saved catch: the same form, filled in. LOG_EDIT is the id being edited, or null for a new catch.
 function setLogEdit(L){LOG_EDIT=L?L.id:null;const h=$("logwrap");if(h)h.classList.toggle("editing",!!L);
  const sv=$("logSave");if(sv)sv.textContent=L?"Save changes":"Save catch";
- const t=$("logEditT");if(t){t.hidden=!L;t.textContent=L?`Editing ${SP[L.sp]?.name||"catch"}, ${niceDate(L.date)}`:""}
+ const t=$("logEditT");if(t){t.hidden=!L;t.textContent=L?`Editing ${SP[L.sp]?.name||"catch"} · ${niceDate(L.date)}`:""}
  const an=$("anonShare");if(an&&L)an.hidden=true;else if(an&&!L)sharePreview()}
 function editLog(id){const L=getLogs().find(x=>String(x.id)===String(id));if(!L)return;
  logFormOpen(true);setLogEdit(L);
@@ -198,7 +198,7 @@ function renderLog(){
  if(sum){const n=allLogs.length,c=allLogs.filter(L=>L.result==="caught").length,mon=localDate().slice(0,7),m=allLogs.filter(L=>String(L.date).startsWith(mon)).length;
   const big=allLogs.filter(L=>L.lenIn!=null).sort((x,y)=>y.lenIn-x.lenIn)[0];
   sum.hidden=!n;sum.innerHTML=n?`<div class="lg-stats"><div><b>${n}</b><span>trip${n===1?"":"s"}</span></div><div><b>${c}</b><span>with fish</span></div><div><b>${m}</b><span>this month</span></div></div>${acctCfg()?`<button type="button" class="t lg-share" data-sharemany="pick">Share catches with friends</button>`:""}
-   ${big&&n<3?`<p class="note lg-best">Biggest: <b>${esc(spNm(big.sp))} ${esc(big.lenIn)} in</b> at ${esc(spotNm(big.spot))}, ${esc(niceDate(big.date))}</p>`:""}
+   ${big&&n<3?`<p class="note lg-best">Biggest: <b>${esc(spNm(big.sp))} ${esc(big.lenIn)} in</b> at ${esc(spotNm(big.spot))} · ${esc(niceDate(big.date))}</p>`:""}
    ${(()=>{if(n<3)return"";
     // Your records: catch rate, the spot that's worked best (2+ trips), and the biggest of each fish
     const by={};for(const L of allLogs){const o=by[L.spot]=by[L.spot]||{n:0,c:0};o.n++;if(L.result==="caught")o.c++}
@@ -228,15 +228,15 @@ function renderLog(){
   let lastMon=null;
   list.innerHTML=shown.map(L=>{
    const mk=monKey(L),mh=mk!==lastMon?(lastMon=mk,(()=>{const m=/^(\d{4})-(\d\d)$/.exec(mk),M=monN[mk];
-    return`<div class="lg-mon"><b>${m?new Date(+m[1],+m[2]-1,1).toLocaleDateString([],{month:"long",year:"numeric"}):"No date"}</b><span>${M.n} trip${M.n===1?"":"s"}, ${M.c} with fish</span></div>`})()):"";
+    return`<div class="lg-mon"><b>${m?new Date(+m[1],+m[2]-1,1).toLocaleDateString([],{month:"long",year:"numeric"}):"No date"}</b><span>${M.n} trip${M.n===1?"":"s"} · ${M.c} with fish</span></div>`})()):"";
    const res=L.result==="caught"?"Caught":L.result==="slow"?"Slow":"Nothing";
-   const S=L.snap||{},cond=[S.temp!=null?`${S.temp}°F water`:"",S.tide?`${S.tide.toLowerCase()} tide`:"",S.wind!=null?`wind ${S.wind} mph`:"",S.pres?"pressure "+S.pres.toLowerCase():"",S.clar?S.clar.toLowerCase()+" water":""].filter(Boolean).join(". ");
-   const fish=[L.lenIn!=null?`biggest ${L.lenIn} in`:"",L.lbs!=null?`${L.lbs} lb`:"",L.kept!=null?`${L.kept} kept`:"",L.released!=null?`${L.released} released`:"",L.amount||""].filter(Boolean).join(". ");
+   const S=L.snap||{},cond=[S.temp!=null?`${S.temp}°F water`:"",S.tide?`${S.tide.toLowerCase()} tide`:"",S.wind!=null?`wind ${S.wind} mph`:"",S.pres?"pressure "+S.pres.toLowerCase():"",S.clar?S.clar.toLowerCase()+" water":""].filter(Boolean).join(" · ");
+   const fish=[L.lenIn!=null?`biggest ${L.lenIn} in`:"",L.lbs!=null?`${L.lbs} lb`:"",L.kept!=null?`${L.kept} kept`:"",L.released!=null?`${L.released} released`:"",L.amount||""].filter(Boolean).join(" · ");
    const now=rescore(L),rs=now!=null&&L.scoreAtLog!=null&&now!==L.scoreAtLog?` <span class="note" title="What today's scoring says about this trip">(today's model: ${now})</span>`:"";
    return mh+`<div class="log-item" data-logid="${esc(L.id)}">${L.photo?`<span class="log-photo" data-photo="${esc(L.id)}"></span>`:""}<div class="log-txt">
-    <div class="lg-top"><b>${esc(spNm(L.sp))}</b><span class="note">${esc(niceDate(L.date))}${L.time?`, ${esc(timeTxt(L.time))}`:""}</span>
+    <div class="lg-top"><b>${esc(spNm(L.sp))}</b><span class="note">${esc(niceDate(L.date))}${L.time?` · ${esc(timeTxt(L.time))}`:""}</span>
      <details class="lg-menu"><summary aria-label="More for this catch">•••</summary><div class="lg-pop"><button type="button" class="t" data-logedit="${esc(L.id)}">Edit</button><button type="button" class="t" data-logagain="${esc(L.id)}">Log again here</button>${acctCfg()?`<button type="button" class="t" data-logshare="${esc(L.id)}">Share with friends</button>`:""}<button type="button" class="t" data-del="${esc(L.id)}">Delete</button></div></details></div>
-    <div class="note">${DATA.spots.some(x=>x.id===L.spot)?`<button type="button" class="linkbtn lg-spot" data-logspot="${esc(L.spot)}" data-logsp="${esc(L.sp)}">${esc(spotNm(L.spot))}</button>`:esc(spotNm(L.spot))}${L.depth!=null?`, ${esc(L.depth)} ft`:""}</div>
+    <div class="note">${DATA.spots.some(x=>x.id===L.spot)?`<button type="button" class="linkbtn lg-spot" data-logspot="${esc(L.spot)}" data-logsp="${esc(L.sp)}">${esc(spotNm(L.spot))}</button>`:esc(spotNm(L.spot))}${L.depth!=null?` · ${esc(L.depth)} ft`:""}</div>
     <div class="lg-res"><span class="res ${L.result}">${res}</span>${L.scoreAtLog!=null?`<span class="score" data-s="${SCN(L.scoreAtLog)}" title="The model's score that day">${L.scoreAtLog}</span>`:""}${rs}${L.shared?`<span class="shared" title="Sent without your name, spot or location">Shared anonymously</span>`:""}${(w=>w.length?`<button type="button" class="shared fr" data-logshare="${esc(L.id)}" title="Friends who can see this catch">Shared with ${seesTxt(w)}</button>`:"")(whoSees("catch",L.id))}</div>
     ${cond?`<div class="note lg-cond">${esc(cond)}</div>`:""}
     ${fish?`<div class="note">${esc(fish)}</div>`:""}${L.bait?`<div class="note">Bait: ${esc(L.bait)}</div>`:""}${L.notes?`<div class="note lg-notes">${esc(L.notes.slice(0,240))}</div>`:""}</div></div>`;

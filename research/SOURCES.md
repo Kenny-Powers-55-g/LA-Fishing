@@ -175,7 +175,7 @@ Re-check these before the site takes payments or shows ads.
   now tried first).
 - **Fine with credit:** NOAA, NWS, NHC, USGS, NASA (GIBS, MUR), BOEM, USACE (public domain); Copernicus Marine sea
   height via GCOOS ("E.U. Copernicus Marine Service Information"); ERA5 (CC BY 4.0, credit ECMWF); NOAA AOML / USF
-  sargassum index; SEAMAP; Leaflet (BSD-2), supabase-js (MIT), Barlow and Barlow Condensed (OFL 1.1). Research
+  sargassum index; SEAMAP; Leaflet (BSD-2), supabase-js (MIT), Inter Tight and JetBrains Mono (OFL 1.1). Research
   papers: findings only, never their figures or text.
 - **Dropped:** The Nature Conservancy Coastal Resilience and HIFLD Open as rig fallbacks (terms never checked).
 - **LA Creel record-level data:** fishery-dependent data from individuals is confidential except in aggregate of

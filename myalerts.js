@@ -73,7 +73,7 @@ function openAlerts(pre){ocEvent("open:alerts");
    <div class="seg" id="altype"><button type="button" data-v="score" class="on" aria-pressed="true">Fishing score</button><button type="button" data-v="warn" aria-pressed="false">Weather warnings</button></div>
    <form id="alform">
     <label class="al-score">Fish<select id="alsp">${SP_GROUPS.map(([g,l])=>`<optgroup label="${l}">${Object.keys(SP).filter(k=>spGroup(k)===g).map(k=>`<option value="${k}"${k===(P.sp||sp)?" selected":""}>${esc(SP[k].name)}</option>`).join("")}</optgroup>`).join("")}</select></label>
-    <label>Where<select id="alwhere"><option value="mine"${P.where?"":" selected"}>My spots (starred and my own pins)${mine?"":", none saved yet"}</option>${DATA.spots.map(x=>`<option value="${esc(x.id)}"${x.id===P.where?" selected":""}>${esc(x.name)}</option>`).join("")}</select></label>
+    <label>Where<select id="alwhere"><option value="mine"${P.where?"":" selected"}>My spots (starred and my own pins)${mine?"":" · none saved yet"}</option>${DATA.spots.map(x=>`<option value="${esc(x.id)}"${x.id===P.where?" selected":""}>${esc(x.name)}</option>`).join("")}</select></label>
     <div class="al-score"><span class="mf-l">When the score reaches</span><div class="seg" id="almin"><button type="button" data-v="55">55+ Good</button><button type="button" data-v="75" class="on">75+ Excellent</button><button type="button" data-v="90">90+</button></div></div>
     <div class="al-score"><span class="mf-l">Days</span><div class="seg" id="aldays"><button type="button" data-v="any" class="on">Any day</button><button type="button" data-v="weekend">Fri to Sun</button></div></div>
     <button class="t primary" type="submit">Add alert</button><div class="msg" id="almsg"></div>

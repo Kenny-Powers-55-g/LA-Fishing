@@ -14,10 +14,10 @@ const TILE_RE = /^https:\/\/(gis\.charttools\.noaa\.gov|gis\.ngdc\.noaa\.gov)\/.
 // The app's own files. The deploy stamps every one with BUILD (.github/workflows/update.yml, same list).
 const SET = ["map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "config.js", "count.js", "site.css", "site.js", "forward.js", "board.js", "track.js"];
 // Served from the saved copy too; these hardly ever change
-const STILL = ["fonts/barlow-400.woff2", "fonts/barlow-600.woff2", "fonts/barlow-700.woff2", "fonts/barlow-condensed-600.woff2", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable.png", "favicon.svg", "apple-touch-icon.png"];
+const STILL = ["fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon.svg", "apple-touch-icon.png"];
 // Saved for offline, but asked for from the network first. Only the smallest home-page photo: the larger ones
 // (about 0.5 MB) are saved when first shown.
-const PAGES = ["./", "index.html", "about.html", "contact.html", "terms.html", "privacy.html", "hero-800.webp", "shot-answer.webp"];
+const PAGES = ["./", "index.html", "about.html", "contact.html", "terms.html", "privacy.html", "hero-800.webp"];
 const DATA_RE = /\/(latest|forecast|status|history|scores-daily|board|ocean|rigs|reefs|habitat|grass|river|sources|index|launches|tropical|deadzone|community)\.json$/;
 const CDN_RE = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm\/@supabase)\//;
 const SLOW_MS = 4000;                            // data: give up waiting on the network after this

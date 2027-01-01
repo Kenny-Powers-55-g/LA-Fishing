@@ -132,7 +132,7 @@ function data(over = {}) {
   // 8.2 + 1.8 + 0.64 = 10.64 now; the one tide number is what's added (1.8 + 0.64 = +2.4); the 6 am low (T0 + 18 h)
   // is over 12 h ahead: left out
   const t1 = P(8.2, survey, tn);
-  if (t1.head !== "About 11 ft right now (tide ±0.5 ft), about 8 ft at average low tide" || t1.src !== SRC
+  if (t1.head !== "About 11 ft right now (tide ±0.5 ft) · about 8 ft at average low tide" || t1.src !== SRC
     || t1.more !== "Tide +2.4 ft at Grand Isle, under 1 mi away (counting the water 0.6 ft above the tide table 30 min ago). Wind and old surveys can make it shallower.")
     fail(`tap text: ${all(t1)}`);
   const soon = api.tideNowAt(29.27, -89.96, data({ generated: iso(T0 + 8 * H - 20 * M) }), T0 + 8 * H);   // the low 10 h away: 8.2 + 0.2 + 0.64
@@ -140,7 +140,7 @@ function data(over = {}) {
   if (!t2 || !/\)\. About 9 ft at the 12:00 am CT low\. Wind/.test(t2.more)) fail(`the next low within 12 h, in Louisiana's time: ${t2 && all(t2)}`);
   if (api.clock(Date.parse("2026-07-04T20:31:00Z")) !== "3:31 pm CT" || api.clock(T0) !== "6:00 am CT") fail(`clock times in CT: ${api.clock(Date.parse("2026-07-04T20:31:00Z"))}`);
   const t3 = P(0.3, est, { ...tn, tide: -0.9, total: -0.9, anom: null, anomAge: null, low: null });
-  if (t3.head !== "Dry or under 1 ft right now (tide ±0.5 ft), under 1 ft at average low tide" || t3.src !== "Estimated: no survey right here (NOAA BlueTopo estimate between surveys). Not for navigation."
+  if (t3.head !== "Dry or under 1 ft right now (tide ±0.5 ft) · under 1 ft at average low tide" || t3.src !== "Estimated: no survey right here (NOAA BlueTopo estimate between surveys). Not for navigation."
     || !/^Tide -0\.9 ft at Grand Isle, under 1 mi away \(tide table only: wind can move this a foot or more\)\./.test(t3.more)) fail(`never a negative depth: ${all(t3)}`);
   const t4 = P(0.3, survey, { ...tn, total: 0.3, low: null });
   if (!/^Under 1 ft right now/.test(t4.head)) fail(`0.6 ft now reads under 1 ft: ${all(t4)}`);
@@ -152,7 +152,7 @@ function data(over = {}) {
   if (!/^About 9 ft right now \(tide ±0\.5 ft\)/.test(t6.head) || !/^Tide \+0\.8 ft at Hackberry Bay, under 1 mi away \(on this map's low-tide level, counting the water 0\.6 ft above the tide table at Grand Isle 30 min ago\)\./.test(t6.more)) fail(`borrowed reading: ${all(t6)}`);
   // Shell Beach: 1.0 - 0.42 - 0.66 = -0.08; the numbers add up: 3.2 - 0.1 = about 3
   const sb = P(3.2, survey, { ...api.tideNowAt(29.87, -89.67, d, T0), low: null });
-  if (sb.head !== "About 3 ft right now (tide ±0.5 ft), about 3 ft at average low tide" || !/^Tide -0\.1 ft at Shell Beach, under 1 mi away \(on this map's low-tide level, counting the water 0\.4 ft below the tide table 27 min ago\)\./.test(sb.more)) fail(`Shell Beach: ${all(sb)}`);
+  if (sb.head !== "About 3 ft right now (tide ±0.5 ft) · about 3 ft at average low tide" || !/^Tide -0\.1 ft at Shell Beach, under 1 mi away \(on this map's low-tide level, counting the water 0\.4 ft below the tide table 27 min ago\)\./.test(sb.more)) fail(`Shell Beach: ${all(sb)}`);
   const far = P(8.2, survey, "far"), nod = P(8.2, survey, "nodata");
   if (far.head !== "About 8 ft at average low tide; the tide usually adds 0-2 ft" || far.more !== "No tide station near enough here; strong north winds can leave less.") fail(`no station near enough: ${all(far)}`);
   if (nod.more !== "No tide prediction here right now; strong north winds can leave less.") fail(`stations near, none predicting now: ${all(nod)}`);
@@ -195,7 +195,7 @@ function data(over = {}) {
   if (far.mode !== "now" || far.tn !== null) fail("no station near the map centre: still right now (shaded at low tide where none is near)");
   const regs = [{ id: "w9025n2915", box: [-90.25, 29.15, -90.0, 29.4], zmin: 10 }, { id: "w8890n2875", box: [-88.9, 28.75, -88.45, 29.15], zmin: 10 }];
   const n1 = api.depthNote(regs, v, 12), n2 = api.depthNote(regs, far, 12), n3 = api.depthNote(regs, lo, 12);
-  if (!/data-dmode="now" aria-pressed="true"/.test(n1) || !/Depth right now, ft: /.test(n1) || !/, shaded with the tide at the nearest stations \(map centre: tide \+2\.4 ±0\.5 ft at Grand Isle, 6:00 am CT\); tap for details/.test(n1.replace(/<[^>]+>/g, ""))) fail(`legend right now: ${n1}`);
+  if (!/data-dmode="now" aria-pressed="true"/.test(n1) || !/Depth right now, ft: /.test(n1) || !/ · shaded with the tide at the nearest stations \(map centre: tide \+2\.4 ±0\.5 ft at Grand Isle, 6:00 am CT\); tap for details/.test(n1.replace(/<[^>]+>/g, ""))) fail(`legend right now: ${n1}`);
   if (!/hatched = estimated/.test(n1) || !/hatched = estimated/.test(n3)) fail("the legend must keep the estimated hatching");
   if (!/Louisiana coast to about 28\.75° N and 88\.45° W; not yet Verret, White Lake and most inland lakes/.test(n1)
     || !/<span class="dlong">shaded with/.test(n1)) fail(`the legend says where the depths end: ${n1}`);
@@ -204,7 +204,7 @@ function data(over = {}) {
   const old = api.depthNote(regs, api.depthViewAt(29.3, -89.98, null, { ...d, tidestations: undefined }, T0), 12);
   if (/data-dmode|nearest station/.test(old) || !/Depth at average low tide, ft:/.test(old)) fail(`older data with no stations: no switch, low tide: ${old}`);
   const z9 = api.depthNote(regs, v, 9);
-  if (z9 !== "Water depth: zoom in to see depths, Louisiana coast to about 28.75° N and 88.45° W") fail(`zoomed out past the tiles: ${z9}`);
+  if (z9 !== "Water depth: zoom in to see depths · Louisiana coast to about 28.75° N and 88.45° W") fail(`zoomed out past the tiles: ${z9}`);
   // the scale: 14 colours, labels that don't run together (60 and 100)
   if ((n1.match(/class="dsw"/g) || []).length !== 14 || /<i>60<\/i>/.test(n1) || !/<i>100<\/i>/.test(n1)) fail("scale: 14 colours, 60 unlabelled next to 100");
 
