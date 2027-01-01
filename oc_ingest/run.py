@@ -1,7 +1,7 @@
 """History, the run itself, and the discover / check / health / validate commands.
 
 Part of the ingestion worker; see ingest.py for usage."""
-import json, logging, os, sys, time
+import json, logging, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 
 from .config import (APP, CONTACT, hydrate_station_cache, load_station_cache, log, OUT, save_station_cache,
     SPOTS, STATUS_OUT, USGS_KEY, UTC, WORKERS)
-from .net import get_json, miles
+from .net import get_json, get_text, miles
 from .gauges import coops_latest, MDAPI, near_sites, parse_iso, usgs_source_legacy, usgs_source_new, wd_items
 from .weather import prefetch_open_meteo, weather
 from .photo import photo_passes
@@ -22,7 +22,7 @@ from .places import (arcgis_geojson, boem_platforms, nearby_structure, nearest_l
     RIG_SOURCES, static_layers)
 from .tropical import NHC_MS, NHC_SLOTS, previous_tropical, TROPICAL, tropical
 from .coastal import (_layer_year, _lumcon, current_stations, deadzone, diversions, HYPOXIA_SERVICES,
-    LUMCON_PAGE, lumcon_posted, marine_forecast, offshore_warnings, RADAR_MS)
+    LUMCON_PAGE, lumcon_posted, marine_forecast, offshore_warnings, RADAR_WMS)
 from .features import OCEAN, ocean_features, sargassum
 from .collect import collect, save
 from .outlook import tide_stations
@@ -539,8 +539,13 @@ def health(out_md="health.md"):
         known = [f"{v['name'].split()[0]} {v['status'].lower()}" for v in d.values() if v["status"] != "Unknown"]
         return bool(known), ", ".join(known) or "no diversion flow readings"
     def radar():
-        j = get_json(RADAR_MS, dict(f="json"), tries=2)
-        return j is not None and "layers" in j, "map service answered" if j else "no answer"
+        x = get_text(RADAR_WMS, dict(service="WMS", version="1.3.0", request="GetCapabilities")) or ""
+        m = re.search(r'name="time"[^>]*>([^<]+)<', x)
+        t = parse_iso(m.group(1).split(",")[-1].strip()) if m else None
+        if t is None:
+            return False, "no picture times" if x else "no answer"
+        age = round((datetime.now(UTC) - t).total_seconds() / 60)
+        return age <= 60, f"newest picture {max(0, age)} min old"
     check("NOAA tidal current predictions", cur)
     check("Freshwater diversions (USGS flow)", div)
     check("NWS radar map", radar)

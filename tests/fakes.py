@@ -84,8 +84,6 @@ def fake_json(url, params=None, tries=3, timeout=15, headers=None):
             rows.append({"Time": f(t0 + timedelta(minutes=186 * k)), "Type": typ,
                          "Velocity_Major": {"slack": 0, "flood": 1.8, "ebb": -2.2}[typ]})
         return {"current_predictions": {"cp": rows}}
-    if "radar_base_reflectivity" in url:
-        bump("radar"); return {"layers": [{"id": 0, "name": "RIDGE 1x1 km Base Reflectivity"}]}
     if "Hypoxia/MapServer" in url:
         bump("hypoxia")
         if "/query" not in url:
@@ -347,6 +345,10 @@ def fake_text(url, params=None, quiet_404=False):
     if "tgftp" in url:
         bump("tgftp")
         return MARINE_TXT if "/coastal/" in url and "gmz550" in url else None
+    if "conus_bref_qcd" in url:
+        bump("radar")
+        t = ",".join(f"{now - timedelta(minutes=m):%Y-%m-%dT%H:%M:%S.000Z}" for m in (6, 4, 2))
+        return f'<Dimension name="time" default="x" units="ISO8601" nearestValue="1">{t}</Dimension>'
     if "activestations" in url:
         bump("ndbc-list"); return '<stations><station id="42040" lat="29.2" lon="-88.2" met="y"/><station id="42001" lat="25.9" lon="-89.7" met="y"/><station id="kvaf" lat="29.0" lon="-89.6" met="y"/></stations>'
     if "realtime2" in url:
