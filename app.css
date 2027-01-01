@@ -100,6 +100,11 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 /* depth layer: shade at low tide or right now (a segmented switch, like the wind units) */
 .dmode{display:flex;width:max-content;border-radius:10px;background:var(--fill);padding:2px;margin:0 0 6px}
 .dmode button{min-height:32px;padding:0 12px;border:0;background:transparent;color:var(--tx);font:600 var(--fs-caption) var(--sys,system-ui);border-radius:8px;cursor:pointer}
+.dln{display:block;margin:2px 0}
+.dcap{display:inline-block}
+.dhat{display:inline-block;width:17px;height:10px;margin-right:5px;vertical-align:-1px;border-radius:2px;background:repeating-linear-gradient(135deg,#1f4a74 0 1.5px,#58afe0 1.5px 5px)}
+.dzoom{min-height:32px;margin-left:6px;padding:0 12px;border:0;border-radius:8px;background:var(--ac);color:var(--onac);font:600 var(--fs-caption) var(--sys,system-ui);cursor:pointer}
+.depth-on.base-marsh .mlab.ml-w span{color:#fff;text-shadow:0 0 3px #0b2c50,0 0 3px #0b2c50,0 0 5px #0b2c50}   /* readable on every depth colour */
 .dmode button[aria-pressed="true"]{background:var(--ac);color:var(--onac);box-shadow:0 1px 4px rgba(0,0,0,.18)}   /* stands out in dark mode too */
 /* a tap's depth: the depth, its source, the tide details folded away, the position */
 #depthinfo .dnow,#depthinfo .dsrc,#depthinfo .dpos{display:block}
@@ -108,7 +113,9 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 #depthinfo .dmore{margin:2px 0}
 #depthinfo .dmore summary{cursor:pointer;font-weight:600;min-height:24px;line-height:24px}
 #depthinfo .myspotform input{flex:1 1 90px;min-width:0;min-height:36px}   /* the name and the button on one line */
-#depthinfo .myspotform button{min-height:36px}
+#depthinfo .myspotform button{min-height:36px;color:var(--con-ink)}   /* the box is dark in light mode too */
+#depthinfo .myspotform input{color:var(--con-ink);background:rgba(255,255,255,.12)}
+#depthinfo .myspotform input::placeholder{color:var(--con-mu);opacity:1}
 .lyr-new{font-size:var(--fs-caption);color:var(--mu);margin-left:4px;text-transform:uppercase;letter-spacing:.04em}
 .marinefc{padding:10px 14px;margin:12px 0;font-size:var(--fs-label);display:grid;gap:6px}
 .marinefc .head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -293,6 +300,8 @@ section.card:has(.panel-tabs){background:transparent;border:0}
  #depthinfo{bottom:30px;max-width:calc(100% - 122px);max-height:calc(100% - 42px);overflow-y:auto}   /* clear of the map buttons; a long depth reading scrolls */
  body:not(.mapfull) #mapcard .legend:has(.dmode){max-width:calc(100% - 122px);left:12px;right:auto}   /* the half map: beside the Layers buttons, */
  body:not(.mapfull) #mapcard .legend .dlong{display:none}                                     /* and short */
+ body:not(.mapfull) #mapcard .legend .dln{display:inline}
+ body:not(.mapfull) #mapcard .legend .dcap:first-letter{text-transform:uppercase}
  body:not(.mapfull) #mapcard .legend .dmode button{min-height:28px}
  #mapcard:has(#depthinfo:not(.hint):not(:empty)) .leaflet-control-zoom{display:none}            /* a tap's box takes the zoom buttons' place: pinch to zoom */
  body.mapfull #depthinfo{max-width:calc(100% - 24px)}
