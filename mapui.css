@@ -457,3 +457,20 @@ html.boat .nvb .bb-plan dt,html.boat .nvb .bb-back p{font-size:15px}
 .mlab.ml-w span{font-size:15px;font-style:italic;color:var(--m-wink);text-shadow:0 0 3px var(--m-water),0 0 3px var(--m-water)}
 html.boat .mlab span{font-size:17px}
 #map.base-marsh .leaflet-overlay-pane::before{display:none}   /* the chart grid is for the charts */
+/* depth shading: the same land, our own depth colours, names of the banks and canyons */
+#map.base-shade{background:var(--m-water)}
+#map.base-shade .leaflet-overlay-pane::before{display:none}
+.mlab.shnm{pointer-events:auto;cursor:pointer}
+.mlab.shnm::before{content:"";position:absolute;left:-4px;top:-4px;width:8px;height:8px;box-sizing:border-box;border-radius:50%;background:#fff;border:2px solid #061c30}
+.mlab.shnm::after{content:"";position:absolute;left:-18px;top:-18px;width:36px;height:36px}
+.mlab.shnm span{transform:translate(-50%,0);top:4px;padding:3px 4px 6px;font-size:13px;color:#fff;text-shadow:0 0 3px #061c30,0 0 3px #061c30,0 0 5px #061c30}
+.mlab.shnm.shdot span,.mlab.shcan::before{display:none}
+.mlab.shcan span{font-style:italic;letter-spacing:.04em}
+html.boat .mlab.shnm span{font-size:16px}
+.shkey{display:block}
+.shsw{display:flex;margin:4px 0 3px}
+.shsw>span{flex:1;min-width:26px;text-align:center}
+.shsw b{display:block;height:10px;border:solid var(--hair);border-width:1px 0}
+.shsw i{font-style:normal;font-size:12px}
+.shline{border-color:#ffaa28;margin-left:0}
+#shagain{font:inherit;font-weight:600;color:var(--ac);background:none;border:0;padding:8px 4px;text-decoration:underline;cursor:pointer}
