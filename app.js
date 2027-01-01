@@ -940,7 +940,8 @@ async function saveMapOffline(){
  if(base==="street")return msg("The street map's terms don't allow saving areas. Switch to Nautical chart or Depth shading, then try again.");
  const b=MAP.getBounds(),z0=Math.max(5,MAP.getZoom()),z1=Math.min(z0+3,BASES[base].max);let urls=[];
  const t=(lat,lon,z)=>[Math.floor((lon+180)/360*2**z),Math.floor((1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*2**z)];
- for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
+ if(base==="marsh"){try{urls=await marshUrls(b,t,z0,z1)}catch(e){return msg("Couldn't reach the map. Try again with a connection.")}}
+ else for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)urls.push(BASELAYER.getTileUrl({x,y,z}))}
  if(OVLAYER.depth)urls.push(...await depthOfflineUrls(b,t));
  if(urls.length>1500)return msg(`That's ${urls.length.toLocaleString()} map tiles. Zoom in closer to the area you fish, then try again.`);

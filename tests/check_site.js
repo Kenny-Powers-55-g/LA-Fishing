@@ -108,6 +108,8 @@ for (const p of ["", "map.html", ...PAGES.slice(1)]) {
   if (listed && hidden) fail(`sitemap.xml lists ${p}, which is marked noindex`);
 }
 if (!/^Sitemap: https:\/\/.+\/sitemap\.xml$/m.test(read("robots.txt"))) fail("robots.txt needs a Sitemap line");
+// The marsh map draws its own tiles (no tile addresses), so saving an area must go through marshUrls
+if (!/async function saveMapOffline[\s\S]{0,1500}base==="marsh"[\s\S]{0,60}marshUrls\(/.test(fs.readFileSync(path.join(ROOT, "app.js"), "utf8"))) fail("saving an area offline doesn't handle the marsh map");
 if (!fs.existsSync(path.join(ROOT, "og-image.png"))) fail("og-image.png missing");
 
 console.log(bad ? `${bad} problem(s)` : `site pages OK (${PAGES.length} pages, forward.js ${cases.length} cases)`);
