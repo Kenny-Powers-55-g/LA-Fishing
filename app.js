@@ -363,10 +363,6 @@ const NoaaChart=HAS_L&&L.TileLayer.extend({
   this._say=L.control({position:"topleft"});this._say.onAdd=()=>{const d=L.DomUtil.create("div","chart-say");d.setAttribute("role","status");d.textContent=tx;setTimeout(()=>d.remove(),9000);return d};this._say.addTo(m)}   // then it gets out of the way of the pins; the Layers panel keeps the note
 });
 // NOAA NCEI bathymetry (ETOPO 2022 plus high-resolution coastal surveys) as colored shaded relief
-const MERC=20037508.342789244;
-const NceiShade=HAS_L&&L.TileLayer.extend({getTileUrl(c){
- const n=2**c.z,w=2*MERC/n,x0=-MERC+c.x*w,y1=MERC-c.y*w;
- return`https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic_hillshade/ImageServer/exportImage?bbox=${x0},${y1-w},${x0+w},${y1}&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image`}});
 // ---- OceanCast's own map: water, marsh, swamp, high ground, towns and main roads, from public-domain land cover
 // (USGS NLCD 2021) and Census roads, built once by scripts/marshmap_build.py. A tile says what each pixel is, not what
 // colour it is, so the page draws it in its own light, dark or sun colours and keeps the shore smooth when zoomed in. ----
@@ -472,6 +468,138 @@ const SatLayer=HAS_L&&L.GridLayer.extend({
  _say(){const m=this._map;if(!m)return;const t=Object.values(this._tiles).filter(t=>t.current),none=!this._pic&&t.length>0&&t.every(t=>t.loaded&&t.el._miss),
    a=none?"No aerial photo here":this._pic?"Aerial photo: USGS/USDA"+(this._when?", "+esc(this._when):""):this._im?"Aerial photo: about 2017–2021, sharper one loading…":this.options.attribution;
   if(a===this.getAttribution())return;const A=m.attributionControl;if(A)A.removeAttribution(this.getAttribution());this._att=a;if(A)A.addAttribution(a)}});
+// Depth shading: NOAA NCEI's sea floor model (public domain; ETOPO 2022 offshore, surveys a few feet apart near shore), asked
+// for as heights and coloured here: real depths, depth lines in feet, light and dark colours, our own land and marsh on top.
+// A tile is 260 x 260 (2 extra each side, so shading and lines meet at the edges), in NOAA's LERC format, about 50 KB.
+const MERC=20037508.342789244,SHADE_N=260,SHADE_C=new Map(),SHADE_EDGE=600;
+const shadeSrc=c=>{const z=Math.min(13,c.z<=8?c.z:c.z-1),k=2**(c.z-z);return{z,x:Math.floor(c.x/k),y:Math.floor(c.y/k),k}};   // half the detail up close: the model has no more offshore
+const shadeUrl=({z,x,y})=>{const w=2*MERC/2**z,p=w/128,x0=-MERC+x*w,y1=MERC-y*w;
+ return`https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic/ImageServer/exportImage?bbox=${x0-p},${y1-w-p},${x0+w+p},${y1+p}&bboxSR=3857&imageSR=3857&size=${SHADE_N},${SHADE_N}&format=lerc&pixelType=F32&compressionTolerance=${z<=6?1:z<=7?.5:.1}&f=image`};
+// LERC (first version, "CntZImage"): a mask of cells with a value, then small blocks of packed whole numbers
+function lercRead(buf){
+ const v=new DataView(buf),u8=new Uint8Array(buf);let p=10;if(String.fromCharCode(...u8.subarray(0,9))!=="CntZImage")throw new Error("not heights");
+ const i32=()=>{p+=4;return v.getInt32(p-4,true)},f32=()=>{p+=4;return v.getFloat32(p-4,true)};
+ p+=8;const h=i32(),w=i32(),step=2*v.getFloat64(p,true);p+=8;if(!(w>0&&h>0&&w<=2048&&h<=2048))throw new Error("size");
+ const ok=new Uint8Array(w*h),out=new Float32Array(w*h).fill(NaN);
+ {i32();i32();const n=i32(),mx=f32(),end=p+n;if(!n)ok.fill(mx>0?1:0);else{let o=0;const put=b=>{for(let k=7;k>=0&&o<ok.length;k--)ok[o++]=b>>k&1};
+   while(p<end){let c=v.getInt16(p,true);p+=2;if(c===-32768)break;if(c>0)while(c--)put(u8[p++]);else{const b=u8[p++];while(c++<0)put(b)}}p=end}}
+ const ny=i32(),nx=i32();i32();const top=f32(),bh=Math.floor(h/ny),bw=Math.floor(w/nx);
+ for(let y0=0;y0<h;y0+=bh)for(let x0=0;x0<w;x0+=bw){
+  const y1=Math.min(h,y0+bh),x1=Math.min(w,x0+bw),hb=u8[p++],enc=hb&63,t=hb>>6;let n=0,bits=0,base=0,word=0,left=0,end=p;
+  if(enc>3)throw new Error("block");
+  if(enc===1||enc===3){base=t===2?v.getInt8(p):t===1?v.getInt16(p,true):v.getFloat32(p,true);p+=t===2?1:t===1?2:4}
+  if(enc===1){const b=u8[p++],q=b>>6;bits=b&63;n=q===2?u8[p]:q===1?v.getUint16(p,true):v.getUint32(p,true);p+=q===2?1:q===1?2:4;end=p+Math.ceil(bits*n/8)}
+  const next=()=>{const m=Math.min(4,end-p);let r=0;for(let k=0;k<m;k++)r|=u8[p+k]<<8*k;p+=m;word=(m<4?r<<8*(4-m):r)>>>0;left=32};   // the last word is cut short
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*w+x;if(!ok[i])continue;
+   if(enc===2)out[i]=0;else if(enc===3)out[i]=base;else if(enc===0)out[i]=f32();
+   else{let r=0,need=bits;while(need){if(!left)next();const g=Math.min(need,left);r=r*2**g+(word>>>left-g&2**g-1);left-=g;need-=g}out[i]=Math.min(top,base+r*step)}}
+  if(enc===1)p=end}
+ return{w,h,d:out}}
+// The heights behind one map tile, with the slope light worked out once. A failed one isn't kept.
+function shadeTile(s){const key=s.z+"/"+s.x+"/"+s.y;let p=SHADE_C.get(key);if(p){SHADE_C.delete(key);SHADE_C.set(key,p);return p}
+ const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),20000);
+ p=fetch(shadeUrl(s),{credentials:"omit",signal:ctl.signal}).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>{const r=lercRead(b);if(r.w!==SHADE_N||r.h!==SHADE_N)throw 0;return shadeLight(r.d,s)}).finally(()=>clearTimeout(tm));
+ p.catch(()=>SHADE_C.delete(key));SHADE_C.set(key,p);if(SHADE_C.size>60)SHADE_C.delete(SHADE_C.keys().next().value);return p}
+// Light from the north-west on the sea floor, heights stretched so a 10 ft lump on a flat shelf still shows: -1 dark to 1 bright
+function shadeLight(d,s){const N=SHADE_N;
+ if(s.z>=8){const r=d.slice();for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){const i=y*N+x,v=(4*r[i]+2*(r[i-1]+r[i+1]+r[i-N]+r[i+N])+r[i-N-1]+r[i-N+1]+r[i+N-1]+r[i+N+1])/16;if(v===v)d[i]=v}}   // smooths the survey's speckle, so the lines are clean
+ const l=new Float32Array(N*N),lat=Math.atan(Math.sinh(Math.PI*(1-2*(s.y+.5)/2**s.z))),m=2*MERC/2**s.z/256*Math.cos(lat),ex=Math.min(30,12+2.5*Math.max(0,9-s.z))/(2*m);
+ for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){const i=y*N+x,g=(Math.min(0,d[i+1])-Math.min(0,d[i-1])+Math.min(0,d[i+N])-Math.min(0,d[i-N]))*ex;l[i]=g/Math.sqrt(1+g*g)||0}
+ return{d,l}}
+// Colours by depth in feet, pale to navy; the steps are closer together over the shelf, where the fishing is
+const SHADE_FT=[2,30,60,100,200,300,600,1000,2000,4000,8000,12000];
+const SHADE_RGB={light:["#c2dfe2","#b0d8e2","#98cbde","#7cbdd7","#5fabcf","#4494c2","#2c76ac","#205f97","#194a80","#143867","#0f284e","#0b1c3a"],
+ dark:["#467f8f","#40778c","#387089","#306583","#285a78","#214c69","#193d58","#14304a","#10263d","#0d1d31","#0a1626","#07101c"]};
+const hexRGB=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const shadeDark=()=>{const t=document.documentElement.dataset.theme;return t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches)};
+const SHADE_LUTS={};
+function shadeLut(k){if(SHADE_LUTS[k])return SHADE_LUTS[k];const C=SHADE_RGB[k].map(hexRGB),a=new Uint8Array(3*1201);   // one entry per step of sqrt(feet)/0.1
+ for(let i=0;i<=1200;i++){const ft=(i/10)**2;let j=0;while(j<SHADE_FT.length-2&&ft>SHADE_FT[j+1])j++;const t=Math.max(0,Math.min(1,(Math.sqrt(ft)-Math.sqrt(SHADE_FT[j]))/(Math.sqrt(SHADE_FT[j+1])-Math.sqrt(SHADE_FT[j]))));for(let m=0;m<3;m++)a[i*3+m]=C[j][m]+(C[j+1][m]-C[j][m])*t}
+ return SHADE_LUTS[k]=a}
+// The depth lines at each zoom, in feet; the 600 ft line is always there, in amber
+const shadeLines=z=>z<=6?[300,600,3000,6000]:z<=8?[60,120,300,600,1500,3000,6000,9000]
+ :z<=10?[20,40,60,90,120,180,240,300,450,600,900,1200,1500,2000,3000,4000,5000,6000,7000,8000,9000]
+ :[6,10,15,20,30,40,50,60,70,80,90,100,120,140,160,180,200,220,240,260,280,300,350,400,450,500,600,700,800,900,1000,1200,1400,1600,1800,2000,2500,3000,3500,4000,5000,6000,7000,8000,9000];
+// Past the edge of our own map (26.5 to 36.5 N, 83 to 99 W), where it says nothing about land
+const shadeFar=(c,N)=>{const n=2**c.z,w=(-99+180)/360*n,e=(-83+180)/360*n,y=la=>(1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2*n,t=y(36.5),b=y(26.5);return(px,py)=>{const X=c.x+px/N,Y=c.y+py/N;return X<w||X>e||Y<t||Y>b}};
+const ShadeLayer=HAS_L&&L.GridLayer.extend({
+ getTileUrl(c){return shadeUrl(shadeSrc(c))},
+ createTile(c,done){const sharp=(window.devicePixelRatio||1)>1.4,N=sharp?512:256,el=document.createElement("canvas");el.width=el.height=N;this.fill(el,c,N,sharp).then(()=>done(null,el));return el},
+ // Land comes from our own map. If NOAA takes over a second, the land is shown while the depths load.
+ async fill(el,c,N,sharp){
+  const land=marshIndex().then(ix=>{const s=marshSrc(ix,c,sharp);return s&&s.name?marshTile(s.name).then(d=>({s,d})):null}).catch(()=>null),s=shadeSrc(c);
+  this._wait=(this._wait||0)+1;this._bad=this._bad||new Map();shadeSay(this);
+  const got=shadeTile(s).then(h=>{this._bad.delete(el);return h},()=>{this._bad.set(el,[c,N,sharp]);return null})
+   .then(async h=>{this.draw(el,c,N,s,h,await land);this._wait--;shadeSay(this)});
+  await Promise.race([got,new Promise(r=>setTimeout(r,1200)).then(async()=>{const l=await land;if(!el._drawn)this.draw(el,c,N,s,null,l)})])},
+ // Ask again for the tiles that failed
+ again(){const b=this._bad;if(!b||!b.size||this._wait)return;this._bad=new Map();for(const[el,a]of b)if(el.isConnected)this.fill(el,...a);shadeSay(this)},
+ draw(el,c,N,s,h,land){
+  const P=marshPal(),dark=shadeDark(),lut=shadeLut(dark?"dark":"light"),g=el.getContext("2d",{willReadFrequently:true});
+  if(h)el._drawn=1;
+  if(land)MarshLayer.prototype.paint(el,land.s,land.d,c,N);else{g.fillStyle=`rgb(${P[0]})`;g.fillRect(0,0,N,N)}
+  if(!h)return;
+  const im=g.getImageData(0,0,N,N),o=im.data,S=SHADE_N,D=h.d,H=h.l,f=256/s.k/N,ox=2+(c.x-s.x*s.k)*256/s.k,oy=2+(c.y-s.y*s.k)*256/s.k,V=new Float32Array(N*N),W=new Uint8Array(N*N);
+  const R=land?512/land.s.k:0,lx=land?(c.x-land.s.x*land.s.k)*R:0,ly=land?(c.y-land.s.y*land.s.k)*R:0,lf=R/N,L1=land?land.d:null,far=c.z<9?shadeFar(c,N):null,q=v=>v<0?0:v>511?511:v,sm=dark?.5:.42;
+  for(let y=0,i=0;y<N;y++){const sy=oy+(y+.5)*f-.5,y0=Math.floor(sy),ty=sy-y0;
+   for(let x=0;x<N;x++,i++){const sx=ox+(x+.5)*f-.5,x0=Math.floor(sx),tx=sx-x0,a=y0*S+x0,wa=(1-tx)*(1-ty),wb=tx*(1-ty),wc=(1-tx)*ty,wd=tx*ty;
+    const e=D[a]*wa+D[a+1]*wb+D[a+S]*wc+D[a+S+1]*wd;V[i]=e===e?-e*3.28084:-9999;
+    let wet=1;if(L1){const mx=lx+(x+.5)*lf-.5,my=ly+(y+.5)*lf-.5,ax=Math.floor(mx),ay=Math.floor(my),px=mx-ax,py=my-ay,r0=q(ay)*512,r1=q(ay+1)*512,c0=q(ax),c1=q(ax+1);
+      wet=(L1[r0+c0]===0?(1-px)*(1-py):0)+(L1[r0+c1]===0?px*(1-py):0)+(L1[r1+c0]===0?(1-px)*py:0)+(L1[r1+c1]===0?px*py:0);wet=wet<.35?0:wet>.65?1:(wet-.35)/.3}
+    W[i]=wet*255;if(!wet)continue;
+    const k=i*4,ft=V[i];
+    // no depth: above the water line. Our map says water there (a lake or marsh pond) unless it stops short of here, then it's land
+    if(ft<2){if((!L1||far&&far(x,y))&&ft<-3){o[k]=P[3][0];o[k+1]=P[3][1];o[k+2]=P[3][2];W[i]=0}continue}
+    const j=Math.min(1200,Math.sqrt(ft)*10|0)*3,li=(H[a]*wa+H[a+1]*wb+H[a+S]*wc+H[a+S+1]*wd)*sm,u=li>0?li*.55:0,v=li<0?1+li:1;
+    for(let m=0;m<3;m++){let b=lut[j+m]*v;b+=(255-b)*u;o[k+m]=o[k+m]*(1-wet)+b*wet}}}
+  const lines=shadeLines(c.z),lab=new Map(),pr=N/256,named=shadeNamed(c),ink=dark?[214,233,240]:[6,28,48],am=dark?[255,182,72]:[255,170,40];
+  for(let y=0,i=0;y<N;y++)for(let x=0;x<N;x++,i++){const ft=V[i];if(ft<5||W[i]<250)continue;
+   const ir=x<N-1?i+1:i-1,id=y<N-1?i+N:i-N,gx=(V[ir]-ft)*(ir>i?1:-1),gy=(V[id]-ft)*(id>i?1:-1),gr=Math.hypot(gx,gy);if(gr<.004||gr>1e3)continue;
+   let n=0;while(n<lines.length-1&&ft>(lines[n]+lines[n+1])/2)n++;
+   // crowded on a steep wall: only the lines with room are drawn
+   let lv=lines[n];const room=(Math.min(lines[n+1]?lines[n+1]-lv:1e9,n?lv-lines[n-1]:1e9))/gr/pr;if(room<5&&lv!==SHADE_EDGE){if(lv%1000&&lv%300)continue;if(room<2.5)continue}
+   const edge=lv===SHADE_EDGE,half=(edge?1:.5)*pr,dist=Math.abs(ft-lv)/gr,al=Math.min(1,half+.5-dist)*Math.min(1,gr/.02)*(edge?1:.5);if(al<=0)continue;
+   const k=i*4,C=edge?am:ft>400&&!dark?[225,240,246]:ink;for(let m=0;m<3;m++)o[k+m]+=(C[m]-o[k+m])*al;
+   if(dist<.6&&x>26*pr&&x<N-26*pr&&y>14*pr&&y<N-14*pr&&room>13&&(x+y)%3===0){const r=Math.abs(x-N/2)+Math.abs(y-N/2),b=lab.get(lv);if(!b||r<b.r)lab.set(lv,{r,x,y,a:Math.atan2(gx,-gy)})}}
+  g.putImageData(im,0,0);
+  // One number per line per tile, along the line, the 600 first; none on top of another
+  const put=[];g.font=`600 ${11*pr}px "Inter Tight",system-ui,sans-serif`;g.textAlign="center";g.textBaseline="middle";g.lineJoin="round";
+  for(const[lv,b]of[...lab].sort((a,b)=>(b[0]===SHADE_EDGE)-(a[0]===SHADE_EDGE)||a[1].r-b[1].r)){if(put.length>3||put.some(p=>Math.hypot(p.x-b.x,p.y-b.y)<44*pr)||named.some(p=>Math.abs(p.x*pr-b.x)<p.w*pr&&b.y>(p.y-16)*pr&&b.y<(p.y+30)*pr))continue;put.push(b);
+   let a=b.a;if(a>Math.PI/2)a-=Math.PI;if(a<-Math.PI/2)a+=Math.PI;const t=lv.toLocaleString("en-US")+(lv===SHADE_EDGE?" ft":""),lt=dark||lv>=300;
+   g.save();g.translate(b.x,b.y);g.rotate(a);g.lineWidth=3.5*pr;g.strokeStyle=lt?"rgba(5,20,38,.85)":"rgba(240,250,252,.9)";g.strokeText(t,0,0);g.fillStyle=lv===SHADE_EDGE?"#ffc35c":lt?"#eaf5f9":"#06243c";g.fillText(t,0,0);g.restore()}
+ }});
+// The key on the map: the colours with their depths, the amber line, and a plain word when NOAA is slow or down
+let SHADE_STATE="";
+function shadeNote(){if(!BASELAYER||!ShadeLayer||!(BASELAYER instanceof ShadeLayer))return"";
+ if(SHADE_STATE==="bad")return'<span class="shkey" role="status">Depths didn\'t load: NOAA\'s server isn\'t answering. <button type="button" id="shagain">Try again</button></span>';
+ const C=SHADE_RGB[shadeDark()?"dark":"light"],at=[1,3,4,6,7,8,9,10];   // the colour for each labelled depth
+ return`<span class="shkey">Depth, ft${SHADE_STATE==="wait"?" (loading…)":SHADE_STATE==="some"?" (part of the map didn't load)":""}<span class="shsw" aria-label="Scale from 30 feet, pale, to 8,000 feet, navy">${at.map(i=>`<span><b style="background:${C[i]}"></b><i>${SHADE_FT[i]>=1000?SHADE_FT[i]/1000+"k":SHADE_FT[i]}</i></span>`).join("")}</span><span class="legendline shline"></span>600 ft, the shelf's edge · not for navigation</span>`}
+function shadeSay(l){if(l!==BASELAYER)return;clearTimeout(l._say);l._say=setTimeout(()=>{if(l!==BASELAYER)return;
+  const bad=[...(l._bad||new Map()).keys()].filter(e=>e.isConnected).length,all=Object.keys(l._tiles||{}).length,st=l._wait?"wait":!bad?"":bad>=all?"bad":"some";if(st!==SHADE_STATE){SHADE_STATE=st;renderOvNote()}
+  if(!l._wait&&bad&&!l._retry)l._retry=setTimeout(()=>{l._retry=null;if(l===BASELAYER)l.again()},20000)},250)}
+// Named banks, shoals and canyons. Depths are the shallowest and the surrounding depth in NOAA's model within about 7 miles
+// (checked Jan 2027); the model smooths peaks, so the real top can be shallower. s: in Flower Garden Banks sanctuary.
+const SHADE_NAMES=[["Mississippi Canyon",28.44,-89.72,7],["DeSoto Canyon",29.05,-87.35,7],["Sackett Bank (Midnight Lump)",28.636,-89.558,8,208,390],["Ewing Bank",28.099,-91.034,8,178,340],["Sonnier Bank",28.341,-92.449,8,170,195,1],
+ ["East Flower Garden",27.908,-93.599,8,64,360,1],["West Flower Garden",27.874,-93.816,8,89,375,1],["Bright Bank",27.892,-93.301,9,159,410,1],["Geyer Bank",27.821,-93.051,9,143,630,1],["McGrail Bank",27.964,-92.602,9,178,435,1],
+ ["Bouma Bank",28.059,-92.464,9,214,305,1],["Rezak Bank",27.976,-92.376,10,214,410,1],["Parker Bank",27.944,-92.006,9,204,395,1],["Alderdice Bank",28.079,-91.994,9,238,295,1],["Jakkula Bank",27.981,-91.656,9,221,500],
+ ["Diaphus Bank",28.089,-90.704,9,277,440],["Stetson Bank",28.165,-94.297,9,152,185,1],["Ship Shoal",28.926,-91.09,8,13,25],["Trinity Shoal",29.204,-92.229,8,13,24],["Tiger Shoal",29.321,-92.171,10,10,20]];
+function shadeNameHTML([n,la,lo,,top,round,s]){
+ const shoal=/Shoal/.test(n),h=top==null?`A deep valley cut into the shelf. Its edges push deep, cool water up, and bait and big fish gather along them: look where the depth lines bunch up.`
+  :`Rises to about ${top<100?top:Math.round(top/10)*10} ft or shallower, with about ${round<100?round:Math.round(round/10)*10} ft around it. ${shoal?"A long sand ridge: waves steepen over it, and bait and fish hold along its edges.":"Current hits it and lifts bait, which draws snapper and grouper down low and tuna, wahoo and king mackerel up top."}`;
+ return`<b>${esc(n)}</b><br>${h}${s?"<br>In the Flower Garden Banks sanctuary: hook and line only, no anchoring. Check NOAA's rules and limits first.":""}<br><small>${dm(la,"N","S")}, ${dm(lo,"E","W")}</small>`}
+let SHADE_LAB=null;
+// Where the names sit in a tile (and half their width), so the line numbers keep off them
+const shadeNamed=c=>SHADE_NAMES.filter(a=>c.z>=a[3]).map(a=>{const n=2**c.z*256,r=a[1]*Math.PI/180;return{x:(a[2]+180)/360*n-c.x*256,y:(1-Math.asinh(Math.tan(r))/Math.PI)/2*n-c.y*256,w:a[0].length*3.6+18}}).filter(p=>p.x>-120&&p.x<376&&p.y>-30&&p.y<286);
+function shadeLabels(on){if(!MAP)return;if(!on){if(SHADE_LAB){MAP.removeLayer(SHADE_LAB);SHADE_LAB=null}return}
+ if(!SHADE_LAB){SHADE_LAB=L.layerGroup(SHADE_NAMES.map(a=>{const m=L.marker([a[1],a[2]],{keyboard:false,zIndexOffset:-1900,icon:L.divIcon({className:"mlab shnm"+(a[4]==null?" shcan":""),iconSize:[0,0],html:`<span>${esc(a[0])}</span>`})});m._mz=a[3];
+   m.on("click",e=>{const id=pinNear(e.containerPoint);if(id)MK[id].fire("click");else L.popup({maxWidth:270,...(matchMedia("(max-width:899px)").matches?{autoPanPaddingTopLeft:[12,200],autoPanPaddingBottomRight:[12,20]}:{autoPanPaddingTopLeft:[440,80],autoPanPaddingBottomRight:[130,20]})}).setLatLng(m.getLatLng()).setContent(shadeNameHTML(a)).openOn(MAP)});return m})).addTo(MAP);
+  if(!MAP._shlab){MAP._shlab=1;MAP.on("zoomend moveend",shadeFit)}}
+ shadeFit()}
+// A name gives way to a numbered pin, then to a name already placed; its dot stays
+function shadeFit(){if(!SHADE_LAB)return;const z=MAP.getZoom(),kept=[];
+ for(const k in MK){const m=MK[k],el=m._icon;if(!el||!MAP.hasLayer(m)||el.classList.contains("mini")||el.classList.contains("nv-dot")||el.classList.contains("p-far"))continue;const p=MAP.latLngToContainerPoint(m.getLatLng()),b=el.classList.contains("p-best")?62:20;kept.push([p.x-b,p.y-38,p.x+b,p.y+(b>20?26:4)])}
+ SHADE_LAB.eachLayer(m=>{const el=m._icon;if(!el)return;const p=MAP.latLngToContainerPoint(m.getLatLng()),w=el.textContent.length*3.6+6,b=[p.x-w,p.y-2,p.x+w,p.y+24],show=z>=m._mz;
+  const ok=show&&!kept.some(k=>b[0]<k[2]&&b[2]>k[0]&&b[1]<k[3]&&b[3]>k[1]);if(ok)kept.push(b);el.style.visibility=show?"":"hidden";el.classList.toggle("shdot",show&&!ok)})}
 const BASES={
  marsh:{mk:()=>new MarshLayer({minZoom:4,maxZoom:16,className:"marshtiles",attribution:"Land cover: USGS NLCD 2021. Roads: US Census"}),max:16,
    note:"OceanCast's own map of the marsh, from USGS land cover (2021). Marsh washes out and ponds open up, so it can differ from what you find. Not for navigation."},
@@ -479,8 +607,8 @@ const BASES={
  chart:{mk:()=>new NoaaChart("",{minZoom:2,maxZoom:16,maxNativeZoom:16,className:"basetiles charttiles",attribution:"NOAA Office of Coast Survey"}),max:16,
    note:"NOAA's nautical chart. Numbers in the water are depths in feet at low tide; zoom in for more of them. Many marsh and bay depths are decades old, so go slow. Not for navigation.",
    key:`<span class="chart-key"><span><i style="background:#aecde1"></i><i style="background:#d2dbee"></i><i style="background:#dceaf8"></i><i style="background:#fdfdfd"></i>Shallow to deep</span><span><i style="background:#d5dac9"></i>Marsh or flats, can be dry at low tide</span><span><i style="background:#f4e8c1"></i>Land</span></span>`},
- shade:{mk:()=>new NceiShade("",{maxZoom:14,className:"basetiles",attribution:"NOAA NCEI DEM Global Mosaic"}),max:14,
-   note:"Seafloor depth shading from NOAA NCEI: deeper water is darker blue. Shows the shelf edge, canyons and lumps; tap the map for a depth reading."},
+ shade:{mk:()=>new ShadeLayer({minZoom:4,maxZoom:14,className:"shadetiles",attribution:"Depths: NOAA NCEI. Land cover: USGS NLCD 2021"}),max:14,
+   note:"Sea floor depths from NOAA NCEI, colored by OceanCast: pale is shallow, navy is deep, and lines mark the depth in feet. Lines close together mean a steep drop. Tap a named bank to read about it, or anywhere else for its depth. Offshore the model has one depth about every quarter mile, so small rocks and wrecks don't show. Gray-blue inshore water has no depth here: turn on Water depth for the bays. Not for navigation."},
  sat:{mk:()=>new SatLayer({maxZoom:18,maxNativeZoom:SAT_ZMAX,className:"basetiles sattiles",attribution:"Aerial photo: USGS/USDA, about 2017–2021"}),max:18,save:SAT_ZMAX,
    fail:()=>MAP.getZoom()>=13?"No aerial photo loaded here. They stop a few miles offshore; closer in, the photo server may be down.":"",
    note:"Aerial photos from USGS and USDA, not live. Zoom in close and a newer, sharper photo loads (up to 20 seconds, needs a signal); the corner of the map says when it was taken. Storms and erosion move marsh edges. No photos far offshore. Not for navigation."}
@@ -494,7 +622,7 @@ function setBase(k){
  // Warn only if nothing loads: some layers (satellite photos far offshore) have no tile for parts of the map
  BASELAYER.on("tileload",()=>{loads++});
  BASELAYER.on("tileerror",()=>{if(++errs===6&&!loads&&!B.key)$("basenote").textContent=(B.fail&&B.fail())||"This map layer isn't loading right now. Try another one."});
- BASELAYER.addTo(MAP);BASELAYER.bringToBack();marshLabels(k==="marsh"||k==="sat");MAP.setMaxZoom(B.max);
+ BASELAYER.addTo(MAP);BASELAYER.bringToBack();marshLabels(k==="marsh"||k==="sat"||k==="shade");shadeLabels(k==="shade");SHADE_STATE="";renderOvNote();MAP.setMaxZoom(B.max);
  $("basenote").textContent=B.note;if(B.key)$("basenote").insertAdjacentHTML("beforeend",B.key);
  if(OVLAYER.depth&&OVLAYER.depth.regs)OVLAYER.depth.layer.eachLayer(l=>l.redraw&&l.redraw());   // depth is drawn opaque on the satellite photo
  try{localStorage.setItem("la-fish-mapbase",k)}catch(e){}
@@ -1034,6 +1162,7 @@ async function saveMapOffline(){
  if(base==="marsh"){try{urls=await marshUrls(b,t,z0,z1)}catch(e){return msg("Couldn't reach the map. Try again with a connection.")}}
  else for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)urls.push(BASELAYER.getTileUrl({x,y,z}))}
+ if(base==="shade")urls=[...new Set(urls),...await marshUrls(b,t,z0,z1)];   // zoomed in, several map tiles share one download
  if(OVLAYER.depth)urls.push(...await depthOfflineUrls(b,t));
  if(urls.length>1500)return msg(`That's ${urls.length.toLocaleString()} map tiles. Zoom in closer to the area you fish, then try again.`);
  const c=await caches.open(TILE_CACHE);let done=0,ok=0,miss=0,full=false;
@@ -1087,7 +1216,8 @@ function showTropical(){
  if(MAP&&DATA&&DATA.tropical&&DATA.tropical.rank>=3)MAP.setView([27.5,-90],5);
 }
 function renderOvNote(){
- $("ovnote").innerHTML=Object.values(OVLAYER).map(o=>o.note).join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"")}
+ $("ovnote").innerHTML=shadeNote()+Object.values(OVLAYER).map(o=>o.note).join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"");
+ const b=$("shagain");if(b)b.onclick=()=>BASELAYER.again()}
 async function setOverlay(k,on){
  if(!MAP)return;
  if(OVLAYER[k]){MAP.removeLayer(OVLAYER[k].layer);delete OVLAYER[k]}
@@ -2283,7 +2413,7 @@ initAccounts();
 // Feather "settings" icon (MIT licence)
 const GEAR_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 function boatMode(){try{return localStorage.getItem("oc-boatmode")==="1"}catch(e){return false}}
-const marshRepaint=()=>{MARSH_PAL=null;if(MAP&&BASELAYER&&MarshLayer&&BASELAYER instanceof MarshLayer)BASELAYER.redraw()};   // the theme or boat mode changed its colours
+const marshRepaint=()=>{MARSH_PAL=null;if(MAP&&BASELAYER&&MarshLayer&&(BASELAYER instanceof MarshLayer||BASELAYER instanceof ShadeLayer)){BASELAYER.redraw();renderOvNote()}};   // the theme or boat mode changed its colours
 function setBoatMode(on){try{if(on)localStorage.setItem("oc-boatmode","1");else localStorage.removeItem("oc-boatmode")}catch(e){}
  document.documentElement.classList.toggle("boat",on);marshRepaint();if(MAP)setTimeout(()=>MAP.invalidateSize(),50)}
 function drawAppear(){const t=themePref();document.querySelectorAll("#appear [data-theme-v]").forEach(x=>{const on=x.dataset.themeV===t;x.classList.toggle("on",on);x.setAttribute("aria-checked",on)});

@@ -427,7 +427,7 @@ def map_checks():
     out = []
     ok, d = tile_ok("https://gis.charttools.noaa.gov/arcgis/rest/services/MarineChart_Services/NOAACharts/MapServer/tile/7/212/127")
     out.append(("Map: NOAA nautical chart", ok, d))
-    ok, d = tile_ok("https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic_hillshade/ImageServer/exportImage"
+    ok, d = tile_ok("https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic/ImageServer/exportImage"
                     f"?bbox={x0},{y1 - w},{x0 + w},{y1}&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image")
     out.append(("Map: NOAA NCEI depth shading", ok, d))
     day = gibs_newest("GHRSST_L4_MUR_Sea_Surface_Temperature")
