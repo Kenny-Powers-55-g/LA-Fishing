@@ -113,6 +113,7 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .sst-key:not(:last-child){margin-bottom:6px}
 #depthinfo .sst-tap{display:block;margin-bottom:4px}#depthinfo .sst-tap b{font-size:var(--fs-label);color:var(--con-ink)}
 #depthinfo .brk-tap{display:block;margin-bottom:6px}#depthinfo .brk-tap b{display:block;font-size:var(--fs-label);color:var(--con-ink)}   /* the temperature break under a tap */
+.dzkey{display:inline-block;width:18px;height:12px;margin:0 5px 0 0;vertical-align:-2px;border:2px solid #7a1fa2;border-radius:3px;background:repeating-linear-gradient(135deg,#7a1fa2 0 2px,#fff 2px 3px,#d9c3e4 3px 6px)}.dzkey.past{border-style:dashed}   /* the dead zone's legend */
 /* a tap's depth: the depth, its source, the tide details folded away, the position */
 #depthinfo .dnow,#depthinfo .dsrc,#depthinfo .dpos{display:block}
 #depthinfo .dnow{font-size:var(--fs-label);color:var(--tx);margin-bottom:2px}
