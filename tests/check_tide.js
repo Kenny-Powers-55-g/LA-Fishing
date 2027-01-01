@@ -12,7 +12,7 @@ const near = (a, b, tol = 0.005) => a != null && b != null && Math.abs(a - b) <=
 let fetches = 0, fetchOk = false;
 const RINGS = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "river.json"), "utf8"));
 const api = require("../scripts/scoring")(["tideNowAt", "tideHere", "tideLevel", "tideExt", "tideNowText", "depthPilotText", "depthViewAt",
-  "depthNote", "stationTide", "stationLow", "stationAnom", "inRings", "TIDE_NEAR_MI", "depthTideNow", "depthTideBlend", "depthTideGrid", "depthTapHTML",
+  "depthNote", "stationTide", "stationLow", "stationAnom", "inRings", "TIDE_NEAR_MI", "depthTideNow", "depthTideBlend", "depthTideGrid", "depthTapHTML", "depthNumbers", "depthNoneText",
   "riverRings", "clock", "atchRise"], { globals: { setTimeout: () => 0, clearTimeout() {},
   fetch: () => { fetches++; return Promise.resolve(fetchOk ? { ok: true, json: () => Promise.resolve(RINGS) } : { ok: false, json: () => Promise.reject(0) }); } } });
 
@@ -195,16 +195,28 @@ function data(over = {}) {
   if (far.mode !== "now" || far.tn !== null) fail("no station near the map centre: still right now (shaded at low tide where none is near)");
   const regs = [{ id: "w9025n2915", box: [-90.25, 29.15, -90.0, 29.4], zmin: 10 }, { id: "w8890n2875", box: [-88.9, 28.75, -88.45, 29.15], zmin: 10 }];
   const n1 = api.depthNote(regs, v, 12), n2 = api.depthNote(regs, far, 12), n3 = api.depthNote(regs, lo, 12);
-  if (!/data-dmode="now" aria-pressed="true"/.test(n1) || !/Depth right now, ft: /.test(n1) || !/ · shaded with the tide at the nearest stations \(map centre: tide \+2\.4 ±0\.5 ft at Grand Isle, 6:00 am CT\); tap for details/.test(n1.replace(/<[^>]+>/g, ""))) fail(`legend right now: ${n1}`);
-  if (!/hatched = estimated/.test(n1) || !/hatched = estimated/.test(n3)) fail("the legend must keep the estimated hatching");
-  if (!/Louisiana coast to about 28\.75° N and 88\.45° W; not yet Verret, White Lake and most inland lakes/.test(n1)
-    || !/<span class="dlong">shaded with/.test(n1)) fail(`the legend says where the depths end: ${n1}`);
-  if (!/data-dmode="now" aria-pressed="true"/.test(n2) || !/Depth right now, ft:/.test(n2) || !/none within 12 miles of the map centre, so it's shown at low tide here/.test(n2.replace(/<[^>]+>/g, ""))) fail(`legend with no station nearby: ${n2}`);
-  if (!/data-dmode="low" aria-pressed="true"/.test(n3) || /nearest station/.test(n3) || !/Depth at average low tide, ft:/.test(n3)) fail(`legend at low tide: ${n3}`);
+  const plain = h => h.replace(/<[^>]+>/g, "");
+  if (!/data-dmode="now" aria-pressed="true"/.test(n1) || !/Depth right now, ft: /.test(n1) || !/Tide \+2\.4 ±0\.5 ft at Grand Isle, 6:00 am CT\. Each area uses its nearest tide station\./.test(plain(n1))) fail(`legend right now: ${n1}`);
+  if (!/Striped = estimated\. No color = not known/.test(plain(n1)) || !/Striped = estimated/.test(plain(n3)) || !/Not for navigation/.test(n1)) fail("the legend must explain the estimated stripes and water with no colour");
+  if (!/not known: past about 28\.75° N and 88\.45° W, Lake Verret, White Lake and most inland lakes/.test(plain(n1))) fail(`the legend says where the depths end: ${n1}`);
+  if (!/data-dmode="now" aria-pressed="true"/.test(n2) || !/Depth right now, ft:/.test(n2) || !/No tide station within 12 miles of the middle of the map, so it's shown at low tide here/.test(plain(n2))) fail(`legend with no station nearby: ${n2}`);
+  if (!/data-dmode="low" aria-pressed="true"/.test(n3) || /tide station/.test(n3) || !/Depth at average low tide, ft:/.test(n3)) fail(`legend at low tide: ${n3}`);
+  // numbers from zoom 13, but not on the nautical chart (it has its own); tiles that failed to load are said
+  if (!/Zoom in for numbers/.test(n1) || !/Numbers are surveyed depths in feet/.test(api.depthNote(regs, v, 13)) || /umbers/.test(api.depthNote(regs, v, 13, false, true))) fail("legend: numbers");
+  if (/didn't load/.test(n1) || !/Some depths didn't load/.test(api.depthNote(regs, v, 12, true))) fail("legend: failed tiles");
   const old = api.depthNote(regs, api.depthViewAt(29.3, -89.98, null, { ...d, tidestations: undefined }, T0), 12);
-  if (/data-dmode|nearest station/.test(old) || !/Depth at average low tide, ft:/.test(old)) fail(`older data with no stations: no switch, low tide: ${old}`);
-  const z9 = api.depthNote(regs, v, 9);
-  if (z9 !== "Water depth: zoom in to see depths · Louisiana coast to about 28.75° N and 88.45° W") fail(`zoomed out past the tiles: ${z9}`);
+  if (/data-dmode|tide station/.test(old) || !/Depth at average low tide, ft:/.test(old)) fail(`older data with no stations: no switch, low tide: ${old}`);
+  if (!/^Water depth: zoom in to see it, Louisiana coast only <button[^>]*data-dzoom>Zoom in/.test(api.depthNote(regs, v, 8)) || /data-dzoom/.test(api.depthNote(regs, v, 9))) fail("zoomed out past the tiles");
+  // numbers printed on a tile: inside it, whole feet, none next to the shore or an estimate (NaN)
+  const deep = new Float32Array(65536).fill(12.4), ns = api.depthNumbers(deep);
+  if (ns.length !== 16 || ns.some(([x, y, t]) => t !== "12" || x < 14 || x > 242 || y < 10 || y > 246)) fail(`numbers on open water: ${JSON.stringify(ns)}`);
+  if (api.depthNumbers(new Float32Array(65536).fill(0.4))[0][2] !== "<1") fail("under a foot is <1");
+  if (api.depthNumbers(new Float32Array(65536).fill(NaN)).length) fail("no numbers where there's no surveyed depth");
+  const shore = deep.slice(); for (let y = 0; y < 256; y++) for (let x = ns[0][0] + 6; x < 256; x++) shore[y * 256 + x] = NaN;
+  if (api.depthNumbers(shore).some(([x]) => x >= ns[0][0])) fail("no number over the shore");
+  // a tap with no depth says what's there; never another lake's bottom for a tap on dry ground
+  const dry = api.depthNoneText("swamp", "Lake Verret", 6), wet = api.depthNoneText("water", "Lake Verret", 6);
+  if (!/this is swamp/.test(dry.head) || /Verret/.test(dry.src) || !/not known/.test(wet.head) || !/Lake Verret averages about 6 ft/.test(wet.src)) fail("a tap with no depth");
   // the scale: 14 colours, labels that don't run together (60 and 100)
   if ((n1.match(/class="dsw"/g) || []).length !== 14 || /<i>60<\/i>/.test(n1) || !/<i>100<\/i>/.test(n1)) fail("scale: 14 colours, 60 unlabelled next to 100");
 
