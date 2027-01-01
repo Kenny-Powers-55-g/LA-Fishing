@@ -5,7 +5,7 @@ const load = require("../scripts/scoring");
 let bad = 0;
 const fail = m => { bad++; console.error("FAIL: " + m); };
 const storage = new Map([["boat", "small"]]);
-const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "confLabel", "waterAccess", "goNoGo", "fcHours"], { storage });
+const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "radarParse", "radarPick", "radarGrid", "radarXY", "radarNearest", "radarStep", "radarSay", "confLabel", "waterAccess", "goNoGo", "fcHours"], { storage });
 
 // fogLevel: only a quarter mile or less counts, and it caps at caution
 if (api.fogLevel(2, 0.2) !== 1) fail("dense fog should make go into caution");
@@ -103,6 +103,44 @@ for (const px of ["130, 0, 0, 255", "255, 0, 255, 255", "160, 60, 200, 255", "25
   if (!(api.radarDbz(px) >= 55)) fail(`${px} is past the top of the red scale and must read as a thunderstorm`);
 for (const px of ["NoData", "", null, "0, 0, 0, 0", "146, 139, 101, 255"])
   if (api.radarDbz(px) != null) fail(`${JSON.stringify(px)} is no rain reading, got ${api.radarDbz(px)}`);
+
+// The radar's picture times, and the last hour's steps (a gap in NOAA's pictures is skipped, not filled)
+{
+  const end = Date.UTC(2027, 0, 1, 17, 16, 12), all = Array.from({ length: 60 }, (_, k) => end - k * 2 * 60e3).reverse();
+  const xml = `<Dimension name="time" default="x" units="ISO8601" nearestValue="1">${all.map(t => new Date(t).toISOString()).join(",")}</Dimension>`;
+  const ts = api.radarParse(xml), pick = api.radarPick(ts);
+  if (ts.length !== 60 || ts[59] !== end) fail("radar picture times not read");
+  if (pick.length !== 7 || pick[6] !== end || pick[0] !== end - 60 * 60e3) fail("the radar loop should be 7 pictures over the last hour");
+  if (api.radarPick(ts.filter(t => t > end - 15 * 60e3)).length !== 2) fail("missing radar pictures must be left out of the loop");
+  let threw = false; try { api.radarParse("<html>down</html>"); } catch (e) { threw = true; }
+  if (!threw) fail("a radar answer without times is a failure, not an empty radar");
+}
+// How far the nearest storm is, and which way; a lone cell is an echo, not a storm
+{
+  const la = 29.3, lo = -90, [x, y] = api.radarXY(la, lo), g = api.radarGrid(x, y, 9e4, 9e4, 1113), d = new Uint8Array(g.w * g.h);
+  const put = (la2, lo2, v, n) => { const [a, b] = api.radarXY(la2, lo2), i = Math.floor((g.y1 - b) / 1113) * g.w + Math.floor((a - g.x0) / 1113); for (let k = 0; k < n; k++) d[i + k] = v; };
+  put(29.35, -90, 55, 1);
+  if (api.radarNearest(g, d, la, lo, 40)) fail("one lone radar cell must not count as a storm");
+  put(29.3 + 20 / 69, -90, 45, 2);
+  const n = api.radarNearest(g, d, la, lo, 40);
+  if (!n || Math.abs(n.mi - 20) > 1 || n.dir !== "north") fail(`storm 20 miles north read as ${JSON.stringify(n)}`);
+  put(29.3, -90 - 12 / 60.3, 45, 2);
+  const w = api.radarNearest(g, d, la, lo, 40);
+  if (!w || Math.abs(w.mi - 12) > 1.5 || w.dir !== "west") fail(`storm 12 miles west read as ${JSON.stringify(w)}`);
+}
+if (api.radarStep(19) || api.radarStep(40)[2] !== "Heavy" || api.radarStep(54)[2] !== "Storm" || api.radarStep(60)[2] !== "Danger") fail("radar colour steps are off");
+// What the spot page says: danger first, old or missing radar never reads as "no rain"
+{
+  const t = Date.UTC(2027, 0, 1, 18), say = (o, min = 4) => api.radarSay({ t, storm: null, heavy: null, rain: null, was: undefined, ...o }, t + min * 60e3), at = mi => ({ mi, dir: "south" });
+  const has = (got, re, what) => { if (!re.test(got)) fail(`${what}: ${got}`); };
+  has(say({}), /^No rain on radar within 10 miles/, "clear radar");
+  has(say({ storm: at(4), heavy: at(3), rain: at(1) }), /nogo.*get off the water/, "storm close by");
+  has(say({ heavy: at(8), rain: at(1) }), /caution.*Watch for lightning/, "heavy rain close by");
+  has(say({ heavy: at(22), was: at(31) }), /caution.*22 miles south, closer than 30 minutes ago \(31 miles\)/, "storm coming closer");
+  has(say({ heavy: at(30), was: at(22) }), /No rain.*farther than 30 minutes ago/, "storm moving off");
+  if (/ago/.test(say({ heavy: at(22) }))) fail("no earlier picture, no claim about which way the storm moves");
+  for (const g of [say({}, 30), api.radarSay(null)]) if (/No rain/.test(g)) fail("old or missing radar must not read as no rain: " + g);
+}
 
 if (bad) { console.error(`${bad} safety check(s) failed`); process.exit(1); }
 console.log("safety checks passed");

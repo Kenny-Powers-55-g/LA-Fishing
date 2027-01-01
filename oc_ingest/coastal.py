@@ -268,7 +268,8 @@ def hypoxia_flag(spot, dz, now):
     return "Low" if any(_inside(spot["lat"], spot["lon"], r) for r in dz["areas"]) else "OK"
 
 # ---------------------------------------------------------------- NWS radar
-RADAR_MS = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer"
+# The time-stamped pictures the map draws (RADAR in app.js); its capabilities list the last two hours' times
+RADAR_WMS = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
 
 # ---------------------------------------------------------------- NWS marine forecasts
 def marine_zone(spot, cache):

@@ -1237,7 +1237,7 @@ async function depthAt(ll){
   const tn=await onRiver(ll.lat,ll.lng).catch(()=>false)?"river":tideHere(ll.lat,ll.lng,DATA,Date.now(),dp.ft);
   el.innerHTML=depthTapHTML(depthPilotText(dp,tn),pos);
   const hab=await habitatAt(ll).catch(()=>"");if(hab)el.querySelector(".dpos").textContent+=` · ${hab[0].toUpperCase()+hab.slice(1)}.`;
-  saveMySpotForm(ll,dp.ft<1?Math.max(.1,+dp.ft.toFixed(1)):Math.round(dp.ft));chlTap(ll);return}   // 0 would mean "not set"
+  saveMySpotForm(ll,dp.ft<1?Math.max(.1,+dp.ft.toFixed(1)):Math.round(dp.ft));chlTap(ll);radarTap(ll);return}   // 0 would mean "not set"
  const m=await depthMeters(ll.lat,ll.lng);
  // NOAA's model has the sea floor, not lake bottoms: inland lakes come back as their surface height above sea
  // level, and shallow coastal lakes and marsh as about 0. Under 2 ft is treated as "not known", never as 0 ft.
@@ -1250,7 +1250,7 @@ async function depthAt(ll){
  else el.textContent=`${pos} · land, marsh, or a lake the depth model doesn't cover`;
  const hab=await habitatAt(ll).catch(()=>"");
  if(hab)el.textContent+=` · ${hab[0].toUpperCase()+hab.slice(1)}.`;
- saveMySpotForm(ll,ft);chlTap(ll);
+ saveMySpotForm(ll,ft);chlTap(ll);radarTap(ll);
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
 const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",oysters:"habitat.json",grass:"grass.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
@@ -1324,18 +1324,7 @@ async function habitatAt(ll){
  const reef=(d.reefs||[]).find(r=>inPolys(ll.lat,ll.lng,r[2])),sg=(d.seed||[]).find(r=>inPolys(ll.lat,ll.lng,r[2]));
  return[reef&&`on a mapped reef: ${reef[0]}`,sg&&`inside ${sg[0]}`].filter(Boolean).join("; ");
 }
-// ---- Radar: live NWS reflectivity on the map, and storms near the selected spot ----
-const RADAR="https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer";
-const RadarTiles=HAS_L&&L.TileLayer.extend({getTileUrl(c){
- const n=2**c.z,w=2*MERC/n,x0=-MERC+c.x*w,y1=MERC-c.y*w,t=Math.floor(Date.now()/3e5);
- return`${RADAR}/export?bbox=${x0},${y1-w},${x0+w},${y1}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image&_=${t}`}});
-let RADAR_TIMER=null;
-function radarOverlay(){
- const lyr=new RadarTiles("",{opacity:.7,maxZoom:16,attribution:"Radar: NWS"});
- clearInterval(RADAR_TIMER);RADAR_TIMER=setInterval(()=>{if(OVLAYER.radar&&OVLAYER.radar.layer===lyr)lyr.redraw();else clearInterval(RADAR_TIMER)},3e5);
- return{layer:lyr,note:`<span class="legendline" style="border-color:#2ecc40"></span>rain <span class="legendline" style="border-color:#e0161b"></span>heavy storms · NWS radar, refreshed every 5 min (about 10 min behind)`};
-}
-// The NWS radar service sends colours, not numbers: identify gives a pixel as "R, G, B, A". radarDbz turns one
+// The NWS radar service sends colours, not numbers. radarDbz turns one ("R, G, B" or "R, G, B, A")
 // back into dBZ with the service's colour scale, a straight-line blend between these colours every 0.5 dBZ.
 // Matched pixel by pixel against the raw NOAA MRMS readings for the same 2-minute frame (Dec 2026, -10 to 54.5
 // dBZ, every step exact). Above 55 dBZ the service darkens the red, then goes to pink, purple and white: any
@@ -1352,30 +1341,159 @@ function radarDbz(px){
  if(bd<=12**2)return best;
  if((r>=110&&g<=60&&b<=60)||(r>=140&&b>=140&&g<r-40)||(r>=230&&g>=230&&b>=230))return 60;  // dark red, pink/purple, white
  return null}
-const RADAR_NEAR={};
+// ---- Radar: live NWS rain on the map, and storms near the selected spot ----
+// NOAA/NWS's own time-stamped radar pictures (MRMS, 1 km, a new one every 2 minutes, the last 2 hours kept; the
+// source of radar.weather.gov). Public, no key. The page reads each picture's colours back into strengths
+// (radarDbz), so it can draw them in plain steps, say when there's no rain, and measure how far a storm is.
+const RADAR="https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows",RADAR_CELL=1113;   // one radar cell in map metres
+const RADAR_STEPS=[[20,"#46d160","Light"],[30,"#0a7d33","Rain"],[40,"#ffd21f","Heavy"],[50,"#e0161b","Storm"],[55,"#8a1fb0","Danger"]];   // from this dBZ up
+const RADAR_LINK='<a href="https://radar.weather.gov/" target="_blank" rel="noopener">radar.weather.gov</a>';
+const radarStep=d=>{let s=null;for(const x of RADAR_STEPS)if(d>=x[0])s=x;return s};
+function radarParse(xml){const m=String(xml).match(/<Dimension[^>]*name="time"[^>]*>([^<]+)/),a=(m?m[1]:"").split(",").map(s=>Date.parse(s.trim())).filter(t=>t>0).sort((a,b)=>a-b);
+ if(!a.length)throw new Error("no radar times");return a}
+let RADAR_T={t:0,p:null};                        // the picture times, asked for at most once a minute
+function radarTimes(){
+ if(Date.now()-RADAR_T.t<6e4)return RADAR_T.p;
+ const ac=new AbortController(),k=setTimeout(()=>ac.abort(),2e4);
+ const p=fetch(RADAR+"?service=WMS&version=1.3.0&request=GetCapabilities",{signal:ac.signal}).then(r=>{if(!r.ok)throw new Error("radar "+r.status);return r.text()}).then(radarParse).finally(()=>clearTimeout(k));
+ RADAR_T={t:Date.now(),p};p.catch(()=>{if(RADAR_T.p===p)RADAR_T.t=0});return p}
+// The last hour in 10-minute steps, oldest first, ending with the newest picture
+function radarPick(ts){const last=ts[ts.length-1],o=new Set();
+ for(let m=60;m>0;m-=10){const w=last-m*6e4,t=ts.reduce((b,x)=>Math.abs(x-w)<Math.abs(b-w)?x:b);if(Math.abs(t-w)<=5*6e4)o.add(t)}
+ o.add(last);return[...o].sort((a,b)=>a-b)}
+// One picture as strengths: a Uint8Array of dBZ, row by row from the north-west corner (0 = nothing)
+const RADAR_MEMO=new Map();
+function radarFrame(g,t){return new Promise((ok,no)=>{
+ const im=new Image(),k=setTimeout(()=>{im.src="";no(new Error("slow"))},25e3);im.crossOrigin="anonymous";
+ im.onerror=()=>{clearTimeout(k);no(new Error("radar picture"))};
+ im.onload=()=>{clearTimeout(k);try{
+  const c=document.createElement("canvas");c.width=g.w;c.height=g.h;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(im,0,0);
+  const p=x.getImageData(0,0,g.w,g.h).data,d=new Uint8Array(g.w*g.h);
+  for(let i=0,q=0;i<d.length;i++,q+=4){if(!p[q+3])continue;const h=p[q]<<16|p[q+1]<<8|p[q+2];let v=RADAR_MEMO.get(h);
+   if(v===undefined){v=Math.max(0,Math.floor(radarDbz(`${p[q]},${p[q+1]},${p[q+2]}`)||0));RADAR_MEMO.set(h,v)}d[i]=v}
+  ok({t,d})}catch(e){no(e)}};
+ im.src=`${RADAR}?service=WMS&version=1.1.1&request=GetMap&layers=conus_bref_qcd&styles=&srs=EPSG:3857&bbox=${[g.x0,g.y1-g.h*g.res,g.x0+g.w*g.res,g.y1].map(v=>v.toFixed(1)).join()}&width=${g.w}&height=${g.h}&format=image/png&transparent=true&time=${new Date(t).toISOString()}`})}
+// A picture's grid: x0,y1 = north-west corner in map metres, w x h cells of res metres
+const radarXY=(la,lo)=>[lo*MERC/180,Math.log(Math.tan((90+la)*Math.PI/360))*MERC/Math.PI];
+function radarGrid(cx,cy,hw,hh,res){const w=Math.ceil(2*hw/res),h=Math.ceil(2*hh/res);return{x0:cx-w*res/2,y1:cy+h*res/2,w,h,res}}
+// The closest cell at least this strong, as {mi, dir}, or null. A lone cell is skipped: it's more often an echo off
+// a boat, a tower or the sea than a storm.
+const RADAR_DIR=["north","northeast","east","southeast","south","southwest","west","northwest"];
+function radarNearest(g,d,la,lo,min){
+ const [px,py]=radarXY(la,lo),cx=(px-g.x0)/g.res-.5,cy=(g.y1-py)/g.res-.5;let best=1e18,bx=0,by=0;
+ for(let y=0,i=0;y<g.h;y++)for(let x=0;x<g.w;x++,i++){if(d[i]<min)continue;const e=(x-cx)**2+(y-cy)**2;if(e>=best)continue;
+  if(!((x&&d[i-1]>=min)||(x<g.w-1&&d[i+1]>=min)||(y&&d[i-g.w]>=min)||(y<g.h-1&&d[i+g.w]>=min)))continue;best=e;bx=x-cx;by=cy-y}
+ if(best===1e18)return null;
+ return{mi:Math.max(0,Math.sqrt(best)-.5)*g.res*Math.cos(la*Math.PI/180)/1609.34,dir:RADAR_DIR[Math.round(Math.atan2(bx,by)/(Math.PI/4)+8)%8]}}
+const radarClock=t=>new Date(t).toLocaleTimeString("en-US",{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"});
+const radarAge=(t,now=Date.now())=>Math.max(0,Math.round((now-t)/6e4));
+const radarMi=m=>{const n=Math.round(m);return n<1?"under a mile":`${n} mile${n===1?"":"s"}`};
+const RadarCanvas=HAS_L&&L.ImageOverlay.extend({_initImage(){
+ const c=this._image=L.DomUtil.create("canvas","leaflet-image-layer"+(this._zoomAnimated?" leaflet-zoom-animated":""));c.setAttribute("aria-hidden","true")}});
+// The layer. have: pictures held for grid g; list: the ones being shown (one, or the last hour while it plays)
+let RADLIVE=null,RADAR_HOOK=false;
+function radarOverlay(){
+ if(!MAP.getPane("radar")){const p=MAP.createPane("radar");p.style.zIndex=350;p.style.pointerEvents="none"}
+ const R=RADLIVE={g:null,have:[],list:[],i:0,st:"wait",play:false,busy:false,at:0,req:0};
+ R.lyr=new RadarCanvas("",[[29,-91],[30,-90]],{opacity:.72,pane:"radar",interactive:false,attribution:"Radar: NOAA/NWS"});
+ const move=()=>{if(RADLIVE!==R)return;if(!radarCovers(R.g)){radarStop(R);radarLoad(R)}else renderOvNote()};
+ R.timer=setInterval(()=>radarTick(R),6e4);MAP.on("moveend",move);
+ R.lyr.on("remove",()=>{clearInterval(R.timer);clearTimeout(R.step);MAP.off("moveend",move);if(RADLIVE===R)RADLIVE=null});
+ if(!RADAR_HOOK){RADAR_HOOK=true;
+  $("ovnote").addEventListener("click",e=>{const b=e.target.closest("#radplay,#radagain");if(!b||!RADLIVE)return;
+   if(b.id==="radagain"){RADLIVE.st="wait";renderOvNote();radarLoad(RADLIVE)}else radarPlay(RADLIVE)})}
+ MAP.whenReady(()=>radarLoad(R));                // a saved layer comes on before the map has its place
+ return{layer:R.lyr,get note(){return radarNote(R)}}}
+// A new picture about every 3 minutes, only while the page is on screen; sooner after a failure
+function radarTick(R){if(RADLIVE!==R||document.hidden)return;if(R.st==="bad"||Date.now()-R.at>17e4)radarLoad(R);else renderOvNote()}
+const radarNeed=()=>{const b=MAP.getBounds(),a=radarXY(b.getSouth(),b.getWest()),z=radarXY(b.getNorth(),b.getEast());return{a,z,res:Math.max(RADAR_CELL,(z[0]-a[0])/Math.max(1,MAP.getSize().x))}};
+function radarCovers(g){if(!g)return false;const n=radarNeed();
+ return g.res<=n.res*1.5&&n.a[0]>=g.x0&&n.z[0]<=g.x0+g.w*g.res&&n.z[1]<=g.y1&&n.a[1]>=g.y1-g.h*g.res}
+async function radarLoad(R){
+ const req=++R.req,here=()=>RADLIVE===R&&R.req===req;
+ if(!radarCovers(R.g)){R.st="wait";renderOvNote()}
+ try{
+  const ts=await radarTimes();if(!here())return;
+  const last=ts[ts.length-1],want=R.play?radarPick(ts):[last],n=radarNeed();let g=R.g;
+  // a little more than the screen, and at least about 120 miles across, so small moves need no new download
+  if(!radarCovers(g)){const hw=Math.max((n.z[0]-n.a[0])*.6,11e4),hh=Math.max((n.z[1]-n.a[1])*.6,11e4);g=radarGrid((n.a[0]+n.z[0])/2,(n.a[1]+n.z[1])/2,hw,hh,Math.max(n.res,2*hw/1800,2*hh/1800))}
+  const old=g===R.g?R.have:[],fr=await Promise.all(want.map(t=>old.find(f=>f.t===t)||radarFrame(g,t).catch(()=>null)));
+  if(!here())return;if(!fr[fr.length-1])throw new Error("no newest picture");
+  const shown=R.list[R.i],got=fr.filter(Boolean);
+  R.have=[...old.filter(f=>f.t>last-65*6e4&&!got.includes(f)),...got];R.g=g;R.list=got;R.at=Date.now();R.st="ok";
+  const k=R.play&&shown?got.findIndex(f=>f.t===shown.t):-1;radarShow(R,k<0?got.length-1:k)
+ }catch(e){if(!here())return;R.st="bad";radarStop(R)}
+ renderOvNote()}
+const RADAR_INK=(()=>{const a=new Uint8Array(256*4);for(let d=0;d<256;d++){const s=radarStep(d);if(s){for(let k=0;k<3;k++)a[d*4+k]=parseInt(s[1].slice(1+k*2,3+k*2),16);a[d*4+3]=255}}return new Uint32Array(a.buffer)})();
+function radarShow(R,i){
+ const f=R.list[i],c=R.lyr._image;if(!f||!c)return;R.i=i;const g=R.g,deg=v=>Math.atan(Math.sinh(v/MERC*Math.PI))*180/Math.PI;
+ R.lyr.setBounds([[deg(g.y1-g.h*g.res),g.x0/MERC*180],[deg(g.y1),(g.x0+g.w*g.res)/MERC*180]]);
+ c.width=g.w;c.height=g.h;
+ // an hour-old picture is no radar: nothing is drawn, and the key says so
+ if(radarAge(R.list[R.list.length-1].t)<=60){const x=c.getContext("2d"),im=x.createImageData(g.w,g.h),o=new Uint32Array(im.data.buffer);for(let k=0;k<o.length;k++)o[k]=RADAR_INK[f.d[k]];x.putImageData(im,0,0)}
+ const t=$("radtime");if(t)t.textContent=radarWhen(R)}
+function radarWhen(R){const f=R.list[R.i];return f?`${radarClock(f.t)}, ${radarAge(f.t)} min ago`:""}
+// The last hour, played over and over; with reduced motion on, each press shows the next picture instead
+const radarStill=()=>matchMedia("(prefers-reduced-motion:reduce)").matches;
+function radarStop(R){clearTimeout(R.step);if(!R.play)return;R.play=R.busy=false;if(R.list.length){R.list=R.list.slice(-1);radarShow(R,0)}}
+async function radarPlay(R){
+ const foc=()=>{renderOvNote();const b=$("radplay");if(b)b.focus({preventScroll:true})};
+ if(R.play){if(R.busy)return;
+  if(radarStill()&&R.i<R.list.length-1)radarShow(R,R.i+1);else radarStop(R);
+  return foc()}
+ R.play=R.busy=true;foc();await radarLoad(R);if(RADLIVE!==R||!R.play)return;
+ R.busy=false;if(R.list.length<2){radarStop(R);return foc()}
+ radarShow(R,0);foc();if(radarStill())return;
+ const step=()=>{if(RADLIVE!==R||!R.play)return;if(!document.hidden)radarShow(R,(R.i+1)%R.list.length);R.step=setTimeout(step,R.i===R.list.length-1?1800:600)};
+ R.step=setTimeout(step,900)}
+function radarNote(R){
+ const f=R.list[R.list.length-1],again='<button type="button" id="radagain" class="radbtn">Try again</button>';
+ if(R.st==="wait"&&(!f||!radarCovers(R.g)))return'<span class="radkey" role="status">Radar: loading…</span>';
+ const old=f?radarAge(f.t):0;
+ if(!f||old>60||(R.st==="bad"&&!radarCovers(R.g)))return`<span class="radkey" role="status"><b>Radar didn't load</b>, so the map can't show rain right now. ${again} <span class="dlong">or see ${RADAR_LINK}</span></span>`;
+ const still=radarStill(),lab=!R.play?(still?"Step through last hour":"Play last hour"):R.busy?"Loading…":still?(R.i<R.list.length-1?"Next picture":"Done"):"Stop";
+ let none="";
+ if(!R.play){const n=radarNeed(),g=R.g,x0=Math.max(0,Math.floor((n.a[0]-g.x0)/g.res)),x1=Math.min(g.w,Math.ceil((n.z[0]-g.x0)/g.res)),y0=Math.max(0,Math.floor((g.y1-n.z[1])/g.res)),y1=Math.min(g.h,Math.ceil((g.y1-n.a[1])/g.res));let wet=false;
+  for(let y=y0;y<y1&&!wet;y++)for(let x=x0;x<x1;x++)if(f.d[y*g.w+x]>=RADAR_STEPS[0][0]){wet=true;break}
+  if(!wet&&old<=20){const c=MAP.getCenter(),near=radarNearest(g,f.d,c.lat,c.lng,RADAR_STEPS[0][0]);none=`<span class="radnone">No rain on this map${near?`; nearest is ${radarMi(near.mi)} ${near.dir} of its center`:""}.</span>`}}
+ return`<span class="radkey"><span class="radtop"><b>Radar</b> <span id="radtime">${radarWhen(R)}</span><button type="button" id="radplay" class="radbtn">${lab}</button></span>${old>20?`<b class="radold">This picture is ${old} minutes old: storms have moved since.</b>`:""}${none}<span class="radsw">${RADAR_STEPS.map(s=>`<span><b style="background:${s[1]}"></b>${s[2]}</span>`).join("")}</span><span class="dlong">Radar doesn't show lightning. If you hear thunder, get off the water.</span></span>`}
+// What the radar has at a tapped point, when the layer is on
+function radarTap(ll){
+ const R=RADLIVE,f=R&&R.list[R.list.length-1],form=$("myspotform");if(!f||!form||radarAge(f.t)>20)return;
+ const g=R.g,[px,py]=radarXY(ll.lat,ll.lng),x=Math.floor((px-g.x0)/g.res),y=Math.floor((g.y1-py)/g.res);if(x<0||y<0||x>=g.w||y>=g.h)return;
+ const s=radarStep(f.d[y*g.w+x]),W={Light:"light rain here",Rain:"steady rain here",Heavy:"heavy rain here, maybe with lightning",Storm:"thunderstorm here, lightning likely",Danger:"dangerous storm here, hail and strong wind possible"};
+ const near=s?null:radarNearest(g,f.d,ll.lat,ll.lng,RADAR_STEPS[0][0]),e=document.createElement("span");e.className="chltap radtap";
+ e.innerHTML=`${s?`<i style="background:${s[1]}"></i>`:""}<b>Radar ${radarClock(f.t)}:</b> ${s?W[s[2]]:"no rain here"+(near?`; nearest is ${radarMi(near.mi)} ${near.dir}`:"")}.`;
+ form.parentNode.insertBefore(e,form)}
+// The spot page's line: every radar cell within about 50 miles of the spot, and how far the nearest storm was half an
+// hour earlier. r: {t, storm, heavy, rain, was} with {mi, dir} or null; was is undefined when it isn't known.
+function radarSay(r,now=Date.now()){
+ if(!r)return`Couldn't check the radar just now. See ${RADAR_LINK} before you go.`;
+ const age=radarAge(r.t,now),stamp=` <span class="radage">NWS radar, ${radarClock(r.t)}</span>`,in10=x=>x&&x.mi<=10;
+ if(age>20)return`The newest radar picture is ${age} minutes old, too old to go by. See ${RADAR_LINK}.`;
+ if(in10(r.storm))return`<span class="gono nogo">Thunderstorms on radar within 10 miles. Lightning is likely: get off the water.</span>`+stamp;
+ if(in10(r.heavy))return`<span class="gono caution">Heavy rain or storm cells on radar within 10 miles. Watch for lightning.</span>`+stamp;
+ const rain=in10(r.rain)?"Rain showers on radar within 10 miles.":"No rain on radar within 10 miles right now.",h=r.heavy,w=r.was;
+ if(!h)return rain+stamp;
+ const at=`eavy rain or a storm is ${radarMi(h.mi)} ${h.dir}`;
+ if(w&&w.mi-h.mi>=5)return`<span class="gono caution">H${at}, closer than 30 minutes ago (${radarMi(w.mi)}). Keep an eye on it.</span>${rain}${stamp}`;
+ return`${rain} H${at}${w&&h.mi-w.mi>=5?`, farther than 30 minutes ago (${radarMi(w.mi)})`:""}.${stamp}`}
+const RADAR_NEAR={};let RADAR_NEAR_T=null;
 async function radarNear(spot){
  const el=$("radarnear");if(!el||!spot||spot.lat==null||!document.body.classList.contains("nv-spot"))return;   // only once its page is open (mapui.js asks then)
  const key=spot.id,hit=RADAR_NEAR[key];
- const show=r=>{if(sel!==key||!$("radarnear"))return;const e=$("radarnear");
-  if(r==null){e.textContent="";return}
-  e.innerHTML=r>=50?`<span class="gono nogo">Thunderstorms on radar within 10 miles. Lightning is likely: get off the water.</span>`
-   :r>=40?`<span class="gono caution">Heavy rain or storm cells on radar within 10 miles. Watch for lightning.</span>`
-   :r>=20?`Rain showers on radar within 10 miles.`:`No rain on radar within 10 miles right now.`};
+ const show=r=>{if(sel!==key||!$("radarnear"))return;$("radarnear").innerHTML=radarSay(r);
+  clearTimeout(RADAR_NEAR_T);RADAR_NEAR_T=setTimeout(radarNearAgain,301e3)};                                   // and again while it stays open
  if(hit&&Date.now()-hit.t<3e5){hit.p.then(show);return}   // also joins a check that's still running
- // the spot, 4 points 5 miles out and 8 points 10 miles out
- const k=Math.cos(spot.lat*Math.PI/180),pts=[[0,0]];
- for(let a=0;a<4;a++){const r=a*Math.PI/2+Math.PI/4;pts.push([.0725*Math.cos(r),.0725*Math.sin(r)/k])}
- for(let a=0;a<8;a++){const r=a*Math.PI/4;pts.push([.145*Math.cos(r),.145*Math.sin(r)/k])}
- const one=async([dy,dx])=>{const la=spot.lat+dy,lo=spot.lon+dx;
-  const u=`${RADAR}/identify?geometry=${lo.toFixed(4)},${la.toFixed(4)}&geometryType=esriGeometryPoint&sr=4326&layers=all:3&tolerance=1&mapExtent=${lo-1},${la-1},${lo+1},${la+1}&imageDisplay=400,400,96&returnGeometry=false&f=json`;
-  const j=await(await fetch(u)).json();if(!j||!Array.isArray(j.results))throw 0;
-  let best=null;for(const r of j.results){const d=radarDbz((r.attributes||{})["Service Pixel Value"]);if(d!=null)best=Math.max(best??d,d)}
-  return best};
- const p=(async()=>{const vals=await Promise.all(pts.map(p=>one(p).catch(()=>undefined)));
-  if(vals.every(v=>v===undefined)){delete RADAR_NEAR[key];return null}          // service down: try again next time
-  return Math.round(Math.max(0,...vals.filter(x=>x!=null)))})();
+ const p=(async()=>{
+  const ts=await radarTimes(),last=ts[ts.length-1],[x,y]=radarXY(spot.lat,spot.lon),half=8e4/Math.cos(spot.lat*Math.PI/180),g=radarGrid(x,y,half,half,RADAR_CELL);
+  const at=(f,min)=>{const n=radarNearest(g,f.d,spot.lat,spot.lon,min);return n&&n.mi<=49?n:null},f=await radarFrame(g,last),r={t:last,storm:at(f,50),heavy:at(f,40),rain:at(f,20)};
+  if(r.heavy&&r.heavy.mi>10){const w=ts.reduce((b,t)=>Math.abs(t-last+18e5)<Math.abs(b-last+18e5)?t:b);if(Math.abs(w-last+18e5)<5*6e4)r.was=await radarFrame(g,w).then(o=>at(o,40),()=>undefined)}
+  return r})().catch(()=>{delete RADAR_NEAR[key];return null});                                                    // service down: try again next time
  RADAR_NEAR[key]={t:Date.now(),p};show(await p);
 }
+function radarNearAgain(){if(!document.hidden&&DATA)radarNear(DATA.spots.find(s=>s.id===sel))}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)return;if(RADLIVE)radarTick(RADLIVE);radarNearAgain()});
 // ---- Tidal current at the nearest NOAA current station ----
 function currentPanel(spot){
  const c=spot.current;if(!c)return"";
