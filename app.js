@@ -726,7 +726,7 @@ async function depthAt(ll){
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
 const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",oysters:"habitat.json",grass:"grass.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
-const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",color03:"#1aa5c8",color1:"#3c9a3c",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a",launch:"#e8edf2"};
+const OVCOL={weed:"#c9a227",breaks:"#ff4d2e",color03:"#7ad6ff",color1:"#a6ee5a",warm:"#ff2d7a",cold:"#3d6bff",rig:"#ffb400",reef:"#2bd4c4",oyster:"#f2a33a",seed:"#f2a33a",grass:"#4fd16a",launch:"#e8edf2"};
 async function ovData(f){if(!(f in OVDATA))OVDATA[f]=fetch(dataPath(f)+"?t="+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null).then(d=>d&&deepClean(d)).catch(()=>null);return OVDATA[f]}
 const ovDate=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})};
 async function buildOverlay(k){
@@ -740,9 +740,7 @@ async function buildOverlay(k){
  const R=L.canvas({padding:.5}),line=(lines,color,w,dash)=>L.polyline(lines,{renderer:R,color,weight:w,opacity:.95,dashArray:dash,interactive:false});
  if(k==="breaks"){const b=d.sst_breaks;if(!b||!b.lines.length)return{layer:null,note:"no strong temperature breaks found in the latest image"};
   return{layer:line(b.lines,OVCOL.breaks,2.5),note:`<span class="legendline" style="border-color:${OVCOL.breaks}"></span>temperature breaks, ${ovDate(b.time)}`}}
- if(k==="color"){const c=d.color_lines;if(!c)return{layer:null,note:"no satellite image from the last 10 days (clouds, or the satellite feed is down)"};
-  return{layer:L.layerGroup([line(c.levels["0.3"]||[],OVCOL.color03,2.2,"6 4"),line(c.levels["1"]||[],OVCOL.color1,2.2)]),
-   note:`<span class="legendline" style="border-color:${OVCOL.color03};border-top-style:dashed"></span>blue water edge <span class="legendline" style="border-color:${OVCOL.color1}"></span>green water edge, ${ovDate(c.time)}`}}
+ if(k==="color")return colorOverlay(d.color_lines);
  if(k==="ssh"){const h=d.ssh;if(!h)return{layer:null,note:"no recent sea height data"};
   return{layer:L.layerGroup([line(h.warm||[],OVCOL.warm,3),line(h.cold||[],OVCOL.cold,2,"4 4")]),
    note:`<span class="legendline" style="border-color:${OVCOL.warm}"></span>Loop Current and warm eddies <span class="legendline" style="border-color:${OVCOL.cold};border-top-style:dashed"></span>cold eddies, ${ovDate(h.time)}`}}
@@ -767,6 +765,50 @@ async function buildOverlay(k){
    .bindTooltip(k==="rigs"?`Platform${n?": "+esc(n):""}`:/ · LDWF /.test(n||"")?esc(n):`Artificial reef${n?": "+esc(n):""}`))),
   note:`<span class="legendline" style="border-color:${col}"></span>${list.length.toLocaleString()} ${k==="rigs"?"active platforms (BOEM)":`artificial reefs and reef structures (${d.ldwf?"LDWF's lists, then ":""}NOAA)`}`};
 }
+// Color lines: where satellite chlorophyll crosses 0.3 (blue water edge) and 1 mg/m3 (green water edge). With c.clean,
+// each line's points run with the cleaner water on their left and c.ages has a digit per point: days older than c.time.
+const COLOR_MAX_D=10,COLOR_KINDS={"0.3":{name:"Blue water edge",col:"color03",tip:"Blue water meets green here. Bait gathers on the edge, and tuna, wahoo and mahi hunt it."},
+ "1":{name:"Green water edge",col:"color1",tip:"Murky green water meets cleaner water here. Bait gathers on the edge, and kingfish and cobia hunt it."}};
+// corners cut twice: the picture's squares are about 2.5 miles wide, so its sharp bends aren't real
+function colorSmooth(pts){for(let n=0;n<2;n++){const o=[pts[0]];for(let i=1;i<pts.length;i++){const[a,b]=pts[i-1],[c,d]=pts[i];o.push([a*.75+c*.25,b*.75+d*.25],[a*.25+c*.75,b*.25+d*.75])}o.push(pts[pts.length-1]);pts=o}return pts}
+const colorMiles=l=>l.reduce((t,p,i)=>i?t+milesJS(l[i-1][0],l[i-1][1],p[0],p[1]):0,0);
+// Days each date was seen, most points first: [[days older than c.time, points], …]
+function colorAges(c){const n={};for(const k in c.ages||{})for(const s of c.ages[k])for(const x of s)n[x]=(n[x]||0)+1;return Object.entries(n).map(([d,v])=>[+d,v]).sort((a,b)=>b[1]-a[1])}
+const colorDay=(c,d)=>ovDate(new Date(c.time).getTime()-d*864e5);
+function colorWhen(c){const a=colorAges(c);if(!a.length)return`newest picture ${ovDate(c.time)}, older where it was cloudy`;
+ const old=Math.max(...a.map(x=>x[0]));return old>a[0][0]?`mostly ${colorDay(c,a[0][0])}, oldest ${colorDay(c,old)}`:`${a.length>1?"mostly ":""}${colorDay(c,a[0][0])}`}
+const bearingTo=(a,b)=>(Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI+360)%360;
+const WIND8={N:"north",NE:"northeast",E:"east",SE:"southeast",S:"south",SW:"southwest",W:"west",NW:"northwest"},dir8=b=>WIND8[Object.keys(WIND8)[Math.round(b/45)%8]];
+// What a tap on a line says. la, lo: the tapped point on it
+function colorTipHTML(c,k,la,lo){
+ let best=null;(c.levels[k]||[]).forEach((l,i)=>l.forEach((p,j)=>{const m=milesJS(la,lo,p[0],p[1]);if(!best||m<best.m)best={m,i,j}}));if(!best)return"";
+ const l=c.levels[k][best.i],age=((c.ages||{})[k]||[])[best.i],a=l[Math.max(0,best.j-2)],b=l[Math.min(l.length-1,best.j+2)],K=COLOR_KINDS[k];
+ const clean=c.clean==="left"&&(a[0]!==b[0]||a[1]!==b[1])?dir8((bearingTo(a,b)+270)%360):"";
+ const near=((DATA&&DATA.spots)||[]).filter(s=>!s.user&&s.lat!=null&&s.zone!=="offshore").map(s=>({s,mi:milesJS(la,lo,s.lat,s.lon)})).sort((x,y)=>x.mi-y.mi)[0];
+ const t=age?new Date(c.time).getTime()-age[best.j]*864e5:null,days=t&&Math.max(0,Math.round((Date.now()-t)/864e5));
+ return`<b>${K.name}</b><p>${K.tip}</p><p>${clean?`<b>Cleaner water: ${clean} side.</b> `:""}${near?`About ${Math.round(near.mi)} mi ${dir8(bearingTo([near.s.lat,near.s.lon],[la,lo]))} of ${esc(near.s.name)}.`:""}</p><p class="note">${t?`Satellite saw it ${ovDate(t)}${days>1?`, ${days} days ago`:""}.`:`Newest satellite picture ${ovDate(c.time)}; this part may be older.`} Lines drift, so look a few miles either way.</p>`}
+function colorOverlay(c){
+ if(!c||!c.levels)return{layer:null,note:"no satellite picture from the last 10 days (clouds, or the satellite feed is down)"};
+ const days=(Date.now()-new Date(c.time))/864e5;if(!(days<=COLOR_MAX_D+1))return{layer:null,note:`the last satellite picture is from ${ovDate(c.time)||"an unknown day"}, too old to show`};
+ const R=L.canvas({padding:.3}),G=L.layerGroup(),on=[],ticks=[];
+ for(const k of["0.3","1"]){const ls=(c.levels[k]||[]).filter(l=>colorMiles(l)>=8).map(colorSmooth);if(!ls.length)continue;   // shorter bits are a stray pixel or two
+  const o={renderer:R,interactive:false,lineJoin:"round",smoothFactor:1},dash=k==="0.3"?null:"9 7";
+  const tk=c.clean==="left"?[L.polyline([],{...o,color:"#06283a",weight:4.5}),L.polyline([],{...o,color:OVCOL[COLOR_KINDS[k].col],weight:2})]:[];
+  tk.forEach(x=>G.addLayer(x));if(tk.length)ticks.push([ls,tk]);
+  G.addLayer(L.polyline(ls,{...o,color:"#06283a",weight:5}));const pl=L.polyline(ls,{...o,color:OVCOL[COLOR_KINDS[k].col],weight:2.8,dashArray:dash});G.addLayer(pl);on.push([k,pl])}
+ if(!on.length)return{layer:null,note:`no clear color line in the ${ovDate(c.time)} satellite picture`};
+ // short marks on the cleaner side, every 44 px of the lines in view
+ const marks=()=>{if(!MAP)return;const B=MAP.getBounds().pad(.3),z=MAP.getZoom();for(const[ls,tk]of ticks){const out=[];
+  if(z>6)for(const l of ls){let left=22;for(let i=1;i<l.length;i++){if(!B.intersects([l[i-1],l[i]]))continue;const a=MAP.project(l[i-1],z),b=MAP.project(l[i],z),n=a.distanceTo(b);if(!n)continue;
+   const ux=(b.x-a.x)/n,uy=(b.y-a.y)/n;let d=left;for(;d<=n;d+=44){const p=L.point(a.x+ux*d,a.y+uy*d);out.push([MAP.unproject(p,z),MAP.unproject(p.add([uy*9,-ux*9]),z)])}left=d-n}}
+  tk.forEach(x=>x.setLatLngs(out))}};
+ // the map's own tap, so it works under other layers too, and the depth there still shows
+ const tap=e=>{if(pinNear(e.containerPoint))return;let hit=null;for(const[k,pl]of on){const q=pl.closestLayerPoint(e.layerPoint);if(q&&q.distance<=(matchMedia("(pointer:coarse)").matches?18:10)&&(!hit||q.distance<hit.q.distance))hit={k,q}}
+  if(!hit)return;const ll=MAP.layerPointToLatLng(hit.q),ph=isPhoneLayout();
+  L.popup({maxWidth:ph?250:290,className:"colorpop",autoPanPaddingTopLeft:ph?[60,12]:[440,80],autoPanPaddingBottomRight:ph?[110,20]:[130,20]}).setLatLng(ll).setContent(colorTipHTML(c,hit.k,ll.lat,ll.lng)).openOn(MAP)};
+ G.on("add",()=>{marks();MAP.on("moveend",marks);MAP.on("click",tap)});
+ G.on("remove",()=>{MAP.off("moveend",marks);MAP.off("click",tap);document.querySelectorAll(".colorpop .leaflet-popup-close-button").forEach(b=>b.click())});
+ return{layer:G,note:`${on.map(([k])=>`<span class="legendline colorkey" style="border-color:${OVCOL[COLOR_KINDS[k].col]}${k==="1"?";border-top-style:dashed":""}"></span>${COLOR_KINDS[k].name.toLowerCase()}`).join(" ")}, ${colorWhen(c)}${ticks.length?". Marks point to cleaner water":""}. Tap a line for more`}}
 // Oyster reefs (LDWF reefs and cultch plants, TNC reefs) and LDWF's public seed grounds, from habitat.json.
 // Polygons are [[ring, ...holes], ...] with [lat, lon] corners. Seed grounds take no taps (they cover whole bays);
 // a map tap names the reef or seed ground under it instead (habitatAt).

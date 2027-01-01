@@ -1038,6 +1038,24 @@ class FullRun(unittest.TestCase):
         self.assertTrue(o["sst_breaks"]["lines"])
         self.assertTrue(o["ssh"]["warm"])
         self.assertIn("0.3", o["color_lines"]["levels"])
+        for k, lines in o["color_lines"]["levels"].items():                 # one age digit per point
+            self.assertEqual([len(x) for x in lines], [len(x) for x in o["color_lines"]["ages"][k]])
+
+    def test_color_edge(self):
+        """Cleaner water is always on the line's left, whichever way the color runs; ages follow the pass used."""
+        from oc_ingest.features import _smooth, color_edge
+        new = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
+        lats, lons = [28 + .05 * i for i in range(9)], [-90 + .05 * i for i in range(9)]
+        when = [[new - timedelta(days=6 if j < 4 else 0) for j in range(9)] for i in range(9)]
+        for north_green in (True, False):
+            g = [[(i - 4.5) * (1 if north_green else -1) for j in range(9)] for i in range(9)]
+            g[1][4] = None                                                  # a one-cell gap is filled
+            (ln,), (age,) = color_edge(_smooth(g), lats, lons, 0.0, when, new)
+            self.assertEqual(ln[-1][1] < ln[0][1], north_green)             # clean south: the line runs west
+            self.assertEqual(age if ln[0][1] < ln[-1][1] else age[::-1], "666600000")
+        speck = [[1.0] * 9 for _ in range(9)]
+        speck[4][4] = -1.0
+        self.assertEqual(color_edge(_smooth(speck), lats, lons, 0.0, when, new), ([], []))
 
     def test_rigs_and_reefs(self):
         with open("rigs.json") as f:

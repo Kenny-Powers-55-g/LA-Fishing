@@ -1,6 +1,7 @@
 """Ocean features for the map (temperature breaks, color lines, eddies) and sargassum weedlines.
 
 Part of the ingestion worker; see ingest.py for usage."""
+import bisect
 import math
 
 from .config import log
@@ -125,6 +126,45 @@ def breaks(grid, lats, lons, step, min_grad, keep_share=0.25):
     cut = max(min_grad, scored[int(len(scored) * keep_share) - 1][0] if len(scored) > 4 else min_grad)
     return join_segments([seg for gr, seg in scored if gr >= cut])
 
+def _smooth(grid):
+    """3x3 median of each cell, and of one-cell gaps with at least 6 readings around them. Single odd pixels in a
+    satellite image otherwise draw specks and break the lines. Only for the map's lines."""
+    ni, nj = len(grid), len(grid[0]) if grid else 0
+    out = [[None] * nj for _ in range(ni)]
+    for i in range(ni):
+        for j in range(nj):
+            v = [grid[a][b] for a in range(max(0, i - 1), min(ni, i + 2)) for b in range(max(0, j - 1), min(nj, j + 2))
+                 if grid[a][b] is not None]
+            if grid[i][j] is not None or len(v) >= 6:
+                out[i][j] = _median(v)
+    return out
+
+def color_edge(grid, lats, lons, level, when, newest):
+    """(lines, ages) where the grid crosses `level`. Each line runs with the cleaner (lower) water on its left;
+    its ages string has one digit per point: how many days older than `newest` the satellite pass there is (9 = 9+)."""
+    lines, ages = join_segments(contour(grid, lats, lons, level)), []
+    def cell(v, xs):
+        return min(max(bisect.bisect_right(xs, v) - 1, 0), len(xs) - 2)
+    def corners(la, lo):
+        i, j = cell(la, lats), cell(lo, lons)
+        return [(a, b) for a in (i, i + 1) for b in (j, j + 1)]
+    for ln in lines:
+        side = 0.0                                     # above 0: higher (greener) water on the left
+        for (a0, b0), (a1, b1) in zip(ln, ln[1:]):
+            ma, mb = (a0 + a1) / 2, (b0 + b1) / 2
+            for i, j in corners(ma, mb):
+                if grid[i][j] is not None:
+                    side += ((b1 - b0) * (lats[i] - ma) - (a1 - a0) * (lons[j] - mb)) * (grid[i][j] - level)
+        if side > 0:
+            ln.reverse()
+        d = []
+        for la, lo in ln:
+            t = sorted((abs(lats[i] - la) + abs(lons[j] - lo), when[i][j]) for i, j in corners(la, lo)
+                       if when[i][j] is not None)      # the nearest cell's pass
+            d.append(str(min(9, max(0, (newest - t[0][1]).days))) if t else "0")
+        ages.append("".join(d))
+    return lines, ages
+
 def ocean_features(now):
     lat0, lat1, lon0, lon1 = BOX
     out = {"generated": now.isoformat()}
@@ -143,9 +183,11 @@ def ocean_features(now):
         t, la, lo, gr = comp["newest"].isoformat(), comp["lats"], comp["lons"], comp["val"]
         if _layer_fresh("chlorophyll (map color lines)", t, now):
             lg = [[None if v is None or v <= 0 else math.log10(v) for v in row] for row in gr]
-            out["color_lines"] = {"time": t, "levels": {
-                "0.3": join_segments(contour(lg, la, lo, math.log10(0.3))),
-                "1": join_segments(contour(lg, la, lo, 0.0))}}
+            lg = _smooth(lg)
+            lev = {k: color_edge(lg, la, lo, math.log10(float(k)), comp["t"], comp["newest"]) for k in ("0.3", "1")}
+            # clean: which side of each line (as its points run) has the cleaner water
+            out["color_lines"] = {"time": t, "clean": "left", "levels": {k: v[0] for k, v in lev.items()},
+                                  "ages": {k: v[1] for k, v in lev.items()}}
     # Loop Current and eddies: sea surface height 17 cm above the Gulf average (Leben's method)
     for ds in (f"SSH_GoA_{now.year}", f"SSH_GoA_{now.year - 1}"):
         g = griddap_box("https://gcoos5.geos.tamu.edu/erddap", ds, "adt", 18.0, 31.0, -98.0, -80.0, extra="")

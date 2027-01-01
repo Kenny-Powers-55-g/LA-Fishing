@@ -1344,3 +1344,9 @@ svg.hs .hs-l{font-size:13px;font-weight:700;fill:var(--ink-2)}svg.hs .hs-t{font-
 #friendsbody .frefresh.spin span{display:inline-block;animation:frspin .8s linear infinite}
 @keyframes frspin{to{transform:rotate(360deg)}}
 #friendsbody .flast{font:600 11px/1.5 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+/* Color lines: the key is outlined like the lines on the map, and what a tap on a line says */
+.colorkey{background:#06283a;outline:1.5px solid #06283a}
+.colorpop .leaflet-popup-content-wrapper,.colorpop .leaflet-popup-tip{background:var(--surface,#fff);color:var(--ink,#0b2233)}
+.colorpop .leaflet-popup-content{margin:12px 14px;font:14px/1.4 var(--font-ui,inherit)}
+.colorpop .leaflet-popup-content p{margin:6px 0 0}
+.colorpop a.leaflet-popup-close-button{color:var(--ink-2,#445)}
