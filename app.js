@@ -1324,6 +1324,7 @@ async function buildOverlay(k){
     .bindTooltip(`Floating sargassum (${n} satellite pixel${n>1?"s":""}), 7 days to ${ovDate(g.time)}`))),
    note:`<span class="legendline" style="border-color:${OVCOL.weed}"></span>sargassum patches, 7 days to ${ovDate(g.time)}${g.age_days>=5?` (${g.age_days} days old: weed drifts, so look nearby)`:""}`}}
  if(k==="oysters")return oysterOverlay(d);
+ if(k==="reefs")return reefOverlay(d);
  if(k==="grass")return grassOverlay(d);
  if(k==="tropical")return tropOverlay(d);
  if(k==="deadzone")return deadzoneOverlay(d);
@@ -1333,11 +1334,6 @@ async function buildOverlay(k){
   return{layer:L.layerGroup(list.map(([la,lo,n,nt])=>L.circleMarker([la,lo],{renderer:R,radius:5,color:"#0b2233",weight:2,fillColor:OVCOL.launch,fillOpacity:1,bubblingMouseEvents:false})
     .bindTooltip(`Boat launch: ${esc(n)}${nt?` (${esc(nt)})`:""}`))),
    note:`<span class="legendline" style="border-color:${OVCOL.launch}"></span>${list.length.toLocaleString()} public boat launches · © OpenStreetMap contributors`}}
- const list=d.reefs,col=OVCOL.reef,R2=L.canvas();
- if(!list||!list.length)return{layer:null,note:"no locations loaded"};
- return{layer:L.layerGroup(list.map(([la,lo,n])=>L.circleMarker([la,lo],{renderer:R2,radius:5,color:"#000",weight:1,fillColor:col,fillOpacity:.95,bubblingMouseEvents:false})
-   .bindTooltip(/ · LDWF /.test(n||"")?esc(n):`Artificial reef${n?": "+esc(n):""}`))),
-  note:`<span class="legendline" style="border-color:${col}"></span>${list.length.toLocaleString()} artificial reefs and reef structures (${d.ldwf?"LDWF's lists, then ":""}NOAA)`};
 }
 // Color lines: where satellite chlorophyll crosses 0.3 (blue water edge) and 1 mg/m3 (green water edge). With c.clean,
 // each line's points run with the cleaner water on their left and c.ages has a digit per point: days older than c.time.
@@ -1491,6 +1487,100 @@ function breakTap(ll){
  const g=OVLAYER.breaks&&OVLAYER.breaks.layer,el=$("depthinfo");if(!g||!g.brk||!DEPTHPIN||!DEPTHPIN.getLatLng().equals(ll))return;
  const h=breakNear(g.brk,MAP.latLngToContainerPoint(ll),matchMedia("(pointer:coarse)").matches?22:12,q=>MAP.latLngToContainerPoint(q)),old=el.querySelector(".brk-tap");
  if(old)old.remove();if(h)el.insertAdjacentHTML("afterbegin",`<span class="brk-tap">${breakText(h,g.brk.time)}</span>`)}
+// ---- Artificial reefs (reefs.json): a dome, teal for inshore and under 100 ft, navy for 100 ft and deeper. Ones too close
+// to tell apart are drawn as one with a count; a tap on the map asks reefTap first, so other layers' taps still work.
+const REEF_DEEP_FT=100;
+// One row, [lat, lon, label, index into d.materials], in plain words. LDWF's labels read
+// "Site, water or port: piece (depth ft) · LDWF inshore reef"; NOAA's are just "Name (depth ft)".
+function reefInfo(row,d){
+ const[la,lo,label,mi]=row,[a,src]=String(label||"").split(" · LDWF "),m=a.match(/^(.*?)(?: \((\d+) ft\))?$/),depth=m[2]?+m[2]:null,o={la,lo,depth,ldwf:src!=null};
+ if(src==null){const n=m[1].replace(/^Spmid\b/i,"Large pyramid").replace(/^Pmid\b/i,"Pyramid").replace(/^SteelPmid\b/i,"Steel pyramid").replace(/^Eco\b/i,"Eco-reef")||"Artificial reef";
+  const made=mi!=null&&(d.materials||[])[mi];
+  return{...o,site:n,name:n,deep:depth>=REEF_DEEP_FT,kind:"Artificial reef",made:made?made.replace(/withsteel/,"with steel"):""}}
+ const kind=src.replace(/ reef$/,""),i=m[1].indexOf(": "),head=i<0?m[1]:m[1].slice(0,i),piece=i<0?"":m[1].slice(i+2),c=head.indexOf(", "),site=c<0?head:head.slice(0,c),nm=(d.port_nm||{})[site];
+ const rig=piece.match(/^([A-Z]{2}(?:-A)?-\d+[A-Z]?) ?"([^"']+)["']\s*(.*)$/);   // EI-286 "K" (Base): the block and platform it came from
+ const made=rig?`Sunken oil or gas platform, ${rig[1]} ${rig[2]}${rig[3]?" "+rig[3].toLowerCase():""}`:/\bRCS\b/.test(piece)?"Recycled concrete structures"
+  :/^(limestone|shell|reef balls|bridge rubble|concrete rubble)/i.test(piece)?piece[0]+piece.slice(1).toLowerCase().replace(/- site/,", site"):piece?`Listed as ${piece}`:"";
+ return{...o,site,name:site,rig:!!rig,deep:kind==="offshore"||depth>=REEF_DEEP_FT,where:c<0?"":head.slice(c+2),nm:nm||null,
+  kind:kind==="offshore"?"Offshore reef":kind==="nearshore"?"Nearshore reef":kind==="inshore"?"Inshore reef":"Artificial reef",made}}
+// Fish usually found on a reef this deep: a rough guide, the same depths the scores use where they have them
+const REEF_FISH=[["sheepshead",25,100],["speckled trout",25,45],["red snapper",45,400],["mangrove snapper",30,350],["cobia",30,300],["triggerfish",60,300],["amberjack",70,600],["grouper",150,1000]];
+function reefFish(x){
+ if(x.depth==null&&x.deep)return"";
+ if(x.depth==null||x.depth<25)return"speckled trout, redfish, flounder, sheepshead and black drum";
+ const f=REEF_FISH.filter(([,lo,hi])=>x.depth>=lo&&x.depth<=hi).map(r=>r[0]);if(x.depth>=300)f.push("tuna and wahoo passing by");
+ return f.length>1?f.slice(0,-1).join(", ")+" and "+f[f.length-1]:f[0]||""}
+// Groups reefs whose symbols would overlap: pts are [x, y] in screen pixels at this zoom. Returns lists of indexes.
+function reefGroups(pts,px){
+ const cell=new Map(),out=[];
+ pts.forEach(([x,y],i)=>{const cx=Math.floor(x/px),cy=Math.floor(y/px);let hit=null,best=px*px;
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const g of cell.get((cx+a)+"/"+(cy+b))||[]){const q=(g.x-x)**2+(g.y-y)**2;if(q<best){best=q;hit=g}}
+  if(hit){hit.ix.push(i);return}
+  const g={x,y,ix:[i]},k=cx+"/"+cy;if(!cell.has(k))cell.set(k,[]);cell.get(k).push(g);out.push(g)});
+ return out.map(g=>g.ix)}
+const REEF_DOME="M1 15A9 12 0 0 1 19 15Z",REEF_HOLES=[[6.2,11.4],[10,7.4],[13.8,11.4]],reefCols=deep=>deep?["#0f3557","#0f3557","#7ff0e4"]:[OVCOL.reef,"#06302f","#06302f"];
+const reefKey=deep=>{const[f,s,h]=reefCols(deep);return`<svg viewBox="-1 0 22 17" width="20" height="15" aria-hidden="true" style="vertical-align:-3px;margin:0 3px 0 6px"><path d="${REEF_DOME}" fill="${f}" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="${REEF_DOME}" fill="${f}" stroke="${s}" stroke-width="1.5" stroke-linejoin="round"/>${REEF_HOLES.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.7" fill="${h}"/>`).join("")}</svg>`};
+const ReefMark=HAS_L&&L.CircleMarker.extend({_updatePath(){
+ const r=this._renderer,g=r._ctx,o=this.options,p=this._point;if(!r._drawing||!p||this._empty())return;
+ const[f,s,h]=reefCols(o.deep),path=new Path2D(REEF_DOME);
+ g.save();g.globalAlpha=1;g.setLineDash([]);g.translate(p.x,p.y);g.scale(o.size,o.size);g.translate(-10,-9);g.lineJoin="round";
+ if(o.sel){g.lineWidth=10;g.strokeStyle="#ffb400";g.stroke(path)}
+ g.lineWidth=4;g.strokeStyle="#fff";g.stroke(path);g.fillStyle=f;g.fill(path);g.lineWidth=1.5;g.strokeStyle=s;g.stroke(path);
+ g.fillStyle=h;for(const[x,y]of REEF_HOLES){g.beginPath();g.arc(x,y,1.7,0,7);g.fill()}
+ g.restore();
+ if(o.n>1){g.save();g.globalAlpha=1;g.setLineDash([]);g.font="700 11px system-ui,sans-serif";g.textBaseline="middle";g.lineJoin="round";g.lineWidth=3.5;g.strokeStyle="#fff";g.fillStyle="#0f3557";
+  const x=p.x+10*o.size+2;g.strokeText(o.n,x,p.y+2);g.fillText(o.n,x,p.y+2);g.restore()}}});
+let REEFS=null;   // while the layer is on: {marks: the groups drawn now, lay, sel: the reef the box is about}
+const ReefLayer=HAS_L&&L.LayerGroup.extend({
+ onAdd(map){L.LayerGroup.prototype.onAdd.call(this,map);this._rr=L.canvas({padding:.3});this._tip=L.tooltip({direction:"top",offset:[0,-8]});
+  REEFS={marks:[],lay:this,sel:null};map.on("moveend",this.draw,this);map.on("mousemove",this.hover,this);this.draw()},
+ onRemove(map){map.off("moveend",this.draw,this);map.off("mousemove",this.hover,this);this._tip.remove();map.getContainer().style.cursor="";
+  L.LayerGroup.prototype.onRemove.call(this,map);this.clearLayers();this._rr.remove();this._z=null;REEFS=null},
+ // Grouped once per zoom (so a drag doesn't reshuffle them); only what's near the screen is drawn
+ draw(){const map=this._map;if(!map)return;const z=map.getZoom(),ls=this.list;
+  if(this._z!==z){this._z=z;this._tip.remove();
+   this._gr=reefGroups(ls.map(r=>{const p=map.project([r.la,r.lo],z);return[p.x,p.y]}),32).map(ix=>{const rs=ix.map(i=>ls[i]);
+    return{rs,la:rs[0].la,lo:rs[0].lo,deep:rs.filter(r=>r.deep).length*2>rs.length}})}
+  this.clearLayers();const b=map.getBounds().pad(.3);REEFS.marks=this._gr.filter(g=>b.contains([g.la,g.lo]));
+  for(const g of REEFS.marks)this.addLayer(new ReefMark([g.la,g.lo],{renderer:this._rr,radius:36,weight:0,interactive:false,deep:g.deep,sel:g.rs.includes(REEFS.sel),n:g.rs.length,size:g.rs.length>1?1.05:.9}));
+  if(this._rr._container)this._rr._container.style.pointerEvents="none"},      // taps go through to the layers below and the map
+ hover(e){const t=e.originalEvent&&e.originalEvent.target,g=!(t&&t.closest&&t.closest(".leaflet-marker-icon,.leaflet-control"))&&matchMedia("(hover:hover)").matches&&reefAt(e.containerPoint,11);
+  if(g===this._hov)return;this._hov=g;this._map.getContainer().style.cursor=g?"pointer":"";
+  if(!g){this._tip.remove();return}
+  this._tip.setLatLng([g.la,g.lo]).setContent(esc(reefTitle(g.rs))).addTo(this._map)}});
+function reefTitle(rs){
+ if(rs.length===1)return rs[0].name;
+ const sites=new Set(rs.map(r=>r.site)).size;return sites===1?`${rs[0].site}: ${rs.length} ${rs.every(r=>r.rig)?"sunken platforms":"structures"}`:`${rs.length} reefs close together`}
+function reefOverlay(d){
+ const list=(d.reefs||[]).filter(r=>Array.isArray(r)&&isFinite(r[0])&&isFinite(r[1])).map(r=>reefInfo(r,d));if(!list.length)return{layer:null,note:"no locations loaded"};
+ const lay=new ReefLayer();lay.list=list;
+ const when=d.ldwf&&new Date(d.ldwf+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",year:"numeric"});
+ return{layer:lay,note:`Artificial reefs:${reefKey(false)}inshore or under ${REEF_DEEP_FT} ft${reefKey(true)}${REEF_DEEP_FT} ft or deeper. A number means that many close together. ${when?`LDWF's list (${when}), then `:""}NOAA's`}}
+// The reef (or group) drawn nearest a screen point, within px; a group's number, to its right, counts too
+function reefAt(pt,px){
+ if(!REEFS||!MAP)return null;let best=null,bd=px;
+ for(const g of REEFS.marks){const p=MAP.latLngToContainerPoint([g.la,g.lo]),dx=pt.x-p.x,d=Math.hypot(g.rs.length>1&&dx>0?Math.max(0,dx-16):dx,pt.y-p.y);if(d<=bd){bd=d;best=g}}
+ return best}
+// A map tap: true if it was on a reef. Different reefs close together: zoom in. One reef, or one site's pieces: say what it is.
+function reefTap(pt){
+ const g=reefAt(pt,isPhoneLayout()?22:16);if(!g){if(REEFS&&REEFS.sel){REEFS.sel=null;REEFS.lay.draw()}return false}
+ const z=MAP.getZoom(),mz=Math.min(16,MAP.getMaxZoom()),zoomTo=()=>{const b=L.latLngBounds(g.rs.map(r=>[r.la,r.lo]));MAP.setView(b.getCenter(),Math.min(mz,Math.max(z+2,MAP.getBoundsZoom(b.pad(.3)))))};
+ if(g.rs.length>1&&new Set(g.rs.map(r=>r.site)).size>1&&z<mz){zoomTo();return true}
+ DEPTH_TAPN++;SSTTAP++;   // a slow answer to an earlier tap must not replace this card
+ // The group's symbol sits on its first reef, so that's the position given. An amber edge marks it in place of the tap dot.
+ const r=g.rs[0],many=g.rs.length>1,ll=L.latLng(r.la,r.lo),el=$("depthinfo"),fish=reefFish(r);
+ if(DEPTHPIN){DEPTHPIN.remove();DEPTHPIN=null}REEFS.sel=r;REEFS.lay.draw();
+ const line=[r.kind,r.depth!=null?`about ${r.depth} ft of water`:"depth not listed",r.nm?`${r.nm} nautical miles from ${r.where}`:r.where].filter(Boolean).join(" · ");
+ el.classList.remove("hint");
+ el.innerHTML=`<b class="dnow">${esc(many?reefTitle(g.rs):r.name)}</b><span class="dsrc">${esc(line)}</span>${!many&&r.made?`<span class="dsrc">${esc(r.made)}</span>`:""}
+  ${fish?`<span class="dsrc">Fish to expect${r.depth!=null?" this deep":""}: ${esc(fish)}. Check what's in season.</span>`:""}
+  <span class="dpos">${many?"The marked one: ":""}${esc(`${dm(r.la,"N","S")}, ${dm(r.lo,"E","W")} (${r.la.toFixed(5)}, ${r.lo.toFixed(5)})`)}</span>
+  <span class="reefbtns"><button type="button" class="t" id="reefcopy">Copy GPS</button>${many&&z<mz?`<button type="button" class="t" id="reefzoom">Zoom in to each</button>`:""}</span>
+  <span class="dsrc">From ${r.ldwf?"LDWF's":"NOAA's"} reef list. Reefs can shift or bury, so check your depth finder. Not for navigation.</span>`;
+ $("reefcopy").onclick=async e=>{const b=e.currentTarget,t=`${r.la.toFixed(5)}, ${r.lo.toFixed(5)}`;try{await navigator.clipboard.writeText(t);b.textContent="Copied"}catch(x){b.textContent="Couldn't copy: use the numbers above"}};
+ if($("reefzoom"))$("reefzoom").onclick=zoomTo;
+ saveMySpotForm(ll,r.depth);const nm=$("myspotname");if(nm)nm.value=r.name.slice(0,40);
+ return true}
 // Oyster bottom (LDWF's reef and cultch outlines, TNC reefs) and LDWF's public seed grounds, from habitat.json.
 // Polygons are [[ring, ...holes], ...] with [lat, lon] corners. Nothing here takes taps: it has its own pane under the
 // other layers, so rigs and ramps stay tappable, and a map tap says what's under it or how far the nearest is (habitatAt).
@@ -1955,7 +2045,7 @@ function mapInit(){
     if(ME)MAP.removeLayer(ME);ME=L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#2f8cff",fillOpacity:1}).addTo(MAP);
     MAP.setView(ll,Math.max(MAP.getZoom(),11));depthAt({lat:ll[0],lng:ll[1]})},
     ()=>{$("depthinfo").textContent="Couldn't get your location (permission off or no signal)."},{enableHighAccuracy:true,timeout:15000})};
-  MAP.on("click",e=>{const id=pinNear(e.containerPoint),ll=e.latlng;if(id)return MK[id].fire("click");if(rigTap(e.containerPoint))return;
+  MAP.on("click",e=>{const id=pinNear(e.containerPoint),ll=e.latlng;if(id)return MK[id].fire("click");if(rigTap(e.containerPoint)||reefTap(e.containerPoint))return;
    const d=Promise.resolve(depthAt(ll));sstTap(ll,d);breakTap(ll);d.catch(()=>{}).then(()=>{breakTap(ll);photoTap(ll)})});   // the break shows while the depth loads
   initOverlays();
   $("savemap").onclick=saveMapOffline;if($("delmap")){$("delmap").onclick=deleteSavedMaps;showSavedTiles()}

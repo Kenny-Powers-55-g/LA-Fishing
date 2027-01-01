@@ -9,7 +9,7 @@ const part = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); if (i <
 const c = { HAS_L: false, home: null, esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;") };
 vm.createContext(c);
 vm.runInContext(part(sc, "function milesJS", "\n") + part(sc, "const TOWNS=", "\n// The town picked") + "const homeTown=()=>home;" + part(app, "const dm=", "\n") +
-  part(app, "const RIG_AREA=", "// Oyster reefs (LDWF reefs") + ";this.api={rigName,rigTitle,rigMarks,rigRun,rigHTML,TOWNS};", c);
+  part(app, "const RIG_AREA=", "// Temperature breaks (ocean.json") + ";this.api={rigName,rigTitle,rigMarks,rigRun,rigHTML,TOWNS};", c);
 const A = c.api, title = n => A.rigTitle([0, 0, n]);
 
 is(title("SS 129 A-AUX"), "Ship Shoal 129 · A-AUX", "block and platform");

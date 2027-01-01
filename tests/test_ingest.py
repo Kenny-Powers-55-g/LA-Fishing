@@ -1112,6 +1112,13 @@ class FullRun(unittest.TestCase):
                 r = json.load(f)
             self.assertEqual(r["ldwf"], "2026-03-01")
             self.assertIn("South Timbalier 128", [x[2] for x in r["reefs"]])   # no longer hidden by an LDWF structure
+        # Missing LDWF depths come from NOAA's copy of the same site; a listed one and NOAA's 0 ft are left alone
+        rows = [[28.5, -90.0, "Grand Isle 9: #02 · LDWF nearshore reef"], [28.5, -90.0, "Grand Isle 9: #08 (50 ft) · LDWF nearshore reef"],
+                [29.0, -90.0, "Bird Island, Lake Pelto: Limestone · LDWF inshore reef"]]
+        places.reef_depths(rows, [{"properties": {"reefname": n, "waterdepthfeet": ft}, "geometry": {"type": "Point", "coordinates": [lo, la]}}
+                                  for n, ft, la, lo in (("Grand Isle 9", 43, 28.505, -90.0), ("Bird Island", 0, 29.0, -90.0), ("Other", 9, 29.005, -90.0))])
+        self.assertEqual([r[2] for r in rows], ["Grand Isle 9: #02 (43 ft) · LDWF nearshore reef",
+                         "Grand Isle 9: #08 (50 ft) · LDWF nearshore reef", "Bird Island, Lake Pelto: Limestone · LDWF inshore reef"])
         self.assertEqual(places.reef_key("St. Tammany Pier, Lake Pontchartrain: Bridge Rubble · LDWF inshore reef"),
                          places.reef_key("Saint Tammany Pier (7 ft)"))
 

@@ -565,8 +565,38 @@ def ldwf_reefs(path=LDWF_REEFS):
         if r.get("depth_ft"):
             label += f" ({r['depth_ft']} ft)"
         label += f" · LDWF {r.get('kind') or 'artificial'} reef"
-        out.append([round(r["lat"], 4), round(r["lon"], 4), label])
+        out.append([round(r["lat"], 5), round(r["lon"], 5), label])
     return out, d.get("generated")
+
+def reef_port_nm(path=LDWF_REEFS):
+    """LDWF's distance from port for each offshore reef site: {site name: nautical miles} ("82 nm - Venice")."""
+    out = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for r in json.load(f).get("reefs") or []:
+                m = re.match(r"(\d+)\s*nm\b", r.get("port") or "")
+                if m:
+                    out[r["name"]] = int(m[1])
+    except (OSError, ValueError, AttributeError):
+        pass
+    return out
+
+def reef_depths(ldwf, feats):
+    """LDWF's inshore and nearshore lists have no depths; take them from NOAA's older copy of the same site (the same
+    spot, or the same name within a mile). NOAA's 0 ft means not known. Adds " (43 ft)" to the labels in place."""
+    known = []
+    for f in feats:
+        p, ll = f.get("properties") or {}, point_of(f.get("geometry"))
+        d = p.get("waterdepthfeet")
+        if ll and isinstance(d, (int, float)) and d > 0:
+            known.append((ll[0], ll[1], reef_key(str(p.get("reefname") or "")), round(d)))
+    for r in ldwf:
+        if re.search(r"\(\d+ ft\) · ", r[2]):
+            continue
+        near = [(miles(r[0], r[1], a, b), d) for a, b, k, d in known if abs(a - r[0]) < .02 and abs(b - r[1]) < .02
+                and miles(r[0], r[1], a, b) <= (1 if k == reef_key(r[2]) else .05)]
+        if near:
+            r[2] = r[2].replace(" · LDWF", f" ({min(near)[1]} ft) · LDWF")
 
 def _reefs(now, reefs_path, stale, bbox=(-94.5, 26.4, -87.5, 30.6), ldwf_path=LDWF_REEFS):
     ldwf, ldwf_date = ldwf_reefs(ldwf_path)
@@ -584,7 +614,8 @@ def _reefs(now, reefs_path, stale, bbox=(-94.5, 26.4, -87.5, 30.6), ldwf_path=LD
         feats = arcgis_geojson(url, bbox=bbox if use_bbox else None)
         if not feats:
             continue
-        reefs = []
+        reefs, materials = [], []
+        reef_depths(ldwf, feats)
         for f in feats:
             p, ll = f.get("properties") or {}, point_of(f.get("geometry"))
             if not ll:
@@ -598,16 +629,24 @@ def _reefs(now, reefs_path, stale, bbox=(-94.5, 26.4, -87.5, 30.6), ldwf_path=LD
                 continue
             if any(miles(ll[0], ll[1], a, b) < REEF_SAME_NAME_MI for a, b, _ in by_name.get(reef_key(name), ())):
                 continue
-            reefs.append([round(ll[0], 4), round(ll[1], 4), name])
+            row = [round(ll[0], 5), round(ll[1], 5), name]
+            made = re.sub(r"\s+", " ", str(p.get("reefcomposition") or "")).strip()
+            if made:                                          # what it's built of: an index into "materials"
+                if made not in materials:
+                    materials.append(made)
+                row.append(materials.index(made))
+            reefs.append(row)
         with open(reefs_path, "w") as fh:
             json.dump({"generated": now.isoformat(), "ldwf": ldwf_date,
                        "source": (f"LDWF reef lists ({ldwf_date}) and " if ldwf else "") + label,
+                       "port_nm": reef_port_nm(ldwf_path) if ldwf else {}, "materials": materials,
                        "reefs": ldwf + reefs}, fh, separators=(",", ":"))
         log.info("reefs.json: %d LDWF structures, %d more from %s", len(ldwf), len(reefs), label)
         return
     if ldwf and not os.path.exists(reefs_path):
         with open(reefs_path, "w") as fh:
             json.dump({"generated": now.isoformat(), "ldwf": ldwf_date, "source": f"LDWF reef lists ({ldwf_date})",
+                       "port_nm": reef_port_nm(ldwf_path),
                        "reefs": ldwf}, fh, separators=(",", ":"))
         log.warning("reefs.json: only LDWF's lists (no other reef source answered)")
         return
