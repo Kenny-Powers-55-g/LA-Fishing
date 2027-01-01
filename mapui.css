@@ -67,6 +67,16 @@ html[data-theme="dark"] .bb-row{background:linear-gradient(170deg,#0d2a47,#081d3
 
 .basetiles{filter:var(--chart-filter)!important}
 #mapcard,#map{background:var(--chart-bg)!important}
+/* Nautical chart: enough colour left to tell the depth shades from land; at night, turned dark but still blue water, brown land */
+.basetiles.charttiles,.chart-key i{filter:saturate(.85)!important}
+@media (prefers-color-scheme: dark){html:not([data-theme="light"]) :is(.basetiles.charttiles,.chart-key i){filter:invert(.92) hue-rotate(180deg) saturate(.9)!important}}
+html[data-theme="dark"] :is(.basetiles.charttiles,.chart-key i){filter:invert(.92) hue-rotate(180deg) saturate(.9)!important}
+html.boat:not([data-theme="dark"]) :is(.basetiles.charttiles,.chart-key i){filter:none!important}
+.charttiles .leaflet-tile img{display:block;width:100%;height:100%}
+.chart-key{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}
+.chart-key>span{display:inline-flex;align-items:center}.chart-key>span>i:last-of-type{margin-right:6px}
+.chart-key i{width:16px;height:12px;outline:1px solid #7f8f9c}
+#map .leaflet-control.chart-say{pointer-events:none;max-width:190px;padding:8px 10px;border-radius:8px;background:var(--glass);color:var(--ink);font-size:var(--fs-caption);line-height:1.35}
 /* Satellite photos: shown as they are (the chart filter above would wash them out, or invert them in dark mode);
    only dimmed a little in dark mode. Dark blue where there are no photos (open Gulf). */
 .basetiles.sattiles{filter:none!important}

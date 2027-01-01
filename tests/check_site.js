@@ -43,6 +43,13 @@ const sw = read("sw.js");
 for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "site.css", "site.js", "forward.js"]) if (!sw.includes(`"${f}"`)) fail(`sw.js ASSETS lacks ${f}`);
 const wf = read(".github/workflows/update.yml");
 for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "site.css", "site.js", "forward.js", "favicon.svg", "apple-touch-icon.png"]) if (!wf.includes(f)) fail(`update.yml does not publish ${f}`);
+// The live nautical chart picture must cover exactly the map tile it replaces, from a host the page's policy allows
+{ const a = read("app.js"), i = a.indexOf("const CHART_LIVE="), f = new Function(a.slice(i, a.indexOf("const NoaaChart=", i)) + ";return chartLiveUrl")();
+  const n = 2 ** 13, lon = x => x / 20037508.342789244 * 180, lat = y => Math.atan(Math.sinh(y / 20037508.342789244 * Math.PI)) * 180 / Math.PI;
+  const u = new URL(f({ x: 2048, y: 3399, z: 13 }, true)), b = u.searchParams.get("bbox").split(",").map(Number);
+  const want = [2048 / n * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * 3400 / n))) * 180 / Math.PI, 2049 / n * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * 3399 / n))) * 180 / Math.PI];
+  if ([lon(b[0]), lat(b[1]), lon(b[2]), lat(b[3])].some((v, k) => Math.abs(v - want[k]) > 1e-6)) fail("live chart tile is not where the map tile is");
+  if (!/\.noaa\.gov$/.test(u.hostname) || !/img-src[^;]*https:\/\/\*\.noaa\.gov/.test(read("map.html"))) fail("live chart host is not allowed by map.html's policy"); }
 // The page and app.js carry the build id the deploy stamps into both
 if (!/<meta name="oc-build" content="__OC_BUILD__">/.test(read("map.html"))) fail("map.html lacks the oc-build stamp");
 if (!read("app.js").includes('OC_BUILD="__OC_BUILD__"')) fail("app.js lacks the OC_BUILD stamp");

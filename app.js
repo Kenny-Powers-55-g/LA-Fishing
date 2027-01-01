@@ -315,12 +315,53 @@ async function setSat(k){
  note.textContent=`No recent ${S.n.toLowerCase()} image covers the Louisiana coast right now (clouds or a satellite delay). Try again later.`;
 }
 // Base maps: street map, NOAA nautical chart (soundings and depth contours), NOAA depth shading.
-// The NOAA chart cache numbers its levels 2 below standard web zoom (its level 0 = web zoom 2),
-// so tiles are requested as tile/{z-2}/{y}/{x}.
+// The NOAA chart comes from two NOAA services. The ready-made tiles (getTileUrl, also the ones saved for offline) are
+// quick but blurry on a phone, and at some zooms lack soundings, buoys, even the Calcasieu ship channel. So each tile
+// shows that first, then is swapped for one drawn from the current charts at the screen's own sharpness.
+// The ready-made tiles number their levels 2 below standard web zoom (level 0 = web zoom 2): tile/{z-2}/{y}/{x}.
 // (guarded: if the map library didn't load, the rest of the page must still work)
 const HAS_L=typeof L!=="undefined";
-const NoaaChart=HAS_L&&L.TileLayer.extend({getTileUrl(c){
- return c.z<2?"":`https://gis.charttools.noaa.gov/arcgis/rest/services/MarineChart_Services/NOAACharts/MapServer/tile/${c.z-2}/${c.y}/${c.x}`}});
+const CHART_LIVE="https://gis.charttools.noaa.gov/arcgis/rest/services/MCS/NOAAChartDisplay/MapServer/exts/MaritimeChartService/MapServer/export";
+// NOAA leaves soundings out at some drawing scales; these sizes keep them at every zoom (odd zooms are drawn at a finer scale)
+function chartLiveUrl(c,sharp){const R=20037508.342789244,w=2*R/2**c.z,x=-R+c.x*w,y=R-c.y*w,odd=c.z%2,n=sharp?512:odd?352:256,dpi=sharp?(odd?140:192):96;
+ return`${CHART_LIVE}?bbox=${x},${y-w},${x+w},${y}&bboxSR=102100&imageSR=102100&size=${n},${n}&dpi=${dpi}&format=png8&transparent=true&f=image`}
+const NoaaChart=HAS_L&&L.TileLayer.extend({
+ getTileUrl(c){return c.z<2?"":`https://gis.charttools.noaa.gov/arcgis/rest/services/MarineChart_Services/NOAACharts/MapServer/tile/${c.z-2}/${c.y}/${c.x}`},
+ onAdd(m){this._wait=[];this._busy=0;this._missed=0;this._again=()=>this.retry();
+  this.on("tileunload",e=>this.drop(e.tile)).on("load moveend",()=>this.gaps());addEventListener("online",this._again);this._timer=setInterval(this._again,20000);
+  return L.TileLayer.prototype.onAdd.call(this,m)},
+ onRemove(m){removeEventListener("online",this._again);clearInterval(this._timer);this._wait=[];this.off("tileunload load moveend");this.cover(false);return L.TileLayer.prototype.onRemove.call(this,m)},
+ createTile(c,done){const el=document.createElement("div");el.complete=false;el.c=c;this.first(el,done);return el},
+ // One picture into a tile; gives up after ms. then(true) if it loaded
+ pic(el,url,ms,then){const im=new Image();im.alt="";let t=0;const end=ok=>{clearTimeout(t);im.onload=im.onerror=null;el.ims.delete(im);if(!ok)im.src="";then(ok,im)};
+  im.onload=()=>end(true);im.onerror=()=>end(false);(el.ims=el.ims||new Map()).set(im,end);t=setTimeout(()=>end(false),ms);im.src=url},
+ put(el,im){el.replaceChildren(im);el.bad=false;el.complete=true},
+ // The quick tile, or the live one if that fails, or the quick one again a little later
+ first(el,done){const c=el.c,sharp=(window.devicePixelRatio||1)>1.4,live=()=>c.z>6?chartLiveUrl(c,sharp):this.getTileUrl(c),
+   ok=(im,isLive)=>{this.put(el,im);done(null,el);if(!isLive)this.sharpen(el)},no=()=>{el.bad=true;el.complete=true;done(new Error("chart tile"),el);this.gaps()};
+  this.pic(el,this.getTileUrl(c),12000,(a,im)=>{if(el.gone)return;if(a)return ok(im);if(navigator.onLine===false)return no();
+   this.pic(el,live(),12000,(b,im)=>{if(el.gone)return;if(b)return ok(im,true);
+    setTimeout(()=>{if(!el.gone)this.pic(el,this.getTileUrl(c),12000,(d,im)=>{if(!el.gone)d?ok(im):no()})},2000)})})},
+ sharpen(el){if(el.c.z<7||(navigator.connection&&navigator.connection.saveData))return;
+  setTimeout(()=>{if(el.gone)return;this._wait.push(el);this.next()},400)},   // not while the map is still being flicked about
+ next(){while(this._busy<6&&this._wait.length){const o=this._map&&this._map.project(this._map.getCenter(),this._tileZoom).divideBy(256),far=e=>Math.hypot(e.c.x+.5-o.x,e.c.y+.5-o.y);
+   if(o)this._wait.sort((a,b)=>far(b)-far(a));   // the middle of the screen first
+   const el=this._wait.pop();if(el.gone||!this._map||el.c.z!==this._tileZoom)continue;
+   if(navigator.onLine===false||Date.now()<this._missed)continue;
+   this._busy++;this.pic(el,chartLiveUrl(el.c,(window.devicePixelRatio||1)>1.4),15000,(ok,im)=>{this._busy--;
+    if(!el.gone){if(ok){this.put(el,im);this._fails=0}else if((this._fails=(this._fails||0)+1)>3){this._missed=Date.now()+6e4;this._fails=0}}   // the live service is down: leave it alone for a minute
+    this.next()})}},
+ drop(el){el.gone=true;for(const end of[...(el.ims||new Map()).values()])end(false)},
+ retry(){if(!this._map)return;for(const t of Object.values(this._tiles))if(t.el.bad&&!t.el.trying){const el=t.el;el.trying=true;this.first(el,()=>{el.trying=false;this.gaps()})}},
+ // Tiles that couldn't be had: our marsh map shows through the holes, and the map says so
+ gaps(){const m=this._map;if(!m)return;const b=m.getPixelBounds(),S=L.point(256,256);   // only the ones on screen count
+  this.cover(Object.values(this._tiles).some(t=>t.current&&t.el.bad&&b.overlaps(L.bounds(t.coords.scaleBy(S),t.coords.scaleBy(S).add(S)))))},
+ cover(on){const m=this._map;if(on===!!this._under||!m)return;
+  if(!on){m.removeLayer(this._under);m.removeControl(this._say);this._under=this._say=null;$("basenote").innerHTML=BASES.chart.note+BASES.chart.key;return}
+  const tx=navigator.onLine===false?"No signal, and this part of the chart isn't saved. Showing the marsh map here.":"NOAA's chart isn't loading here. Showing the marsh map until it does.";
+  this._under=BASES.marsh.mk().addTo(m);this._under.bringToBack();$("basenote").textContent=tx;
+  this._say=L.control({position:"topleft"});this._say.onAdd=()=>{const d=L.DomUtil.create("div","chart-say");d.setAttribute("role","status");d.textContent=tx;setTimeout(()=>d.remove(),9000);return d};this._say.addTo(m)}   // then it gets out of the way of the pins; the Layers panel keeps the note
+});
 // NOAA NCEI bathymetry (ETOPO 2022 plus high-resolution coastal surveys) as colored shaded relief
 const MERC=20037508.342789244;
 const NceiShade=HAS_L&&L.TileLayer.extend({getTileUrl(c){
@@ -384,8 +425,9 @@ const BASES={
  marsh:{mk:()=>new MarshLayer({minZoom:4,maxZoom:16,className:"marshtiles",attribution:"Land cover: USGS NLCD 2021. Roads: US Census"}),max:16,
    note:"OceanCast's own map of the marsh, from USGS land cover (2021). Marsh washes out and ponds open up, so it can differ from what you find. Not for navigation."},
  street:{mk:()=>L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxNativeZoom:12,maxZoom:14,className:"basetiles",attribution:"© OpenStreetMap contributors"}),max:14,note:""},
- chart:{mk:()=>new NoaaChart("",{minZoom:2,maxZoom:16,maxNativeZoom:16,className:"basetiles",attribution:"NOAA Office of Coast Survey"}),max:16,
-   note:"NOAA nautical chart with soundings and depth contours. Zoom in to read the soundings. Not for navigation."},
+ chart:{mk:()=>new NoaaChart("",{minZoom:2,maxZoom:16,maxNativeZoom:16,className:"basetiles charttiles",attribution:"NOAA Office of Coast Survey"}),max:16,
+   note:"NOAA's nautical chart. Numbers in the water are depths in feet at low tide; zoom in for more of them. Many marsh and bay depths are decades old, so go slow. Not for navigation.",
+   key:`<span class="chart-key"><span><i style="background:#aecde1"></i><i style="background:#d2dbee"></i><i style="background:#dceaf8"></i><i style="background:#fdfdfd"></i>Shallow to deep</span><span><i style="background:#d5dac9"></i>Marsh or flats, can be dry at low tide</span><span><i style="background:#f4e8c1"></i>Land</span></span>`},
  shade:{mk:()=>new NceiShade("",{maxZoom:14,className:"basetiles",attribution:"NOAA NCEI DEM Global Mosaic"}),max:14,
    note:"Seafloor depth shading from NOAA NCEI: deeper water is darker blue. Shows the shelf edge, canyons and lumps; tap the map for a depth reading."},
  // USGS National Map orthoimagery (USDA NAIP aerial photos, about 1 m): public domain, no key. Covers land and the
@@ -402,9 +444,9 @@ function setBase(k){
  BASELAYER=B.mk();let errs=0,loads=0;
  // Warn only if nothing loads: some layers (satellite photos far offshore) have no tile for parts of the map
  BASELAYER.on("tileload",()=>{loads++});
- BASELAYER.on("tileerror",()=>{if(++errs===6&&!loads)$("basenote").textContent="This map layer isn't loading right now. Try another one."});
+ BASELAYER.on("tileerror",()=>{if(++errs===6&&!loads&&!B.key)$("basenote").textContent="This map layer isn't loading right now. Try another one."});
  BASELAYER.addTo(MAP);BASELAYER.bringToBack();marshLabels(k==="marsh");MAP.setMaxZoom(B.max);
- $("basenote").textContent=B.note;
+ $("basenote").textContent=B.note;if(B.key)$("basenote").insertAdjacentHTML("beforeend",B.key);
  if(OVLAYER.depth&&OVLAYER.depth.regs)OVLAYER.depth.layer.eachLayer(l=>l.redraw&&l.redraw());   // depth is drawn opaque on the satellite photo
  try{localStorage.setItem("la-fish-mapbase",k)}catch(e){}
 }
