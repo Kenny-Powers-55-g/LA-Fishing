@@ -39,7 +39,7 @@ def parse(path, kind):
     return rows
 
 # Reefs announced after the lists were printed (LDWF's map sheet for each, with the buoy position)
-EXTRA = [{"name": "MC-148 Reef (Mississippi Canyon 148)", "kind": "offshore", "port": "Venice", "depth_ft": None,
+EXTRA = [{"name": "MC-148 Reef (Mississippi Canyon 148)", "kind": "offshore", "port": "Venice", "depth_ft": 451,
           "structure": "buoy", "lat": round(28 + 47.646 / 60, 5), "lon": round(-(89 + 10.527 / 60), 5)}]
 
 def main(when, *paths):

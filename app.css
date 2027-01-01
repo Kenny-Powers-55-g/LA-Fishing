@@ -107,6 +107,9 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 #depthinfo .dpos{opacity:.75;margin-top:2px}
 #depthinfo .dmore{margin:2px 0}
 #depthinfo .dmore summary{cursor:pointer;font-weight:600;min-height:24px;line-height:24px}
+#depthinfo .reefbtns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+#depthinfo .reefbtns button{min-height:36px}
+#depthinfo:has(.reefbtns) :is(button,input){background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.35)}   /* the box is navy in both themes */
 #depthinfo .myspotform input{flex:1 1 90px;min-width:0;min-height:36px}   /* the name and the button on one line */
 #depthinfo .myspotform button{min-height:36px}
 .lyr-new{font-size:var(--fs-caption);color:var(--mu);margin-left:4px;text-transform:uppercase;letter-spacing:.04em}
