@@ -84,6 +84,23 @@ Status: **used** = in the model now; **checked** = read or tested, not used (rea
 | Navionics/Garmin, Humminbird LakeMaster, Standard Mapping, Fishing Hot Spots lake charts | checked, not used | Proprietary contours; not to be used. |
 | NOAA relative sea level trends (tidesandcurrents.noaa.gov/sltrends; `USStationsLinearSeaLevelTrends.pdf`) | used (check only) | Explains why CPRA's 2015-19 surveys read 2-3 ft deeper than the 1897-1934 NOAA soundings charts still print: Grand Isle 9.17 mm/yr (about 2.5 ft since 1934), New Canal 6.2 mm/yr. Where CPRA overlaps modern NOAA surveys they agree within about 0.7 ft, so CPRA is used as is. |
 
+## Bank access, closures and ramps (checked Jan 1 2027; page only, none of these feed the scores)
+
+Used for the `ACCESS` table in scoring.js and `EXTRA_RAMPS` in oc_ingest/places.py. State park and LDWF pages refuse
+scripted downloads, so those facts were read from search results, not the pages themselves.
+
+| Source | Status | What it gave us / where it's used |
+|---|---|---|
+| Greater Lafourche Port Commission, portfourchon.com/our-environment/outdoor-recreation | used | Fourchon Beach is closed to the public until a new bridge and beach repairs are done. The Irvin P. Melancon launch is public and free. |
+| Houma 2026 Adventure Guide (explorehouma.com PDF) | used | Bank fishing: Island Road piers (pac), Boudreaux and Robinson canals (cocodrie), Falgout Canal Road and LA 57 (dulac). |
+| LDWF 2026 regulations and WMA / refuge pages | used | Elmer's Island hours and foot access; Price Lake Road (Rockefeller) closed Dec 1 to Mar 1. |
+| Louisiana State Parks pages (Cypremort Point, Fairview-Riverside, Chicot, Lake Bruin, Lake Claiborne, Lake D'Arbonne, Jimmie Davis, Lake Bistineau, Poverty Point, North Toledo Bend) | used | Piers and shoreline fishing. |
+| Parish and city pages: Calcasieu (calcasieu.gov), St. Tammany, Jefferson (visitjeffersonparish.com), Lafourche, Pointe Coupee, Shreveport, Oil City, Benton, Bussey Brake | used | Public piers: lakecharles, pont, tchefuncte, leeville, barat, falseriver, crosslake, caddo, cypressbayou, bussey. |
+| howsyourriver.com and boatrampfinder.com ramp listings (relaying Louisiana Oil Spill Coordinator's Office and USGS lists) | used | Positions of three ramps OpenStreetMap lacks: Irvin P. Melancon (Port Fourchon), Leeville, Joe's Landing (Lafitte). |
+| Cameron jetty fishing pier | checked | Closed since 2019, no sign of reopening: not offered as bank access. |
+| swimpass.app, yachtway.com, snoflo.org ramp positions (Madisonville, Delacroix, Jean Lafitte) | checked | Single unofficial listings that disagree with each other or are mislabelled: not used. |
+| Kincaid, Indian Creek, Lake Fausse Pointe, Rigolets, Chef, Maurepas, Lafitte, Henderson, Providence, Ouachita, Golden Meadow, Port Fourchon bank access | checked | Nothing official confirms public bank fishing: left unmarked. |
+
 ## Published studies (used for ranges and weights)
 
 Farrell et al. 2014 (mahi; northwest Atlantic, not the Gulf); Hoolihan et al. 2014 (yellowfin depth/temperature);

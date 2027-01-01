@@ -10,7 +10,7 @@ const DIR = process.env.SNAPSHOT_DIR || process.cwd();
 const KEEP = 3;
 const RUN = "/2";   // change this when the scores saved here change without a new MODEL_UPDATED (2: scored with all the map's data, Dec 31 2026)
 
-const loadScoring = () => require("./scoring")(["SP", "score", "MODEL_UPDATED", "setCommunity", "bestWindowFor", "winTxt", "LV_TXT", "setFC", "setDATA"]);
+const loadScoring = () => require("./scoring")(["SP", "score", "MODEL_UPDATED", "setCommunity", "bestWindowFor", "winTxt", "LV_TXT", "setFC", "setDATA", "fitsYou"]);
 
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")); } catch (e) { return d; } };
 const CT = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
@@ -36,13 +36,14 @@ function main() {
   }
   // The landing page's example card: the best public spot for each of the fish most people come for,
   // best first. (Ranking every fish together put the same lightly-modelled fish on top every day.)
+  // Surf beaches, and places that are shut, are left out like they are in the app for someone with a small boat.
   // The card shows the visitor's own fish if they picked one in the app, otherwise the first entry.
   const FEATURED = ["redfish", "trout", "flounder", "sheepshead", "drum", "bass", "crappie"];
   const board = [];
   for (const k of FEATURED.filter(f => api.SP[f])) {
     let top = null;
     for (const spot of latest.spots) {
-      if (spot.user) continue;
+      if (spot.user || !api.fitsYou(spot, now)) continue;
       let r; try { r = api.score(k, spot, now); } catch (e) { continue; }
       if (!r || r.gate || typeof r.total !== "number" || (r.coverage != null && r.coverage < 0.65)) continue;
       if (!top || r.total > top.score) top = { k, id: spot.id, name: spot.name, fish: api.SP[k].name, score: Math.round(r.total), reason: r.reason || "", spot };
@@ -52,8 +53,6 @@ function main() {
       let w = null; try { w = api.bestWindowFor(top.spot, k, 36); } catch (e) {}
       // The boat verdict has its own row on the card, so the time doesn't repeat it
       if (w) { top.best = api.winTxt(w).replace(/, [^,]* for your boat$/, ""); if (w.lv != null) top.boat = api.LV_TXT[w.lv]; }
-      // Surf beaches are fished from the sand, so the card says so instead of giving a boat verdict
-      if (/\(surf\)/i.test(top.name)) { top.shore = true; delete top.boat; }
       delete top.spot; board.push(top);
     }
   }

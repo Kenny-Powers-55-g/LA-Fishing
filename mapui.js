@@ -2,11 +2,11 @@
 // Runs after the page's main script and works through its globals (sp, sel, DATA, MAP, MK, SP,
 // pick, showPanel, openPicker, renderBestBets, ...). Adds:
 //   - header tabs (Map / My catches / Friends) and a More menu (desktop)
-//   - the fish and area switcher in the "Right now" console
+//   - the Fish, From and Boat buttons over the answer
 //   - Best now / Saved / Near me tabs over the spot cards, and "See all N spots"
 //   - one floating panel on the left: the answer and spot list, or a spot, the full list, catches or friends
 //     (with Back, a pager and a full-page mode)
-//   - pin treatment: 8-step colours, the top 3 ringed and named, only the 10 best numbered
+//   - pin treatment: 8-step colours, the pick and its backups ringed and named, only the 10 best numbered
 //   - a one-time tip, and a "?" score key with the map tools
 (() => {
   "use strict";
@@ -21,10 +21,11 @@
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
   const fishName = () => (SP[sp] && SP[sp].name) || "";
   const spotOf = id => DATA && DATA.spots && DATA.spots.find(x => x.id === id);
-  // Spots in ranked order, for the pager: the day picked in the day strip, or now
-  const rankIds = () => typeof BBDAY === "string" && BBDAY !== "now" && typeof bbRank === "function"
-    ? bbRank(setupFish(), getArea(), BBDAY).map(o => o.x.id)
-    : [...document.querySelectorAll("#ranks .rank[data-id]")].map(r => r.dataset.id);
+  // Spots in ranked order, for the pager and "All N": the plan's list (near home, suits the boat, for the chosen day),
+  // or every spot when the full list was opened to all of Louisiana
+  const rankIds = () => typeof RANK_STATE !== "undefined" && RANK_STATE
+    ? [...document.querySelectorAll("#ranks .rank[data-id]")].map(r => r.dataset.id)
+    : !DATA ? [] : bbRank(UI.panel ? sp : setupFish(), getArea(), BBDAY).map(o => o.x.id);
   const UI = { panel: null, full: false, seg: "best", pos: null, posErr: "" };
   const MILES = (a, b, c, d) => { const R = 3958.8, t = Math.PI / 180, x = Math.sin((c - a) * t / 2) ** 2 + Math.cos(a * t) * Math.cos(c * t) * Math.sin((d - b) * t / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
   B.classList.add("nvb", "nv-calm");
@@ -73,27 +74,32 @@
     BBALL = false; setSpecies(k); renderBestBets();
   }
   function pickFish() { UI.fromSwitch = true; B.classList.add("nv-fishopen"); openPicker(); }
-  function pickArea() { openSetup(); try { SU.step = 2; drawSetup(); } catch (e) {} }
   const _ss = setSpecies;
   window.setSpecies = function (k) {
     if (UI.fromSwitch) { UI.fromSwitch = false; const mf = getMyFish(); if (SP[k] && mf.length && mf[0] !== k) setMyFish([k, ...mf.filter(x => x !== k)].slice(0, 12)); BBALL = false; const r = _ss.apply(this, arguments); renderBestBets(); return r; }
     return _ss.apply(this, arguments);
   };
+  function toggleAsk(k) { if (ASK && ASK.step === k) { ASK = null; renderBestBets(); } else askStart(k); }
   function drawPick() {
     const bb = $("bestbets"); if (!bb) return;
     let box = bb.querySelector(".nv-pick");
     if (!box) {
-      box = mk("div", "nv-pick"); box.setAttribute("role", "group"); box.setAttribute("aria-label", "Fish and area");
-      box.innerHTML = '<div class="nv-pr"><button type="button" class="nv-pb nv-pf"></button><button type="button" class="nv-pb nv-pa"></button></div><div class="nv-qf"></div>';
-      box.querySelector(".nv-pf").onclick = pickFish; box.querySelector(".nv-pa").onclick = pickArea;
+      box = mk("div", "nv-pick"); box.setAttribute("role", "group"); box.setAttribute("aria-label", "Your plan: fish, where from, and boat");
+      box.innerHTML = '<div class="nv-pr"><button type="button" class="nv-pb nv-pf"></button><button type="button" class="nv-pb nv-pa"></button><button type="button" class="nv-pb nv-pt3"></button></div><div class="nv-qf"></div>';
+      box.querySelector(".nv-pf").onclick = pickFish;
+      box.querySelector(".nv-pa").onclick = () => toggleAsk("home"); box.querySelector(".nv-pt3").onclick = () => toggleAsk("boat");
       box.querySelector(".nv-qf").onclick = e => { const b = e.target.closest("[data-fish]"); if (b) switchFish(b.dataset.fish); };
       bb.prepend(box);
     }
-    const f = bbFish(), a = typeof AREAS !== "undefined" && AREAS.find(x => x.k === getArea());
-    const fn = (SP[f] && SP[f].name) || "", an = a ? a.n : "All areas";
-    const pf = box.querySelector(".nv-pf"), pa = box.querySelector(".nv-pa");
-    pf.innerHTML = `<span class="nv-pl">Fish</span><b>${esc(fn)}</b><span class="nv-car" aria-hidden="true">▾</span>`; pf.setAttribute("aria-label", `Fish: ${fn}. Change fish`);
-    pa.innerHTML = `<span class="nv-pl">Area</span><b>${esc(an)}</b><span class="nv-car" aria-hidden="true">▾</span>`; pa.setAttribute("aria-label", `Area: ${an}. Change area`);
+    // While the questions are being asked there's one thing to do, so the bar waits
+    box.hidden = !!(ASK && ASK.all);
+    const SHORT = { sw: "Southwest", acadiana: "Vermilion", terr: "Terrebonne", nola: "New Orleans", delta: "Plaquemines", north: "North lakes", offshore: "Offshore" };
+    const f = bbFish(), ar = getArea(), t = homeTown(), none = boat() === "none";
+    const fill = (cls, l, v, say) => { const b = box.querySelector(cls), h = `<span class="nv-pl">${l}</span><b>${esc(v)}</b><span class="nv-car" aria-hidden="true">▾</span>`; if (b.dataset.v !== v) { b.innerHTML = h; b.dataset.v = v; b.setAttribute("aria-label", `${say}: ${v}. Change`); } };
+    fill(".nv-pf", "Fish", (SP[f] && SP[f].name) || "", "Fish");
+    fill(".nv-pa", "From", ar && t && areaOf(t) === ar ? t.n : SHORT[ar] || "Anywhere", "Launching from");
+    fill(".nv-pt3", "Boat", none ? "No boat" : { small: "Under 25", mid: "25–35 ft", large: "35 ft +" }[boat()] || "Under 25", "Boat");
+    [[".nv-pa", "home"], [".nv-pt3", "boat"]].forEach(([c, k]) => box.querySelector(c).setAttribute("aria-expanded", !!(ASK && !ASK.all && ASK.step === k)));
     const quick = [...new Set([...getMyFish(), ...(typeof getRecent === "function" ? getRecent() : [])])].filter(k => k !== f && SP[k]).slice(0, 4);
     box.querySelector(".nv-qf").innerHTML = quick.map(k => `<button type="button" data-fish="${esc(k)}">${esc(SP[k].name)}</button>`).join("");
     box.querySelector(".nv-qf").hidden = !quick.length;
@@ -104,22 +110,7 @@
     const ans = document.querySelector("#bbanswer .bb-ans");
     // fish and area: a clear switcher at the top of the panel, with one-tap chips for the fish used most
     drawPick();
-    // big score and the readout grid (the grid shows when the console is expanded)
-    if (ans && !ans.querySelector(".rd-sc")) {
-      const v = parseInt(ans.querySelector(".score") && ans.querySelector(".score").textContent, 10);
-      if (!isNaN(v)) { const sc = mk("span", "rd-sc"); sc.textContent = v; sc.setAttribute("aria-hidden", "true"); paint(sc, v); ans.prepend(sc); }
-      const notes = [...ans.querySelectorAll(":scope > .note")], win = (notes[0] && notes[0].textContent || "").replace(/^Best window:\s*/, "");
-      const go = ans.querySelector(".ww-b"), why = ((document.querySelector(`.bb-row[data-id="${CSS.escape(ans.dataset.id || "")}"] .bb-t .note`) || {}).textContent || "").split(" · ")[0];
-      const dl = mk("dl", "rd-grid");
-      [["Best window", win || "–"], ["Boat", go ? go.textContent : "–"], ["Why", why || "–"]].forEach(([k, x]) => { const d = mk("div", "", "<dt></dt><dd></dd>"); d.firstChild.textContent = k; d.lastChild.textContent = x; dl.appendChild(d); });
-      notes.forEach(n => n.remove()); ans.appendChild(dl);
-    }
-    const ba = $("bbanswer");
-    if (ba && !ba.querySelector(".nv-exp")) {
-      const x = btn("nv-exp", '<span aria-hidden="true">▾</span>', "Show more"); x.setAttribute("aria-expanded", ba.classList.contains("nv-more"));
-      x.onclick = () => { const o = ba.classList.toggle("nv-more"); x.setAttribute("aria-expanded", o); x.setAttribute("aria-label", o ? "Show less" : "Show more"); };
-      ba.appendChild(x);
-    }
+    const sc = ans && ans.querySelector(".rd-sc"); if (sc) paint(sc, parseInt(sc.textContent, 10));
     // day bars
     document.querySelectorAll("#bbdays .bb-day").forEach(d => { const v = parseInt(d.querySelector("b") && d.querySelector("b").textContent, 10); if (!isNaN(v)) { d.style.setProperty("--v", v); paint(d, v); } });
     // cards: one short reason, the gauge colour, the selected one outlined
@@ -141,8 +132,8 @@
     }
     const nowWord = (typeof BBDAY !== "string" || BBDAY === "now") && !(typeof nowState === "function" && nowState().old) ? "Best now" : "Best";
     const seg1 = document.querySelector('.nv-seg [data-seg="best"]'); if (seg1 && seg1.textContent !== nowWord) seg1.textContent = nowWord;
-    const n = rankIds().length || (DATA && DATA.spots ? DATA.spots.filter(x => !x.user).length : 0);
-    const all = document.querySelector(".nv-all"); if (all) { all.innerHTML = `All ${n} <span aria-hidden="true">→</span>`; all.setAttribute("aria-label", `See all ${n} spots`); }
+    const n = rankIds().length;
+    const all = document.querySelector(".nv-all"); if (all) { all.innerHTML = `All ${n} <span aria-hidden="true">→</span>`; all.setAttribute("aria-label", `See all ${n} spots`); all.hidden = !n; }
     filterSeg();
     tip();
   }
@@ -193,11 +184,13 @@
     const ps = [];
     for (const id in MK) { const el = MK[id] && MK[id]._icon; if (!el || !el.classList.contains("pin") || el.classList.contains("wpin") || el.classList.contains("na")) continue;
       const v = parseInt(el.firstElementChild && el.firstElementChild.textContent, 10); if (!isNaN(v)) ps.push({ id, el, v, m: MK[id] }); }
-    ps.sort((a, b) => b.v - a.v); const best = ps.length ? ps[0].v : 0;
+    // The ringed pins are the plan's pick and its backups, not simply the three highest scores in the state
+    const planned = typeof PLAN === "object" && PLAN.fish === sp, plan = planned ? PLAN.ids : [], rk = p => { const i = plan.indexOf(p.id); return i < 0 ? 9 : i; };
+    ps.sort((a, b) => rk(a) - rk(b) || b.v - a.v); const best = Math.max(0, ...ps.map(p => p.v));
     const zoomedIn = typeof MAP === "object" && MAP && MAP.getZoom() >= PIN_ZOOM;
     if (MAP && !MAP._nvZoom) { MAP._nvZoom = 1; MAP.on("zoomend", () => { if (!pinQ) pinQ = requestAnimationFrame(tagScores); }); }
     ps.forEach((p, i) => {
-      const top = i < 3, cl = p.el.classList;
+      const top = planned ? plan.includes(p.id) : i < 3, cl = p.el.classList;
       if (cl.contains("p-best") !== top) cl.toggle("p-best", top);
       // Zoomed out, only the leaders keep a number; zoomed in, every pin shows its score (pins that would
       // overlap still shrink to dots, see declutterPins in map.html)
@@ -304,7 +297,7 @@
       actions(); radarNear(spotOf(sel));
       if (!phone()) { const i = rankIds().indexOf(sel); $("panel-fish").prepend(head(`<span class="nv-k">${esc(($("bbtitle") || {}).textContent || "Best spots now")}</span>${fishBtn()}`, i >= 0 ? `${i + 1} of ${n}` : "")); }
       jumps();
-    } else if (k === "list") $("panel-fish").prepend(head(`<b>All ${n} spots</b><span class="nv-k">Best first · ${fishBtn()}</span>`));
+    } else if (k === "list") $("panel-fish").prepend(head(`<b>${RANK_STATE ? "All of Louisiana" : `All ${n} spots`}</b><span class="nv-k">Best first · ${fishBtn()}</span>`));
     else if (k === "log") $("panel-log").prepend(head('<b>My catches</b><span class="nv-k">Your log, on top of the map</span>'));
     else if (k === "friends") $("panel-friends").prepend(head('<b>Friends</b><span class="nv-k">Shared spots and catches</span>'));
     document.querySelectorAll("#bblist .bb-row").forEach(r => r.classList.toggle("nv-sel", k === "spot" && r.dataset.id === sel));
@@ -375,8 +368,8 @@
   function dismissTip() { if (!tipEl || tipEl === true) return; tipEl.remove(); tipEl = true; store("oc-nvtip", "1"); }
   const mc = $("mapcard");
   if (mc && !mc.querySelector(".hud")) {
-    const h = mk("div", "hud", '<span class="lab">Score</span><span class="ramp"></span><span class="ring"></span><span class="lab">Top 3</span>');
-    h.id = "nvkey"; h.setAttribute("role", "note"); h.setAttribute("aria-label", "Score key: pin colours run from pale (0) to deep green (90 and up); the top 3 spots have an amber ring");
+    const h = mk("div", "hud", '<span class="lab">Score</span><span class="ramp"></span><span class="ring"></span><span class="lab">Your pick</span>');
+    h.id = "nvkey"; h.setAttribute("role", "note"); h.setAttribute("aria-label", "Score key: pin colours run from pale (0) to deep green (90 and up); the spots with an amber ring are your pick and its backups");
     [0, 35, 55, 65, 75, 80, 85, 90].forEach(v => { const i = mk("i"); i.textContent = v; paint(i, v); h.querySelector(".ramp").appendChild(i); });
     mc.appendChild(h);
   }

@@ -307,23 +307,50 @@ def _launches(now, path, stale, cache):
         cache.pop("launches_tried", None)
         return
 
-def nearest_launches(results, path=LAUNCHES, max_mi=15):
-    """Give each inshore spot its nearest public launch (within max_mi), for the spot page."""
+# Public ramps OpenStreetMap doesn't have, each listed by a state or federal agency (sources in research/SOURCES.md)
+EXTRA_RAMPS = [[29.11503, -90.19116, "Irvin P. Melancon public boat launch", "free"],
+               [29.24730, -90.21011, "Leeville public boat launch", "free"],
+               [29.68504, -90.10170, "Joe's Landing", ""]]
+RIVER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "river.json")
+
+def river_ring(path=RIVER):
+    """The Mississippi below Baton Rouge as one polygon of [lat, lon], or []."""
+    try:
+        with open(path) as f:
+            return (json.load(f).get("rings") or [[]])[0]
+    except (OSError, ValueError):
+        return []
+
+def across_river(ring, a, b):
+    """True when the straight line between two (lat, lon) points crosses the whole river, bank to bank."""
+    if len(ring) < 4:
+        return False
+    def side(p, q, r):
+        return (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1])
+    n = sum(1 for i in range(len(ring)) if side(a, b, ring[i - 1]) * side(a, b, ring[i]) < 0
+            and side(ring[i - 1], ring[i], a) * side(ring[i - 1], ring[i], b) < 0)
+    return n >= 2
+
+def nearest_launches(results, path=LAUNCHES, max_mi=15, river=RIVER):
+    """Give each inshore spot its nearest public launch (within max_mi) on its own side of the Mississippi."""
     try:
         with open(path) as f:
             ramps = json.load(f).get("launches") or []
     except (OSError, ValueError):
         return
+    ramps = ramps + [x for x in EXTRA_RAMPS if not any(miles(x[0], x[1], r[0], r[1]) < 0.5 for r in ramps)]   # unless it has since been added
     ramps = [x for x in ramps if not NOT_PUBLIC.search(str(x[2]))]      # also cleans an older weekly file
+    ring = river_ring(river)
     for r in results:
         if r.get("zone") == "offshore" or r.get("lat") is None:
             continue
         near = sorted((miles(r["lat"], r["lon"], la, lo), la, lo, nm, nt) for la, lo, nm, nt in ramps)
+        near = [x for x in near if x[0] <= max_mi and not across_river(ring, (r["lat"], r["lon"]), (x[1], x[2]))]
         best = near[0] if near else None
         named = next((x for x in near if x[3] != UNNAMED), None)
         if best and named and best[3] == UNNAMED and named[0] <= best[0] + NAMED_EXTRA_MI:
             best = named                                              # "Bayou Rigaud launch" beats "Boat launch" a mile closer
-        if best and best[0] <= max_mi:
+        if best:
             r["launch"] = {"name": best[3], "lat": best[1], "lon": best[2], "mi": round(best[0], 1), "note": best[4]}
 
 # ---------------------------------------------------------------- structure near each spot (spot card only)

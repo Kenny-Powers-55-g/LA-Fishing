@@ -16,7 +16,7 @@ function cleanAlert(a){if(!a||typeof a!=="object")return null;
 function getAlerts(){try{const a=JSON.parse(localStorage.getItem(AL_KEY)||"[]");return Array.isArray(a)?a.map(cleanAlert).filter(Boolean).slice(0,AL_MAX):[]}catch(e){return[]}}
 function saveAlerts(a){try{localStorage.setItem(AL_KEY,JSON.stringify(a.slice(0,AL_MAX)))}catch(e){}}
 function alertSpots(rule){if(!DATA)return[];const favs=getFavs();
- if(rule.where.startsWith("area:")){const k=rule.where.slice(5);return DATA.spots.filter(s=>!s.user&&inArea(s,k))}
+ if(rule.where.startsWith("area:")){const k=rule.where.slice(5);return DATA.spots.filter(s=>!s.user&&(s.zone==="offshore"?nearHome(s,k):inArea(s,k))&&fitsYou(s))}
  return rule.where==="mine"?DATA.spots.filter(s=>s.user||favs.includes(s.id)):DATA.spots.filter(s=>s.id===rule.where)}
 const whereTxt=rule=>rule.where.startsWith("area:")?"near "+((AREAS.find(a=>"area:"+a.k===rule.where)||{}).n||"your area"):rule.where==="mine"?"my spots":((DATA&&DATA.spots.find(s=>s.id===rule.where))||{}).name||"a spot that's no longer saved";
 const alertTxt=rule=>rule.type==="warn"?`Weather warnings for ${whereTxt(rule)}`:`${SP[rule.sp].name} ${rule.where.startsWith("area:")?"":"at "}${whereTxt(rule)} reaches ${rule.min}+${rule.days==="weekend"?" (Fri to Sun)":""}`;

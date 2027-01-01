@@ -1090,13 +1090,15 @@ function addMarker(s){
 // panel overlaps the bottom of the map, so leave room there.
 function startPoints(){
  const pool=DATA.spots.filter(s=>s.lat!=null&&!s.user),area=getArea();
- let pts=area?pool.filter(s=>areaOfC(s)===area):[];
+ // With a plan from a home area: the pick, its backups and the home town
+ if(area&&PLAN.fish===sp&&PLAN.ids.length){const H=homeTown(),pts=pool.filter(s=>PLAN.ids.includes(s.id)).map(s=>[s.lat,s.lon]);if(H&&areaOf(H)===area)pts.push([H.lat,H.lon]);if(pts.length>1)return pts}
+ let pts=area?pool.filter(s=>nearHome(s,area)&&(s.zone==="offshore")===(SP[sp].zone==="offshore")):[];
  if(pts.length<2){const top=pool.map(s=>({s,r:score(sp,s)})).filter(x=>!x.r.gate).sort((a,b)=>b.r.total-a.r.total).slice(0,8).map(x=>x.s);
   pts=top.length?top.filter(s=>milesJS(s.lat,s.lon,top[0].lat,top[0].lon)<=80):[];         // the best spot and the good ones near it
   if(pts.length===1){const n=pool.filter(s=>s!==pts[0]&&milesJS(s.lat,s.lon,pts[0].lat,pts[0].lon)<=25);if(n.length)pts=pts.concat(n)}}
  if(pts.length<2)pts=pool;
  return pts.map(s=>[s.lat,s.lon])}
-function fitStart(){if(!MAP||!DATA)return;try{MAP.fitBounds(startPoints(),{paddingTopLeft:[30,40],paddingBottomRight:[30,isPhoneLayout()?70:30],maxZoom:10})}catch(e){}}
+function fitStart(){if(!MAP||!DATA)return;try{MAP.fitBounds(startPoints(),{paddingTopLeft:[30,40],paddingBottomRight:isPhoneLayout()?[125,70]:[30,30],maxZoom:10})}catch(e){}}
 function mapInit(){
  if(typeof L==="undefined"||MAP){if(typeof L==="undefined")$("mapcard").hidden=true;return}
  try{MAP=L.map("map",{scrollWheelZoom:false,tapTolerance:15,touchZoom:true,dragging:true});
@@ -1244,7 +1246,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-structmap]
  if(document.body.classList.contains("nomap"))setMapHidden(false);
  if(isPhoneLayout())setMapFull(true);else{const m=$("mapcard");if(m&&m.scrollIntoView)m.scrollIntoView({behavior:"smooth",block:"start"})}
  if(MAP)MAP.setView([+b.dataset.lat,+b.dataset.lon],Math.max(MAP.getZoom(),12))});
-let RANK_ALL=false,NA_OPEN=false;
+let RANK_STATE=false,RANK_ALL=false,NA_OPEN=false;
 // ---- Full-screen map (phones and tablets) ----
 const isPhoneLayout=()=>innerWidth<900;
 // ---- Back gesture: one history entry per open layer (full map, spot page, layers sheet, settings menu), so
@@ -1477,9 +1479,8 @@ function renderHealth(){
   (weak.length?`<table><tr><th>Spot</th><th>Data</th><th>Missing now</th></tr>${weak.map(s=>`<tr><td>${esc(s.name)}</td><td>${Math.round((s.quality.completeness||0)*100)}%</td><td>${s.quality.missing.map(m=>esc(MISSL[m]||m)).join(", ")}</td></tr>`).join("")}</table>`:"")+
   `<p class="note">Missing readings are left out of the score, which lowers its confidence. Data updates every hour; a daily check reports broken sources on GitHub.</p>`;
 }
-const SU_FISH=["redfish","trout","flounder","drum","sheepshead","bass","crappie","mahi"];
 const SETUP_KEY="oc-setup",AREA_KEY="oc-area";
-let DAILY=null,SU={step:1,fish:"redfish",area:null,more:false};
+let DAILY=null;
 function isSetupDone(){try{return localStorage.getItem(SETUP_KEY)==="1"}catch(e){return true}}
 function getArea(){let a="";try{a=localStorage.getItem(AREA_KEY)||""}catch(e){}return AREAS.some(x=>x.k===a)?a:null}
 function setupFish(){const f=getMyFish()[0];return f&&SP[f]?f:(SP[sp]?sp:"redfish")}
@@ -1490,13 +1491,13 @@ function nogoNow(x){if(boat()==="none")return false;
 function bestCandidates(fish,area,n){
  const tropNo=DATA&&DATA.tropical&&DATA.tropical.rank>=4,out=[];
  for(const x of DATA.spots){
-  if(x.user||!inArea(x,area)||(tropNo&&x.zone==="offshore"))continue;
+  if(x.user||!nearHome(x,area)||!fitsYou(x)||(tropNo&&x.zone==="offshore"))continue;
   const q=score(fish,x);
   if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65)||nogoNow(x))continue;
   out.push({x,v:q.total,reason:q.reason||""})}
  // Within about 2 points, the nearer spot first (measured from the chosen launch area): a 92 a mile away
  // beats a 93 fifty miles away. The score shown doesn't change.
- const A=AREAS.find(a=>a.k===area),near=x=>A&&A.lat!=null&&x.lat!=null?2*(1-Math.min(milesJS(A.lat,A.lon,x.lat,x.lon),60)/60):0;
+ const A=homeOf(area),near=x=>A&&x.lat!=null?2*(1-Math.min(milesJS(A.lat,A.lon,x.lat,x.lon),60)/60):0;
  for(const o of out)o.rank=o.v+near(o.x);
  out.sort((a,b)=>b.rank-a.rank);return out.slice(0,n)}
 function windowTxt(x,fish){const w=bestWindowFor(x,fish);return w?winTxt(w):""}
@@ -1516,7 +1517,7 @@ function bbDays(){
  return out}
 // The day strip shows every day's best score, which means scoring the whole week. The chosen day comes first; the other
 // days are worked out just after, one at a time, so a tap answers straight away.
-const bbKey=(fish,area,day)=>[fish,area,day,day==="now"?Math.floor(Date.now()/6e4):""].join("|");
+const bbKey=(fish,area,day)=>[fish,area,(homeTown()||{}).k,day,day==="now"?Math.floor(Date.now()/6e4):""].join("|");
 let BB_FILL=0;
 function bbFill(fish,area,keys){clearTimeout(BB_FILL);BB_FILL=setTimeout(()=>{
  const k=keys.find(k=>!memo().lists.has(bbKey(fish,area,k)));if(k==null){renderBestBets();return}
@@ -1527,14 +1528,14 @@ function bbRank(fish,area,day){
  // Every day's list is kept (the day strip shows them all). "Now" is redone each minute, like the spot page's score.
  const lists=memo().lists,key=bbKey(fish,area,day);
  if(lists.has(key))return lists.get(key);
- const A=AREAS.find(a=>a.k===area),tropNo=DATA.tropical&&DATA.tropical.rank>=4,out=[];
+ const A=homeOf(area),at=day==="now"?Date.now():ctKeyStart(day)+12*36e5,tropNo=DATA.tropical&&DATA.tropical.rank>=4,out=[];
  for(const x of DATA.spots){
-  if(x.user||!inArea(x,area)||(tropNo&&x.zone==="offshore"))continue;
-  const mi=A&&A.lat!=null&&x.lat!=null?milesJS(A.lat,A.lon,x.lat,x.lon):null;let o=null;
+  if(x.user||!nearHome(x,area)||!fitsYou(x,at)||(tropNo&&x.zone==="offshore"))continue;
+  const mi=A&&x.lat!=null?milesJS(A.lat,A.lon,x.lat,x.lon):null;let o=null;
   if(day==="now"){const q=score(fish,x);if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65))continue;
-   const B=boatNow(x,condFor(x)),w=FC?bestWindowFor(x,fish):null;o={x,v:q.total,reason:q.reason||"",lv:B&&!B.wait?B.lv:null,why:B&&B.why||"",win:w?winTxt(w):"",wlv:w&&!w.safe?w.lv:null}}
+   const B=boatNow(x,condFor(x)),w=FC?bestWindowFor(x,fish):null;o={x,v:q.total,reason:q.reason||"",lv:B&&!B.wait?B.lv:null,why:B&&B.why||"",win:w?winTxt(w):"",wlv:w&&!w.safe?w.lv:null,w}}
   else{const w=dayScore(x,fish,day);if(!w)continue;
-   o={x,v:w.v,reason:"",lv:w.lv,why:w.safe?"":"wind or waves over your boat's limit all day",win:winTxt(w,false)}}
+   o={x,v:w.v,reason:"",lv:w.lv,why:w.safe?"":"wind or waves over your boat's limit all day",win:winTxt(w,false),w}}
   o.mi=mi;o.rank=o.v+(mi==null?0:2*(1-Math.min(mi,60)/60));out.push(o)}
  out.sort((a,b)=>b.rank-a.rank);lists.set(key,out);return out}
 // One spot's forecast for a day picked in the day strip: its best 3-hour window (as in bbRank), or null.
@@ -1552,17 +1553,8 @@ const thenChip=(lv,txt)=>lv==null||boat()==="none"?"":` <span class="ww-b l${lv}
 // After setup: one tap to be told when this fish turns on in this area (shown in the app; no permission asked).
 // Later, once the person has something worth keeping, an iPhone tip to put the site on the Home Screen
 // (iPhones only allow notifications and keep a site's data reliably for Home Screen apps).
-// Ready for the setup card: a few spots opened this visit, two minutes in, or a second day of visits
-let SETUP_TIMER=false;const SETUP_AFTER_MS=120e3;
-function setupReady(){if(isSetupDone())return false;let views=0,days=0,later=0;
- try{views=+(sessionStorage.getItem("oc-views")||0);days=(JSON.parse(localStorage.getItem("oc-days")||"[]")||[]).length;later=+localStorage.getItem("oc-setup-later")||0}catch(e){}
- return Date.now()>later&&(SETUP_TIMER||views>=3||days>=2)}
-function offerHTML(fish,area){let st=null,a2=null,welcomed=true;try{st=localStorage.getItem("oc-alertoffer");a2=+localStorage.getItem("oc-a2hs-until")||0;welcomed=localStorage.getItem("oc-welcomed")==="1"}catch(e){}
- // First visit straight to the map (a shared link, the installed app): one line on what the numbers mean
- if(!welcomed&&!isSetupDone()&&!setupReady())return`<p><b>New here?</b> Each number is a 0–100 bite score for ${esc(SP[fish].name.toLowerCase())} at that spot right now, from live tide, wind and water readings. Tap a spot to see why and when to go.</p>
-  <div class="bb-offer-b"><button type="button" class="t on" data-welcome="ok">Got it</button><button type="button" class="t" data-welcome="how">How scores work</button></div>`;
- if(setupReady())return`<p><b>Make OceanCast yours.</b> Pick the fish you're after and where you launch, and Today will put the best spots near you first. It takes about 30 seconds.</p>
-  <div class="bb-offer-b"><button type="button" class="t on" data-setup="go">Pick my fish and area</button><button type="button" class="t" data-setup="later">Not now</button></div>`;
+function offerHTML(fish,area){let st=null,a2=null;try{st=localStorage.getItem("oc-alertoffer");a2=+localStorage.getItem("oc-a2hs-until")||0}catch(e){}
+ if(ASK)return"";
  const A=AREAS.find(x=>x.k===area);
  if(st==="show"&&A&&!getAlerts().length)return`<p><b>Want a heads-up when ${esc(SP[fish].name.toLowerCase())} turn on near ${esc(A.n)}?</b> ${pushAvail()==="off"?"OceanCast sends a notification":"It shows at the top of Today"} when a spot there reaches 75 or better.</p>
   <div class="bb-offer-b"><button type="button" class="t on" data-offer="yes">Turn on alert</button><button type="button" class="t" data-offer="no">No thanks</button></div>`;
@@ -1573,10 +1565,6 @@ function offerHTML(fish,area){let st=null,a2=null,welcomed=true;try{st=localStor
   <details class="a2hs"><summary>Show me how</summary><ol><li>Tap the Share button <span aria-hidden="true">(the square with an arrow)</span>. Don't see it? Tap ••• first, then Share.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol></details>
   <div class="bb-offer-b"><button type="button" class="t" data-a2hs="later">Not now</button></div>`;
  return""}
-document.addEventListener("click",e=>{const w=e.target.closest("[data-welcome]");if(!w)return;ocEvent("welcome:"+w.dataset.welcome);
- try{localStorage.setItem("oc-welcomed","1")}catch(x){}if(w.dataset.welcome==="how"&&typeof openHow==="function")openHow();renderBestBets()});
-document.addEventListener("click",e=>{const su=e.target.closest("[data-setup]");if(!su)return;ocEvent("setup:card-"+su.dataset.setup);
- if(su.dataset.setup==="go")openSetup();else{try{localStorage.setItem("oc-setup-later",String(Date.now()+3*864e5))}catch(x){}SETUP_TIMER=false;renderBestBets()}});
 document.addEventListener("click",e=>{const o=e.target.closest("[data-offer]"),l=e.target.closest("[data-a2hs]");if(!o&&!l)return;
  if(l){try{localStorage.setItem("oc-a2hs-until",String(Date.now()+30*864e5))}catch(x){}renderBestBets();return}
  try{localStorage.setItem("oc-alertoffer","done")}catch(x){}
@@ -1587,9 +1575,34 @@ document.addEventListener("click",e=>{const o=e.target.closest("[data-offer]"),l
  renderBestBets()});
 // Count the days someone visits (for the Home Screen tip)
 try{const d=new Date().toDateString(),a=JSON.parse(localStorage.getItem("oc-days")||"[]")||[];if(!a.includes(d)){a.push(d);localStorage.setItem("oc-days",JSON.stringify(a.slice(-5)))}}catch(e){}
+// The spots on the plan (the pick, then its backups), so the map rings the same ones
+let PLAN={key:"",fish:"",ids:[]};
+// When to be there. Every 3 hours scoring about the same is a steady day: say that, and point to the lightest wind.
+function planWhen(o,day){const w=o.w;if(!w)return null;
+ const h=t=>new Date(t).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric"}),d=day!=="now"?"":ctDay(w.from)===ctDay(Date.now())?"Today ":"Tomorrow ";
+ const sp3=(a,b)=>{const[x,m]=h(a).split(" "),[y,n]=h(b).split(" ");return m===n?`${x}–${y} ${n}`:`${h(a)}–${h(b)}`};
+ if(!w.steady)return{t:`${d}${sp3(w.from,w.to)}`,n:"best 3 hours"};
+ const c=calmHours(o.x,w.steady.from,w.steady.to);
+ return{t:`${d}${sp3(w.steady.from,w.steady.to)}`,n:"about the same all day"+(c?`, lightest wind ${sp3(c,c+3*36e5)}`:"")}}
+// The start of the calmest 3 hours between two times, when it's at least 3 mph calmer than the windiest; else null
+function calmHours(s,from,to){const f=FC&&FC.spots&&FC.spots[s.id];if(!f||!f.wind)return null;
+ const S=seaSeries(f),t0=Date.parse(f.start);let lo=null,hi=-1;
+ for(let i=0;i+2<S.n;i++){const t=t0+i*36e5;if(t<from||t+3*36e5>to)continue;const w=S.wind.slice(i,i+3);if(w.some(v=>v==null))continue;
+  const a=(w[0]+w[1]+w[2])/3;if(!lo||a<lo.a)lo={a,t};if(a>hi)hi=a}
+ return lo&&hi-lo.a>=3?lo.t:null}
+// The forecast wind over the plan's hours: "wind 8 to 12 mph, gusts 18"
+function windSpan(s,w){const f=FC&&FC.spots&&FC.spots[s.id];if(!f||!f.wind||!w)return"";
+ const S=seaSeries(f),t0=Date.parse(f.start),a=(w.steady||w).from,b=(w.steady||w).to,W=[],G=[];
+ for(let i=0;i<S.n;i++){const t=t0+i*36e5;if(t<a||t>=b)continue;if(S.wind[i]!=null)W.push(S.wind[i]);if(S.gust[i]!=null)G.push(S.gust[i])}
+ if(!W.length)return"";const lo=wspd(Math.min(...W)),hi=wspd(Math.max(...W)),g=G.length?Math.max(...G):0;
+ return`wind ${lo===hi?lo:`${lo} to ${hi}`} ${windUnit()}${g>=Math.max(...W)+5?`, gusts ${wspd(g)}`:""}`}
+function rampHTML(s){const L=s.launch;if(!L||!L.name)return`<span class="note">We don't know of a public ramp within 15 miles.</span>`;
+ const n=/^boat (launch|ramps?)$/i.test(L.name)?"":esc(L.name),mi=L.mi<1?"under a mile":`${Math.round(L.mi)} mi`;
+ // Our ramp list has gaps, so a far one is called the nearest we know of, not the ramp for this spot
+ return`${L.mi>6?`<span class="note">Nearest we know of:</span> ${n||"public ramp"}, ${mi} away. <span class="note">There may be a closer one.</span>`:`${n||"Public ramp"} <span class="note">${mi} from the spot</span>`} <a href="https://www.google.com/maps/dir/?api=1&destination=${(+L.lat).toFixed(5)},${(+L.lon).toFixed(5)}" target="_blank" rel="noopener">Directions</a>`}
 function renderBestBets(){
+ drawAsk();
  const c=$("bestbets");if(!c||!DATA||!DATA.spots)return;
- {const of=$("bboffer");if(of){const h=offerHTML(setupFish(),getArea());of.hidden=!h;if(h&&of.dataset.h!==h){of.innerHTML=h;of.dataset.h=h}}}
  const fish=setupFish(),area=getArea(),a=AREAS.find(x=>x.k===area),days=bbDays();
  if(!days.some(d=>d.k===BBDAY))BBDAY="now";
  const day=days.find(d=>d.k===BBDAY),all=bbRank(fish,area,BBDAY),NS=BBDAY==="now"?nowState(fish):null;
@@ -1604,25 +1617,34 @@ function renderBestBets(){
  bbDaysEdges(dd,true);
  const ok=all.filter(o=>o.lv==null||o.lv>=1),rough=all.filter(o=>o.lv===0);
  const goNow=o=>o.lv==null||o.lv===2,pick=ok.find(o=>goNow(o)&&o.wlv==null)||ok.find(goNow)||ok[0];
- // The answer, in one line
- const ans=$("bbanswer");
+ // The answer: one spot, a time, the boat and water checks, how to get on the water, and two backups
+ const ans=$("bbanswer"),from=area?homeName(area):"",bs=esc(BOAT_SHORT[boat()]||"boat");
+ PLAN={key:bbKey(fish,area,BBDAY),fish,ids:[]};
  if(pick){const dn=NS?NS.old?`Last readings, ${readDay()} (${ageTxt(dataAge())})`:NS.dark?"Right now, after dark":"Right now":day.n==="Today"?"Today":new Date(day.t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"});
+  const W=planWhen(pick,BBDAY),H2O=waterFor(pick.x,BBDAY),none=boat()==="none",wind=NS?pick.why:windSpan(pick.x,pick.w);
+  // Backups: the next two you could go to. Otherwise the next two on the list.
+  const rest=ok.filter(o=>o!==pick),back=[...rest.filter(goNow),...rest.filter(o=>!goNow(o))].slice(0,2);
+  PLAN.ids=[pick,...back].map(o=>o.x.id);
+  // Spots within 2 points of the pick are a tie, near enough: say so rather than let the order look exact
+  const ties=rest.filter(o=>Math.abs(o.v-pick.v)<=2).length;
+  // The top score was passed over for being rough for your boat: say so, so the higher number isn't a puzzle
+  const top=ok[0],why=top!==pick&&top.v>pick.v?top.lv===1?`caution for a ${bs}${NS&&!NS.old?" now":""}`:top.wlv!=null?`${LV_TXT[top.wlv].toLowerCase()} for a ${bs} in its best hours`:"":"";
+  const line=(k,v)=>v?`<div><dt>${k}</dt><dd>${v}</dd></div>`:"";
   ans.hidden=false;ans.dataset.s=SCN(pick.v);
-  ans.innerHTML=`<p class="bb-kick">${esc(dn)} · ${esc(SP[fish].name)}${a?` near ${esc(a.n)}`:""}</p>
-   <button type="button" class="bb-ans" data-id="${esc(pick.x.id)}" data-k="${esc(fish)}"><b class="bb-hl">${lab(pick.v)}. Try ${esc(pick.x.name)}${pick.win&&BBDAY!=="now"?`, ${esc(pick.win)}`:""}.</b>
-   <span class="bb-meta"><span class="score" data-s="${SCN(pick.v)}">${pick.v} ${lab(pick.v)}</span>${boatChip(pick.lv,false,NS)}${pick.lv!=null&&boat()!=="none"?`<span class="note">for a ${esc(BOAT_SHORT[boat()]||"boat")}</span>`:""}${pick.mi!=null?`<span class="note">· ${Math.round(pick.mi)} mi</span>`:""}</span>
-   ${BBDAY==="now"&&pick.win?`<span class="note">Best window: ${esc(winPlain(pick.win))}${thenChip(pick.wlv)}</span>`:""}</button>`}
- else ans.hidden=true;
- // Spots within 2 points of the pick are a tie, near enough: say so rather than let the order look exact
- const ties=pick?ok.filter(o=>o!==pick&&Math.abs(o.v-pick.v)<=2).length:0;
- if(ties)ans.insertAdjacentHTML("beforeend",`<p class="note bb-tie">${ties} other spot${ties===1?" scores":"s score"} about the same.</p>`);
- // The top score was passed over for being rough for your boat: say so, so the higher number above isn't a puzzle
- const top=ok[0],bs=esc(BOAT_SHORT[boat()]||"boat");
- if(pick&&top&&top!==pick&&top.v>pick.v){
-  const why=top.lv===1?`caution for a ${bs}${NS&&!NS.old?" now":""}`:top.wlv!=null?`${LV_TXT[top.wlv].toLowerCase()} for a ${bs} in its best hours`:"";
-  if(why)ans.insertAdjacentHTML("beforeend",`<button type="button" class="bb-alt" data-id="${esc(top.x.id)}" data-k="${esc(fish)}">Top score: <b>${top.v}</b> at ${esc(top.x.name)}, but ${why} <span aria-hidden="true">›</span></button>`)}
+  ans.innerHTML=`<p class="bb-kick">${esc(dn)} · ${esc(SP[fish].name)}${from?` · ${homeOf(area)===homeTown()&&homeTown()?"from":"near"} ${esc(from)}`:""}</p>
+   <button type="button" class="bb-ans" data-id="${esc(pick.x.id)}" data-k="${esc(fish)}"><span class="rd-sc">${pick.v}</span><span class="bb-at"><b class="bb-hl">${esc(pick.x.name)}</b>
+    <span class="bb-sub">${lab(pick.v)}${pick.mi!=null&&homeTown()?` · ${Math.round(pick.mi)} mi from ${esc(from)}`:""}</span></span></button>
+   <dl class="bb-plan">${line("When",W&&`<b>${esc(W.t)}</b>${pick.wlv!=null?thenChip(pick.wlv):""}${W.n?` <span class="note">${esc(W.n)}</span>`:""}`)}
+    ${none?line("Wind",wind&&esc(wind.replace(/^wind /,""))):line("Boat",pick.lv==null?FC_WAIT?"Checking the wind…":"":`${boatChip(pick.lv,true,NS)} <span class="note">${esc(wind?wind+" · "+(BOAT_SHORT[boat()]||"boat"):"for a "+(BOAT_SHORT[boat()]||"boat"))}</span>`)}
+    ${line("Water",H2O&&`<b class="h2o l${H2O.lv}">${esc(H2O.label)}</b> <span class="note">${esc(H2O.txt)}</span>`)}
+    ${none?line("Fish from",esc((ACCESS[pick.x.id]||{}).bank||"")+` <span class="note">Check it's open before you go.</span>`):pick.x.zone==="offshore"?"":line("Ramp",rampHTML(pick.x))}</dl>
+   ${back.length?`<div class="bb-back"><p>${back.length>1?"Backups":"Backup"}</p>${back.map(o=>`<button type="button" class="bb-alt" data-id="${esc(o.x.id)}" data-k="${esc(fish)}"><b class="score" data-s="${SCN(o.v)}">${o.v}</b><span>${esc(o.x.name)}${o.lv!=null&&o.lv<2&&!none?` <span class="note">${esc(NS?lvNow(o.lv,NS):LV_TXT[o.lv])}</span>`:""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>`:""}
+   ${ties>2?`<p class="note bb-tie">${ties} spots score about the same as this one, so go by distance and what you know.</p>`:""}
+   ${why?`<button type="button" class="bb-alt bb-rough" data-id="${esc(top.x.id)}" data-k="${esc(fish)}"><b class="score" data-s="${SCN(top.v)}">${top.v}</b><span>${esc(top.x.name)} scores higher, but ${why}</span><span aria-hidden="true">›</span></button>`:""}`}
+ else{ans.hidden=true;ans.innerHTML=""}
+ {const of=$("bboffer");if(of){const h=PLAN.ids.length?offerHTML(setupFish(),getArea()):"";of.hidden=!h;if(h&&of.dataset.h!==h){of.innerHTML=h;of.dataset.h=h}}}
  $("bbtitle").textContent=NS?NS.old?"Best spots at the last readings":"Best spots now":`Best spots ${day.n==="Today"?"today":new Date(day.t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"})}`;
- $("bbsub").textContent=`${SP[fish].name} · ${a?a.n:"all launch areas"}${BBDAY==="now"?"":" · each spot's best 3 hours that day"}${ctOther()?" · Louisiana time":""}`;
+ $("bbsub").textContent=`${SP[fish].name} · ${from?"near "+from:"all of Louisiana"}${BBDAY==="now"?"":" · each spot's best 3 hours that day"}${ctOther()?" · Louisiana time":""}`;
  const row=o=>{const d=BBDAY==="now"?trendOf(o.x,fish,o.v):null;
   return`<li><button type="button" class="bb-row" data-id="${esc(o.x.id)}" data-k="${esc(fish)}">
    <span class="score bb-sc" data-s="${SCN(o.v)}">${o.v}</span>
@@ -1642,105 +1664,115 @@ function bbEmptyHTML(fish,area,a,all,days,dayTop){
  const when=BBDAY==="now"?nowState(fish).old?"in the last readings":"right now":"that day",bn=BOAT_SHORT[boat()]||"boat";
  const ahead=days.filter(d=>d.k!=="now"&&d.k!==BBDAY&&dayTop[d.k]).sort((x,y)=>dayTop[y.k].v-dayTop[x.k].v)[0];
  const dayBtn=ahead?` <button type="button" class="linkbtn" data-bbday="${esc(ahead.k)}">See ${esc(ahead.n==="Today"?"today":ahead.n)} (best ${dayTop[ahead.k].v})</button>`:"";
- const off=a&&a.zone==="offshore";
- if(all.length)return`Every ${off?"offshore spot":`spot${a?` near ${esc(a.n)}`:""}`} is too rough for your ${esc(bn)} ${when}; they're in the list below.${dayBtn}`;
+ const off=a&&a.zone==="offshore",hn=area?homeName(area):"",none=boat()==="none";
+ if(all.length)return`Every ${off?"offshore spot":`spot${hn?` near ${esc(hn)}`:""}`} is too rough for your ${esc(bn)} ${when}; they're in the list below.${dayBtn}`;
+ // No boat, and no bank or pier we know of near home for this fish: the closest ones that do have it
+ if(none&&SP[fish].zone!=="offshore"){const H=homeOf(area),bank=bbRank(fish,null,BBDAY).filter(o=>!o.x.user).map(o=>({...o,d:H?milesJS(H.lat,H.lon,o.x.lat,o.x.lon):0})).sort((x,y)=>x.d-y.d).slice(0,3);
+  if(bank.length)return`We don't know of a public bank or pier${hn?` near ${esc(hn)}`:""} for ${esc(SP[fish].name.toLowerCase())} ${when}. ${H?"The closest ones:":"Try:"} ${bank.map(o=>`<button type="button" class="t bb-alt" data-id="${esc(o.x.id)}" data-k="${esc(fish)}">${esc(o.x.name)}${H?`, ${Math.round(o.d)} mi`:""} <b class="score" data-s="${SCN(o.v)}">${o.v}</b></button>`).join(" ")}`}
  // No scores at all: the fish doesn't live in these waters, is closed, or the readings are missing
- const zone=SP[fish].zone||"inshore",wrong=a&&DATA.spots.some(x=>!x.user&&inArea(x,area))&&DATA.spots.filter(x=>!x.user&&inArea(x,area)).every(x=>(x.zone||"inshore")!==zone);
+ const zone=SP[fish].zone||"inshore",wrong=a&&DATA.spots.some(x=>!x.user&&nearHome(x,area))&&DATA.spots.filter(x=>!x.user&&nearHome(x,area)).every(x=>(x.zone||"inshore")!==zone);
  // Other fish that score here now, the area's own kind first (offshore fish for Offshore)
  const fits=k=>off?SP[k].zone==="offshore":SP[k].zone!=="offshore";
  const alt=Object.keys(SP).filter(k=>k!==fish).map(k=>{const t=bestCandidates(k,area,1)[0];return t?{k,v:t.v,f:fits(k)}:null}).filter(Boolean).sort((x,y)=>(y.f-x.f)||(y.v-x.v)).slice(0,3);
- const why=wrong?`${esc(SP[fish].name)} ${zone==="offshore"?"are caught offshore":"live inshore"}, but ${off?"the Offshore area":esc(a.n)} only has ${zone==="offshore"?"inshore":"offshore"} spots.`
-  :`No spots have enough data for ${esc(SP[fish].name.toLowerCase())}${a?` near ${esc(a.n)}`:""} ${when}.`;
+ const why=wrong?`${esc(SP[fish].name)} ${zone==="offshore"?"are caught offshore":"live inshore"}, but ${off?"the Offshore area":esc(hn)} only has ${zone==="offshore"?"inshore":"offshore"} spots.`
+  :`No spots have enough data for ${esc(SP[fish].name.toLowerCase())}${hn?` near ${esc(hn)}`:""} ${when}.`;
  const fishBtns=alt.length?` Try: ${alt.map(o=>`<button type="button" class="t bb-alt" data-bbfish="${esc(o.k)}">${esc(SP[o.k].name)} <b class="score" data-s="${SCN(o.v)}">${o.v}</b></button>`).join(" ")}`:"";
  return why+(fishBtns||" Try another fish or area.")+(wrong?"":dayBtn)}
 // The day chips scroll sideways on phones: fade whichever edge has more days past it
 function bbDaysEdges(dd,toSel){if(!dd)return;
  if(toSel){const on=dd.querySelector(".bb-day.on");if(on&&(on.offsetLeft<dd.scrollLeft||on.offsetLeft+on.offsetWidth>dd.scrollLeft+dd.clientWidth))dd.scrollLeft=on.offsetLeft-8}
  const more=dd.scrollWidth>dd.clientWidth+2;dd.classList.toggle("more-l",more&&dd.scrollLeft>2);dd.classList.toggle("more-r",more&&dd.scrollLeft+dd.clientWidth<dd.scrollWidth-2)}
-function drawSetup(){
- const d=$("setupdlg");if(!d)return;
- document.querySelectorAll("#setupdlg .su-step").forEach(x=>x.hidden=+x.dataset.step!==SU.step);
- $("suprog").innerHTML=["Fish","Where and boat"].map((t,i)=>`<li class="${i+1<SU.step?"done":i+1===SU.step?"cur":""}"${i+1===SU.step?' aria-current="step"':""}><span class="su-n">${i+1}</span>${t}</li>`).join("");
- const keys=SU.more?Object.keys(SP):SU_FISH.filter(k=>SP[k]);
- $("sufish").innerHTML=keys.map(k=>{const g=(SP_GROUPS.find(x=>x[0]===spGroup(k))||[])[1]||"";
-  return`<button type="button" class="su-opt" role="radio" aria-checked="${k===SU.fish}" data-fish="${k}"><span class="su-mark" aria-hidden="true"></span><span class="su-name">${esc(SP[k].name)}</span><span class="su-grp">${esc(g)}</span></button>`}).join("");
- $("sumore").textContent=SU.more?"Show fewer fish":"Show all fish";
- $("suareas").innerHTML=AREAS.map(a=>`<button type="button" class="su-opt su-opt-area" role="radio" aria-checked="${a.k===SU.area}" data-area="${a.k}"><span class="su-mark" aria-hidden="true"></span><span class="su-name">${esc(a.n)}</span><span class="su-grp">${esc(a.sub)}</span></button>`).join("");
- $("suboats").innerHTML=Object.entries({small:"Under 25 ft",mid:"25–35 ft",large:"35 ft +",none:"No boat"}).map(([k,n])=>`<button type="button" class="su-chip" role="radio" aria-checked="${k===boat()}" data-boat="${k}">${n}</button>`).join("");
- $("suback").hidden=SU.step===1;$("sunext").hidden=SU.step===2;$("sugo").hidden=SU.step!==2;
- if(SU.step===3){
-  const list=bestCandidates(SU.fish,SU.area,3),a=AREAS.find(x=>x.k===SU.area);
-  $("suresub").textContent=`${SP[SU.fish].name} · ${a?a.n:"all launch areas"}`;
-  $("sures").innerHTML=list.map(({x,v,reason})=>{const w=windowTxt(x,SU.fish);
-   return`<li><button type="button" class="su-row" data-id="${esc(x.id)}"><span class="su-sc" style="color:${col(v)}">${v}</span><span class="su-txt"><b>${esc(x.name)}</b><span class="note">${esc(reason||lab(v))}${w?` · best ${esc(w)}`:""}</span></span></button></li>`}).join("");
-  $("sunores").hidden=list.length>0;
- }
-}
-function openSetup(){
- const d=$("setupdlg");if(!d)return;
- SU={step:1,fish:setupFish(),area:getArea(),more:false};
- const w=$("welcome");if(w)w.hidden=true;
- $("sulocmsg").textContent="";drawSetup();if(!d.open)d.showModal()}
-// go: save the choices. chosen: a spot tapped in the "Top spots today" list, which opens that spot's page
-// (on phones); without one, the map opens on the new area.
-function finishSetup(go,chosen){
- ocEvent("setup:"+(go?"done":"skipped"));if(go&&SU.area)ocEvent("area:"+SU.area);
- try{localStorage.setItem(SETUP_KEY,"1");localStorage.setItem("oc-myfish-asked","1");localStorage.setItem("oc-welcomed","1")}catch(e){}
- const d=$("setupdlg");if(d&&d.open)d.close();
- if(!go)return;
- try{localStorage.setItem(AREA_KEY,SU.area||"")}catch(e){}
- setMyFish([SU.fish]);sp=SU.fish;
- setMapFilter({min:0,water:"all",mine:false});
- document.querySelectorAll('#overlays input[data-ov]:checked').forEach(c=>{c.checked=false;setOverlay(c.dataset.ov,false)});
- document.querySelectorAll('#overlays [data-sat]').forEach(c=>c.checked=false);
- try{localStorage.removeItem(SAT_KEY)}catch(e){}setSat("");
- moreCount();setMoreOpen(false,true);
- const top=bestCandidates(SU.fish,SU.area,1)[0];
- if(chosen&&DATA.spots.some(x=>x.id===chosen))sel=chosen;else if(top)sel=top.x.id;
- fitStart();
- if(chosen){pick();if(!isPhoneLayout()){const dt=$("detail");if(dt&&dt.scrollIntoView)dt.scrollIntoView({behavior:"smooth",block:"start"})}return}
- render();if(top)pick(true);
- // End on the answer (Today), not the map; offer one alert for this fish and area
- try{if(SU.area&&!getAlerts().length&&!localStorage.getItem("oc-alertoffer"))localStorage.setItem("oc-alertoffer","show")}catch(e){}
- renderBestBets();const bb=$("bestbets");if(bb&&bb.scrollIntoView)bb.scrollIntoView({behavior:"smooth",block:"start"});
-}
+// ---- The four questions: fish (already picked), where from, what you fish from, which day ----
+// Asked once, in place at the top of Today, each answer one tap. The Fish, From and Boat buttons open one on its own.
+let ASK=null;   // {step, all: asking everything, msg, q}
+const ASK_STEPS=["home","boat","day"];
+const askStart=(step,all)=>{ASK={step:step||"home",all:!!all,msg:"",q:""};renderBestBets();const a=$("ask"),sh=$("main");
+ if(a){const h=a.querySelector("h3");if(h)h.focus({preventScroll:true});a.scrollIntoView({block:"nearest"})}};
+function askTowns(q){return TOWNS.filter(t=>findIn(t.n,q)).slice(0,5)}
+function drawAsk(){const el=$("ask");if(!el)return;if(!ASK){if(!el.hidden){el.hidden=true;el.innerHTML="";el.dataset.h=""}return}
+ const A=ASK,i=ASK_STEPS.indexOf(A.step),opt=(attr,n,sub,on)=>`<button type="button" class="ask-o${on?" on":""}" ${attr}><b>${esc(n)}</b>${sub?`<span>${esc(sub)}</span>`:""}</button>`;
+ const area=getArea(),town=homeTown(),b0=(()=>{try{return localStorage.getItem("boat")}catch(e){return null}})();let q="",body="";
+ if(A.step==="home"){q="Where do you launch from?";
+  body=`<div class="ask-find"><input id="askq" type="search" placeholder="Type your town" aria-label="Your town" autocomplete="off" enterkeyhint="search" value="${esc(A.q)}"><button type="button" class="t" data-askloc>Use my location</button></div><div id="asktowns"></div><p class="note ask-msg" role="status">${esc(A.msg)}</p>
+  <div class="ask-g">${AREAS.filter(a=>!a.zone||a.k===area).map(a=>opt(`data-askarea="${a.k}"`,a.n,a.sub,!town&&a.k===area)).join("")}${A.all?"":opt('data-askarea=""',"All of Louisiana","",!area)}</div>`}
+ else if(A.step==="boat"){q="What do you fish from?";
+  body=`<div class="ask-g">${[["small","Boat under 25 ft","Bay boat, skiff, bass boat"],["mid","25 to 35 ft boat",""],["large","Boat over 35 ft",""],["none","No boat","Bank, pier or wading"]].map(([k,n,x])=>opt(`data-askboat="${k}"`,n,x,b0===k)).join("")}</div>`}
+ else{q="Which day?";const D=bbDays();body=`<div class="ask-g ask-d">${D.map((d,i)=>opt(`data-askday="${esc(d.k)}"`,i===0?nowState().old?"Latest":"Right now":d.n,"",false)).join("")}</div>${D.length<2?`<p class="note">${FC_WAIT?"Loading the forecast for the next days…":"The forecast for later days isn't available right now."}</p>`:""}`}
+ const h=`<div class="ask-t"><span class="note">${A.all?`${i+1} of 3 · for <button type="button" class="linkbtn" data-askfish>${esc(SP[setupFish()].name)}, change</button>`:""}</span>${A.all?`<button type="button" class="linkbtn" data-askskip>Skip</button>`:`<button type="button" class="t" data-askskip aria-label="Close">✕</button>`}</div>
+  <h3 tabindex="-1">${q}</h3>${body}${A.all&&i?`<button type="button" class="linkbtn ask-b" data-askback>‹ Back</button>`:""}`;
+ // Redrawn only when it changes, so typing isn't interrupted
+ const key=[A.step,A.all,A.msg,area,town&&town.k,b0,setupFish(),A.step==="day"?h.length:""].join("|");
+ if(el.hidden||el.dataset.h!==key){el.innerHTML=h;el.dataset.h=key;el.hidden=false;askList()}}
+function askList(){const t=$("asktowns");if(!t||!ASK)return;const L=askTowns(ASK.q);
+ t.innerHTML=L.length?`<div class="ask-g">${L.map(x=>`<button type="button" class="ask-o" data-asktown="${x.k}"><b>${esc(x.n)}</b></button>`).join("")}</div>`:plainTxt(ASK.q).length>1?`<p class="note">We don't have that town. Try a bigger one nearby, or pick an area below.</p>`:""}
+function setHome(area,town){try{if(area)localStorage.setItem(AREA_KEY,area);else localStorage.removeItem(AREA_KEY);
+  if(town)localStorage.setItem("oc-home",town);else localStorage.removeItem("oc-home")}catch(e){}if(area)ocEvent("area:"+area)}
+// On to the next question, or show the answer
+function askNext(){const i=ASK_STEPS.indexOf(ASK.step);
+ if(ASK.all&&i<2){ASK={...ASK,step:ASK_STEPS[i+1],msg:"",q:""};replan();const h=document.querySelector("#ask h3");if(h)h.focus({preventScroll:true});return}
+ const all=ASK.all;ASK=null;if(all)askDone(true);replan(true);
+ const a=document.querySelector("#bbanswer .bb-ans")||$("bbnone");if(a){if(a.focus)a.focus({preventScroll:true});$("bestbets").scrollIntoView({block:"start"})}}
+function askDone(done){ocEvent("setup:"+(done?"done":"skipped"));
+ try{localStorage.setItem(SETUP_KEY,"1");localStorage.setItem("oc-myfish-asked","1");localStorage.setItem("oc-welcomed","1");
+  if(done){if(!getMyFish().length)setMyFish([setupFish()]);if(getArea()&&!getAlerts().length&&!localStorage.getItem("oc-alertoffer"))localStorage.setItem("oc-alertoffer","show")}}catch(e){}}
+// Something the plan depends on changed: redraw it, and bring the map to the new pick
+function replan(move){BBALL=false;RANK_STATE=false;sp=setupFish();const t=bbRank(sp,getArea(),BBDAY)[0];if(t)sel=t.x.id;
+ render();if(PLAN.ids[0]&&PLAN.ids[0]!==sel){sel=PLAN.ids[0];render()}if(move)fitStart()}
+// ---- Search: spots, towns and fish in one box ----
+function openFind(){const d=$("finddlg"),q=$("findq");if(!d||!DATA)return;q.value="";drawFind();if(!d.open)d.showModal();q.focus()}
+function drawFind(){const q=$("findq").value,el=$("findlist");if(!plainTxt(q)){el.innerHTML=`<p class="note">Try “Venice”, “Toledo Bend”, “specks” or “sac a lait”.</p>`;return}
+ const sc=s=>{const r=score(sp,s);return r.gate||r.total==null?`<span class="note">n/a</span>`:`<b class="score" data-s="${SCN(r.total)}">${r.total}</b>`};
+ const spots=DATA.spots.filter(s=>findIn(s.name+" "+((ACCESS[s.id]||{}).bank||""),q)).sort((a,b)=>findIn(b.name,q)-findIn(a.name,q)).slice(0,8),towns=askTowns(q).slice(0,4),fish=Object.keys(SP).filter(k=>fishFinds(k,q)).slice(0,6);
+ const grp=(t,x)=>x.length?`<h4>${t}</h4>${x.join("")}`:"";
+ el.innerHTML=grp("Fish",fish.map(k=>`<button type="button" class="find-r" data-findfish="${k}"><span>${esc(SP[k].name)}</span><span class="note">Plan for this fish</span></button>`))
+  +grp("Towns",towns.map(t=>`<button type="button" class="find-r" data-findtown="${t.k}"><span>${esc(t.n)}</span><span class="note">Plan from here</span></button>`))
+  +grp(`Spots, ${esc(SP[sp].name)} score`,spots.map(s=>`<button type="button" class="find-r" data-id="${esc(s.id)}"><span>${esc(s.name)}${shutOn(s)?` <span class="note">closed to the public</span>`:""}</span>${sc(s)}</button>`))
+  ||`<p class="note">Nothing matches “${esc(q)}”.</p>`}
 function wireSetup(){
   $("bblist").onclick=$("bbnogo").onclick=e=>{const b=e.target.closest("[data-id]");if(!b)return;sp=b.dataset.k;sel=b.dataset.id;pick()};
-  $("bbedit").onclick=()=>openSetup();
-  $("bbdays").onclick=e=>{const b=e.target.closest("[data-day]");if(!b)return;BBDAY=b.dataset.day;BBALL=false;renderBestBets();
+  $("bbdays").onclick=e=>{const b=e.target.closest("[data-day]");if(!b)return;BBDAY=b.dataset.day;BBALL=false;renderBestBets();drawRanks();
    if(MAP&&DATA)mapUpdate(DATA.spots.map(s=>({s,r:score(sp,s)})))};
   $("bbdays").addEventListener("scroll",()=>bbDaysEdges($("bbdays")),{passive:true});
   addEventListener("resize",()=>bbDaysEdges($("bbdays")));
-  $("bbnone").onclick=e=>{const d=e.target.closest("[data-bbday]"),f=e.target.closest("[data-bbfish]");
-   if(d){BBDAY=d.dataset.bbday;BBALL=false;renderBestBets();return}
+  $("bbnone").onclick=e=>{const go=e.target.closest("[data-id]");if(go){sp=go.dataset.k;sel=go.dataset.id;pick();return}const d=e.target.closest("[data-bbday]"),f=e.target.closest("[data-bbfish]");
+   if(d){BBDAY=d.dataset.bbday;BBALL=false;renderBestBets();drawRanks();return}
    if(f&&SP[f.dataset.bbfish]){const k=f.dataset.bbfish;setMyFish([k,...getMyFish().filter(x=>x!==k)]);BBDAY="now";BBALL=false;setSpecies(k);renderBestBets()}};
   $("bbmore").onclick=()=>{BBALL=!BBALL;renderBestBets()};
-  $("sufish").onclick=e=>{const b=e.target.closest("[data-fish]");if(!b)return;SU.fish=b.dataset.fish;drawSetup()};
-  $("sumore").onclick=()=>{SU.more=!SU.more;drawSetup()};
-  $("suareas").onclick=e=>{const b=e.target.closest("[data-area]");if(!b)return;SU.area=b.dataset.area;drawSetup()};
-  $("suboats").onclick=e=>{const b=e.target.closest("[data-boat]");if(!b)return;try{localStorage.setItem("boat",b.dataset.boat)}catch(x){}drawSetup()};
-  $("suskip").onclick=()=>finishSetup(false);
-  $("suskip2").onclick=()=>finishSetup(false);
-  $("suback").onclick=()=>{SU.step=Math.max(1,SU.step-1);drawSetup()};
-  $("sunext").onclick=()=>{SU.step=Math.min(3,SU.step+1);if(SU.step===2&&!SU.area)SU.area=null;drawSetup()};
-  $("sugo").onclick=()=>finishSetup(true);
-  $("sures").onclick=e=>{const b=e.target.closest("[data-id]");if(!b)return;finishSetup(true,b.dataset.id)};
-  $("suloc").onclick=()=>{const msg=$("sulocmsg");
-   if(!navigator.geolocation){msg.textContent="Location isn't available here. Pick an area instead.";return}
-   msg.textContent="Finding your location…";
-   navigator.geolocation.getCurrentPosition(p=>{let best=null,bd=1e9;
-     for(const a of AREAS){if(a.zone)continue;const d=milesJS(p.coords.latitude,p.coords.longitude,a.lat,a.lon);if(d<bd){bd=d;best=a}}
-     SU.area=best.k;msg.textContent=`Nearest launch area: ${best.n}.`;drawSetup()},
-    ()=>{msg.textContent="Location was not allowed. Pick an area instead."},{timeout:8000,maximumAge:600000});
-  };
-  $("rerunsetup").onclick=()=>{$("appear").hidden=true;openSetup()};
+  $("rerunsetup").onclick=()=>{toggleAppear(false);if(innerWidth<900)showPanel("fish");askStart("home",true)};
+  const ask=$("ask");
+  ask.addEventListener("input",e=>{if(e.target.id==="askq"&&ASK){ASK.q=e.target.value;askList()}});
+  ask.addEventListener("keydown",e=>{if(e.target.id==="askq"&&e.key==="Enter"){const b=$("asktowns").querySelector("[data-asktown]");if(b){e.preventDefault();b.click()}}});
+  ask.onclick=e=>{const b=e.target.closest("button");if(!b||!ASK)return;const d=b.dataset;
+   if("askskip"in d){const all=ASK.all;ASK=null;if(all)askDone(false);renderBestBets();return}
+   if("askback"in d){ASK={...ASK,step:ASK_STEPS[ASK_STEPS.indexOf(ASK.step)-1],msg:""};renderBestBets();return}
+   if("askfish"in d){openPicker();return}
+   if("askloc"in d){ASK.q="";ASK.msg="Finding your location…";renderBestBets();
+    const say=m=>{if(ASK&&ASK.step==="home"){ASK.msg=m;renderBestBets()}};
+    if(!navigator.geolocation){say("Location isn't available here. Type your town or pick an area.");return}
+    // Only the nearest town is kept, never the position itself
+    navigator.geolocation.getCurrentPosition(p=>{if(!ASK||ASK.step!=="home")return;const near=TOWNS.map(t=>({t,d:milesJS(p.coords.latitude,p.coords.longitude,t.lat,t.lon)})).sort((x,y)=>x.d-y.d)[0];
+      if(near.d>60){say("You look to be outside Louisiana. Type the town you'll launch near.");return}setHome(areaOf(near.t),near.t.k);askNext()},
+     ()=>say("Location was not allowed. Type your town or pick an area."),{timeout:8000,maximumAge:600000});return}
+   if(d.asktown){setHome(areaOf(TOWNS.find(t=>t.k===d.asktown)),d.asktown);askNext();return}
+   if("askarea"in d){setHome(d.askarea,"");askNext();return}
+   if(d.askboat){try{localStorage.setItem("boat",d.askboat)}catch(x){}askNext();return}
+   if(d.askday){BBDAY=d.askday;askNext()}};
+  $("findbtn").onclick=openFind;$("findclose").onclick=()=>$("finddlg").close();$("findq").oninput=drawFind;
+  $("findq").onkeydown=e=>{if(e.key==="Enter"){const b=$("findlist").querySelector("button");if(b){e.preventDefault();b.click()}}};
+  $("finddlg").onclick=e=>{if(e.target===$("finddlg")){$("finddlg").close();return}
+   const b=e.target.closest(".find-r");if(!b)return;const d=b.dataset;$("finddlg").close();
+   if(d.id){sel=d.id;pick();return}
+   if(d.findfish){if(getMyFish().length)setMyFish([d.findfish,...getMyFish().filter(x=>x!==d.findfish)].slice(0,12));sp=d.findfish}
+   if(d.findtown)setHome(areaOf(TOWNS.find(t=>t.k===d.findtown)),d.findtown);
+   if(innerWidth<900)showPanel("fish");setSpecies(setupFish());replan(true)};
 }
 document.addEventListener("DOMContentLoaded",wireSetup);
-function render(){
- if(sheetIsOpen())sheetHead();
- renderSpeciesBar();
+function drawRanks(){
  const favs=getFavs();
- const list=DATA.spots.map(s=>({s,r:score(sp,s)})).sort((a,b)=>{
+ // The list follows the plan: spots near home that suit how you fish, for the chosen day (plus your own pins), or every
+ // spot in Louisiana right now when that's asked for
+ const planned=!RANK_STATE;
+ const list=(planned?[...bbRank(sp,getArea(),BBDAY).map(o=>({s:o.x,r:{total:o.v,lv:o.lv}})),...DATA.spots.filter(s=>s.user).map(s=>({s,r:score(sp,s)}))]:DATA.spots.map(s=>({s,r:score(sp,s)}))).sort((a,b)=>{
   // favorited spots float to top, then by score
   const fa=favs.includes(a.s.id)?1:0,fb=favs.includes(b.s.id)?1:0;
   if(fa!==fb)return fb-fa;
@@ -1754,10 +1786,15 @@ function render(){
  // Spots this species can't be scored at fold away; long lists show the best 8 first
  const okL=list.filter(x=>!x.r.gate),naL=list.filter(x=>x.r.gate),CAP=8;
  const shown=RANK_ALL||okL.length<=CAP+2?okL:okL.filter((x,i)=>i<CAP||x.s.id===sel||favs.includes(x.s.id));
- $("ranks").innerHTML=(okL.length?shown.map(rankRow).join(""):`<div class="note" style="margin:6px 0 10px">No spot can be scored for ${esc(SP[sp].name)} right now.</div>`)
+ const scope=`<button type="button" class="t more" data-rankstate>${RANK_STATE?"Show only spots that fit my plan":"Show every spot in Louisiana"}</button>`;
+ $("ranks").innerHTML=(okL.length?shown.map(rankRow).join(""):`<div class="note" style="margin:6px 0 10px">No spot ${planned?"that fits your plan ":""}can be scored for ${esc(SP[sp].name)} ${BBDAY==="now"||!planned?"right now":"that day"}.</div>`)
   +(shown.length<okL.length?`<button type="button" class="t more" data-rankall>Show all ${okL.length} spots</button>`:RANK_ALL&&okL.length>CAP+2?`<button type="button" class="t more" data-rankall>Show fewer</button>`:"")
-  +(naL.length?`<details class="narow"${NA_OPEN||naL.some(x=>x.s.id===sel)?" open":""}><summary>${naL.length} other spot${naL.length>1?"s":""} <span class="note">wrong water for ${esc(SP[sp].name)}</span></summary>${naL.map(rankRow).join("")}</details>`:"");
- const nar=$("ranks").querySelector(".narow");if(nar)nar.ontoggle=()=>{NA_OPEN=nar.open};
+  +(naL.length?`<details class="narow"${NA_OPEN||naL.some(x=>x.s.id===sel)?" open":""}><summary>${naL.length} other spot${naL.length>1?"s":""} <span class="note">wrong water for ${esc(SP[sp].name)}</span></summary>${naL.map(rankRow).join("")}</details>`:"")+scope;
+ const nar=$("ranks").querySelector(".narow");if(nar)nar.ontoggle=()=>{NA_OPEN=nar.open};}
+function render(){
+ if(sheetIsOpen())sheetHead();
+ renderSpeciesBar();
+ drawRanks();const favs=getFavs();
  const spot=DATA.spots.find(s=>s.id===sel),r=score(sp,spot),mi=moonInfo(spot),c={...spot.conditions,zone:spot.zone,alerts:(spot.alerts||[]).map(a=>a.event).join("|"),light:lightNow(spot),moon:mi,mon:monthOf(Date.now())},q=spot.quality||{},p=SP[sp];
  addCtx(c,spot,Date.now());
  writeHash();
@@ -1887,7 +1924,7 @@ function render(){
  renderBestBets();
  const wsp=$("wspots");if(wsp)wsp.textContent=DATA.spots.filter(s=>!s.user).length;
  renderSaved(favs);renderAlerts();
- mapUpdate(list);outlook();hourStrip();seaState();renderHealth();compareSpots();seasonCal();radarNear(spot);
+ mapUpdate(DATA.spots.map(s=>({s,r:score(sp,s)})));outlook();hourStrip();seaState();renderHealth();compareSpots();seasonCal();radarNear(spot);
 }
 
 // ---- Personal tuning: learn from the catch log which factors matched good days ----
@@ -2002,7 +2039,7 @@ function myFishCard(show){const c=$("myfishcard");if(!c)return;
  c.hidden=false;c.scrollIntoView({behavior:"smooth",block:"nearest"})}
 // Ask once, after someone has looked at a few different scores
 function countView(){let n=0,asked=false;try{asked=localStorage.getItem("oc-myfish-asked")==="1"||getMyFish().length>0;n=+(sessionStorage.getItem("oc-views")||0)+1;sessionStorage.setItem("oc-views",n)}catch(e){return}
- if(!isSetupDone()){if(n===3)renderBestBets();return}
+ if(!isSetupDone())return;
  if(!asked&&n===3)myFishCard(true)}
 function getRecent(){try{const a=JSON.parse(localStorage.getItem("oc-recent-sp")||"[]");return Array.isArray(a)?a.filter(isFish):[]}catch(e){return[]}}
 function setSpecies(k){if(!SP[k])return;sp=k;ocEvent("fish:"+k);
@@ -2011,10 +2048,11 @@ function setSpecies(k){if(!SP[k])return;sp=k;ocEvent("fish:"+k);
 // The spot to open on when nothing says which: the best score for this fish, in the launch area picked at
 // setup if it has one that isn't closed or the wrong water, with at least half the readings available
 function bestSpotId(k){const area=getArea(),cand=[];
- for(const x of DATA.spots){const r=score(k,x);if(!r.gate)cand.push({id:x.id,v:r.total-(r.coverage<.5?30:0),mine:!!area&&areaOfC(x)===area})}
+ for(const x of DATA.spots){const r=score(k,x);if(!r.gate)cand.push({id:x.id,v:r.total-(r.coverage<.5?30:0),mine:(!area||nearHome(x,area))&&fitsYou(x)})}
  cand.sort((a,b)=>(b.mine-a.mine)||(b.v-a.v));return cand.length?cand[0].id:DATA.spots[0].id}
 function bestFor(k){let b=null,nb=null;
- for(const x of DATA.spots){const r=score(k,x);if(r.gate)continue;
+ const area=getArea();
+ for(const x of DATA.spots){if(!x.user&&(!nearHome(x,area)||!fitsYou(x)))continue;const r=score(k,x);if(r.gate)continue;
   if(nogoNow(x)){if(!nb||r.total>nb.v)nb={v:r.total,s:x,nogo:true}}else if(!b||r.total>b.v)b={v:r.total,s:x}}
  return b||nb}
 function renderSpeciesBar(){
@@ -2031,11 +2069,11 @@ function openPicker(){
  const scores={};for(const k of Object.keys(SP))scores[k]=bestFor(k);
  const draw=()=>{const t=q.value.trim().toLowerCase();
   $("splist").innerHTML=SP_GROUPS.map(([g,lab])=>{
-   const ks=Object.keys(SP).filter(k=>spGroup(k)===g&&(!t||SP[k].name.toLowerCase().includes(t)||k.includes(t)));
+   const ks=Object.keys(SP).filter(k=>spGroup(k)===g&&(!t||SP[k].name.toLowerCase().includes(t)||fishFinds(k,t)));
    if(!ks.length)return"";
    return`<div class="spgrp">${lab}</div><div class="spgrid">${ks.map(k=>{const b=scores[k];
     return`<button type="button" class="spitem${k===sp?" on":""}" data-k="${k}"><span class="b score${b?"":" na"}"${b?` data-s="${SCN(b.v)}"`:""}>${b?b.v:"–"}</span>
-     <span class="t2"><b>${esc(SP[k].name)}</b><span>${b?`best at ${esc(b.s.name)}${b.nogo?", too rough now":""}`:closedNow(SP[k])?"closed season now":"no data right now"}</span></span></button>`}).join("")}</div>`}).join("")||`<p class="note">No fish match “${esc(q.value)}”.</p>`};
+     <span class="t2"><b>${esc(SP[k].name)}</b><span>${b?`best at ${esc(b.s.name)}${b.nogo?", too rough now":""}`:closedNow(SP[k])?"closed season now":getArea()?"none near you":"no data right now"}</span></span></button>`}).join("")}</div>`}).join("")||`<p class="note">No fish match “${esc(q.value)}”.</p>`};
  draw();q.oninput=draw;
  $("splist").onclick=e=>{const b=e.target.closest("[data-k]");if(b){d.close();setSpecies(b.dataset.k)}};
  $("editmyfish").onclick=()=>{d.close();if(innerWidth<900)showPanel("fish");myFishCard(true)};
@@ -2203,9 +2241,6 @@ async function load(isRefresh){
  if(!refreshFailed&&(!isRefresh||!FROM_SAVED))REFRESH_FAILED=false;
  showAge();
  tropBanner();
- // No setup pop-up on arrival: people look around first. Once they've opened a few spots, spent a couple of
- // minutes, or come back another day, a small card on Today offers it (offerHTML).
- if(!isRefresh&&!isSetupDone())setTimeout(()=>{SETUP_TIMER=true;renderBestBets()},SETUP_AFTER_MS);
  if(!isRefresh){
   $("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.all)openPicker();else if(b.dataset.k)setSpecies(b.dataset.k)};
   $("spbar").onclick=e=>{if(e.target.closest("#sppick"))openPicker()};
@@ -2214,6 +2249,7 @@ async function load(isRefresh){
    const favBtn=e.target.closest("[data-fav]");
    if(favBtn){e.stopPropagation();toggleFav(favBtn.dataset.fav);return}
    if(e.target.closest("[data-rankall]")){RANK_ALL=!RANK_ALL;render();return}
+   if(e.target.closest("[data-rankstate]")){RANK_STATE=!RANK_STATE;render();return}
    const d=e.target.closest(".rank");if(d){sel=d.dataset.id;pick()}
   };
   $("ranks").onkeydown=e=>{
@@ -2328,6 +2364,8 @@ async function load(isRefresh){
  else if(!isRefresh&&!linkOK){          // no link to follow: pick up where you left off, or start with your fish
   const last=getLast(),mine=getMyFish();
   if(last){sp=last.sp;if(DATA.spots.some(s=>s.id===last.sel))sel=last.sel}else if(mine.length)sp=mine[0]}
+ {const f=/^#fish-([a-z]+)$/.exec(location.hash||"");if(!isRefresh&&f&&isFish(f[1])){sp=f[1];const mf=getMyFish();if(mf.length)setMyFish([sp,...mf.filter(x=>x!==sp)].slice(0,12));sel=null}}   // a fish picked on the home page
+ if(!isRefresh&&!linkOK&&!isSetupDone())ASK={step:"home",all:true,msg:"",q:""};
  if(!sel||!DATA.spots.some(s=>s.id===sel))sel=bestSpotId(sp);
  if(sk)sk.hidden=true;
  document.body.classList.remove("loading");

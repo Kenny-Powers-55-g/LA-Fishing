@@ -35,6 +35,21 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
   free and needs no key. Inland lakes get wind only, and spots farther offshore use the Open-Meteo marine model instead.
   The data job looks up each spot's NWS grid cell once and keeps it in `stations_cache.json`.
 
+## The plan (questions and answer)
+
+On a first visit, Today asks where you launch (town, location or area), what you fish from, and which day. After that the
+Fish, From and Boat buttons change one answer each. The answer is one spot with a time, the boat verdict, a "can I get
+in?" water line, a ramp (or where to stand, without a boat) and two backups. The lists and the ringed map pins follow it.
+
+- **Scores never change with any of this.** It only decides which spots are put forward (`nearHome` and `fitsYou` in
+  `scoring.js`). Boats aren't sent to surf beaches. Without a boat, only places with confirmed bank, pier or beach access
+  are offered.
+- **Bank access and closures** are the `ACCESS` table in `scoring.js`. Sources are in `research/SOURCES.md`; re-check
+  them about once a year (`ACCESS_CHECKED`). A spot that isn't in the table just has nothing confirmed.
+- **Towns** are `TOWNS`, and local fish names are `NICK`, both in `scoring.js`.
+- **Ramps** come from OpenStreetMap plus `EXTRA_RAMPS` in `oc_ingest/places.py`. Ramps across the Mississippi are skipped.
+- Check with `node tests/check_plan.js` and `node scripts/planflows.js <data dir> <out dir>`.
+
 ## Accounts (optional)
 
 People can sign in with an emailed link (no passwords). Their saved spots, their own map pins,
@@ -106,7 +121,7 @@ re-run). Until then the tick box still shows, and reports wait on each phone for
 
 What keeps people's spots safe:
 
-- **Big areas only.** A report names one of the seven areas from the setup screen (Southwest, Vermilion & Acadiana,
+- **Big areas only.** A report names one of the seven launch areas (Southwest, Vermilion & Acadiana,
   Terrebonne & Lafourche, New Orleans & Pontchartrain, Plaquemines & the Delta, North Louisiana lakes, Offshore).
   Never the spot, a pin, coordinates or depth. The phone works out the area and sends only its name.
 - **Only what the model needs:** the fish, the result (caught / slow / nothing), the plain model's score rounded down to 5,

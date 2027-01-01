@@ -1159,6 +1159,90 @@ const ymd=ms=>ctDay(ms);   // Louisiana date, the same key scripts/snapshot.js w
 function areaOf(s){if(s.zone==="offshore")return"offshore";let best=null,bd=1e9;
  for(const a of AREAS){if(a.zone)continue;const d=milesJS(s.lat,s.lon,a.lat,a.lon);if(d<bd){bd=d;best=a.k}}return best}
 const inArea=(s,k)=>!k||areaOf(s)===k;
+// ---- The plan: where you launch, what you fish from, and which spots fit both ----
+// Towns someone might launch near. Used for "from Houma" distances and the search box (approximate town centers).
+const TOWNS=[["Houma",29.596,-90.719],["Thibodaux",29.796,-90.823],["Raceland",29.727,-90.599],["Larose",29.573,-90.382],["Cut Off",29.543,-90.338],
+ ["Galliano",29.442,-90.299],["Golden Meadow",29.379,-90.26],["Leeville",29.249,-90.208],["Port Fourchon",29.114,-90.199],["Grand Isle",29.237,-89.987],
+ ["Chauvin",29.439,-90.595],["Cocodrie",29.247,-90.662],["Dulac",29.389,-90.714],["Morgan City",29.699,-91.207],["Franklin",29.796,-91.502],
+ ["New Iberia",30.004,-91.819],["Lafayette",30.224,-92.02],["Abbeville",29.975,-92.134],["Delcambre",29.948,-91.989],["Intracoastal City",29.785,-92.155],
+ ["Cypremort Point",29.735,-91.84],["Breaux Bridge",30.274,-91.899],["Henderson",30.313,-91.79],["Crowley",30.214,-92.375],["Jennings",30.222,-92.657],
+ ["Lake Arthur",30.081,-92.671],["Gueydan",30.026,-92.508],["Opelousas",30.534,-92.081],["Ville Platte",30.688,-92.271],["Lake Charles",30.227,-93.217],
+ ["Sulphur",30.237,-93.377],["Hackberry",29.996,-93.342],["Cameron",29.798,-93.325],["Grand Chenier",29.767,-92.975],["Holly Beach",29.771,-93.461],
+ ["DeRidder",30.846,-93.289],["Leesville",31.144,-93.261],["New Orleans",29.951,-90.072],["Metairie",29.984,-90.153],["Kenner",29.994,-90.242],
+ ["Slidell",30.275,-89.781],["Mandeville",30.358,-90.066],["Covington",30.476,-90.101],["Madisonville",30.405,-90.157],["Hammond",30.504,-90.461],
+ ["LaPlace",30.067,-90.482],["Des Allemands",29.824,-90.475],["Chalmette",29.943,-89.963],["Shell Beach",29.867,-89.677],["Hopedale",29.82,-89.66],
+ ["Delacroix",29.765,-89.788],["Lafitte",29.697,-90.098],["Belle Chasse",29.855,-89.99],["Pointe a la Hache",29.576,-89.795],["Port Sulphur",29.48,-89.694],
+ ["Empire",29.387,-89.597],["Buras",29.352,-89.527],["Venice",29.277,-89.355],["Baton Rouge",30.451,-91.187],["Gonzales",30.238,-90.92],
+ ["Denham Springs",30.487,-90.957],["Plaquemine",30.289,-91.234],["Donaldsonville",30.101,-90.994],["Pierre Part",29.961,-91.204],["New Roads",30.701,-91.436],
+ ["Bogalusa",30.791,-89.849],["Alexandria",31.311,-92.445],["Marksville",31.128,-92.066],["Natchitoches",31.761,-93.086],["Many",31.569,-93.484],
+ ["Zwolle",31.632,-93.644],["Vidalia",31.565,-91.426],["Ferriday",31.63,-91.555],["St. Joseph",31.918,-91.238],["Jena",31.683,-92.134],
+ ["Winnfield",31.925,-92.641],["Jonesboro",32.241,-92.716],["Ruston",32.523,-92.638],["Monroe",32.509,-92.119],["Farmerville",32.773,-92.406],
+ ["Bastrop",32.783,-91.911],["Rayville",32.477,-91.755],["Delhi",32.457,-91.493],["Tallulah",32.408,-91.187],["Lake Providence",32.805,-91.171],
+ ["Homer",32.792,-93.055],["Minden",32.615,-93.287],["Bossier City",32.516,-93.732],["Shreveport",32.525,-93.75],["Mansfield",32.038,-93.7],["Oil City",32.746,-93.974]]
+ .map(([n,lat,lon])=>({k:n.toLowerCase().replace(/[^a-z]/g,""),n,lat,lon}));
+// The town picked as home, if one was (otherwise home is one of the areas above, or all of Louisiana)
+function homeTown(){let k="";try{k=localStorage.getItem("oc-home")||""}catch(e){}return TOWNS.find(t=>t.k===k)||null}
+// Where distances are measured from for area k: the home town when it's the one behind that area, else the area's middle
+const homeOf=k=>{const t=homeTown(),A=AREAS.find(a=>a.k===k);return t&&areaOf(t)===k?t:A&&A.lat!=null?A:null};
+const homeName=k=>{const h=homeOf(k)||AREAS.find(a=>a.k===k);return h?h.n:""};
+const HOME_MI=45,HOME_FAR_MI=70,RUN_MI=130;   // inshore spots near a town (the wider one where spots are few), and how far out offshore spots count
+function homeReach(t){const n=DATA&&DATA.spots?DATA.spots.filter(s=>!s.user&&s.zone!=="offshore"&&s.lat!=null&&milesJS(t.lat,t.lon,s.lat,s.lon)<=HOME_MI).length:9;return n<5?HOME_FAR_MI:HOME_MI}
+// Is this spot one to offer someone launching from area k (and the town they picked in it)?
+// Offshore spots count by distance, so a home port and an offshore fish work together.
+function nearHome(s,k){if(!k)return true;if(k==="offshore")return s.zone==="offshore";
+ const h=homeOf(k);if(s.zone==="offshore")return!!h&&milesJS(h.lat,h.lon,s.lat,s.lon)<=RUN_MI;
+ return h&&h===homeTown()?milesJS(h.lat,h.lon,s.lat,s.lon)<=homeReach(h):areaOf(s)===k}
+// Places you can fish without a boat, and beaches. Only spots with a public source saying so are listed (sources and
+// dates in research/SOURCES.md); a spot that isn't here may still have bank access nobody has confirmed.
+//   surf: a beach, fished from the sand, so it isn't offered to boats
+//   closed: true, or ["MM-DD","MM-DD"] for the part of the year it's shut
+const ACCESS={
+ gibeach:{surf:true,bank:"Grand Isle's public beach. The island also has public fishing piers."},
+ elmers:{surf:true,bank:"Elmer's Island refuge beach. Walk in from the access road; open about sunrise to sunset."},
+ holly:{surf:true,bank:"Holly Beach, along Highway 82."},
+ rutherford:{surf:true,bank:"Rutherford Beach, off Highway 82."},
+ fourchonbeach:{surf:true,closed:true,bank:"Closed to the public. The port says it stays closed until a new bridge and beach repairs are done."},
+ barat:{bank:"Public fishing piers on Grand Isle."},
+ pac:{bank:"Five free public piers along Island Road. You need a WMA permit or a license that covers it."},
+ cocodrie:{bank:"The banks of Boudreaux and Robinson canals, along Highway 56."},
+ dulac:{bank:"Roadside on Falgout Canal Road, and Highway 57 between Dulac and Cocodrie."},
+ leeville:{bank:"The public pier at the Leeville boat launch, under the LA 1 expressway."},
+ pont:{bank:"St. Tammany Parish pier in Slidell, Bonnabel pier in Metairie, or the New Orleans seawall."},
+ tchefuncte:{bank:"Madisonville's public pier, or the bank at Fairview-Riverside State Park."},
+ vermilion:{bank:"Cypremort Point State Park's shoreline fishing areas (park fee)."},
+ rockefeller:{closed:["12-01","03-01"],bank:"Piers along Price Lake Road. The road is closed December 1 to March 1."},
+ lakecharles:{bank:"The pier at Calcasieu Point Landing, or the wharf at White Oak Park."},
+ falseriver:{bank:"The public pier by the boat launch in New Roads, at the end of Morrison Parkway."},
+ chicot:{bank:"Chicot State Park's 400-foot pier at the North Landing (park fee)."},
+ bruin:{bank:"The piers at Lake Bruin State Park (park fee)."},
+ claiborne:{bank:"The piers at Lake Claiborne State Park (park fee)."},
+ darbonne:{bank:"The pier at Lake D'Arbonne State Park (park fee)."},
+ caney:{bank:"The pier at Jimmie Davis State Park (park fee)."},
+ bistineau:{bank:"The pier at Lake Bistineau State Park (park fee)."},
+ povertypoint:{bank:"The North Marina pier at Poverty Point Reservoir State Park (park fee)."},
+ toledo:{bank:"The pier at Cypress Bend Park, or North Toledo Bend State Park (park fee)."},
+ caddo:{bank:"The 450-foot pier at Earl G. Williamson Park in Oil City."},
+ crosslake:{bank:"The pier at Ford Park in Shreveport."},
+ cypressbayou:{bank:"The pier at the public park on the lake near Benton."},
+ bussey:{bank:"Three public piers at Bussey Brake."}};
+const ACCESS_CHECKED="2027-01-01";
+// Shut to the public on that day
+function shutOn(s,ts=Date.now()){const c=(ACCESS[s.id]||{}).closed;if(!c)return false;if(c===true)return true;
+ const md=ctDay(ts).slice(5);return c[0]<=c[1]?md>=c[0]&&md<c[1]:md>=c[0]||md<c[1]}
+// Could you fish this spot the way you fish? Beaches are left out for boats, and without a boat only places with known
+// bank, pier or beach access count. This never changes a score, only which spots are put forward.
+function fitsYou(s,ts=Date.now()){if(s.user)return true;const a=ACCESS[s.id];if(shutOn(s,ts)&&(a.surf||boat()==="none"))return false;
+ return boat()==="none"?s.zone!=="offshore"&&!!a:!(a&&a.surf)}
+// Local names for each fish, for the search boxes
+const NICK={redfish:"reds red drum rat reds channel bass",trout:"specks speckled spotted seatrout yellowmouth specs",bass:"green trout largemouth lmb black bass",crappie:"sac a lait sacalait white perch sacolait",
+ drum:"puppy drum big uglies",sheepshead:"convict sheephead",catfish:"blue cat channel cat flathead goujon opelousas barbue",bream:"brim bluegill perch patassa",chinquapin:"redear shellcracker lake runner",
+ choupique:"bowfin shoepick mudfish grinnel",gar:"alligator gar garfish",gaspergou:"gou freshwater drum goo",crab:"blue crabs crabbing",flounder:"flatfish doormat",mahi:"dorado dolphin mahi mahi",cobia:"ling lemonfish",
+ tripletail:"blackfish",kingmack:"kingfish king",yft:"yellowfin tuna ahi",blackfin:"tuna",amberjack:"aj donkey",mangrove:"gray snapper black snapper",snapper:"red snapper sow",jack:"crevalle jackfish",
+ whitetrout:"sand trout white specks",whitebass:"barfish sandies",striper:"stripers hybrids wiper",vermilion:"beeliner",trigger:"triggerfish",tarpon:"silver king",spotbass:"kentucky bass",pompano:"pomps",grouper:"gag scamp warsaw",wahoo:"hoo"};
+const plainTxt=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'’.]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+// Every word typed has to start a word of the name or nickname; "redfish" and "red fish" both find redfish
+const findIn=(text,q)=>{const t=" "+plainTxt(text),w=plainTxt(q);return!!w&&(w.split(" ").every(x=>t.includes(" "+x))||t.replace(/ /g,"").includes(w.replace(/ /g,""))&&w.length>=4)};
+const fishFinds=(k,q)=>findIn(SP[k].name+" "+k+" "+(NICK[k]||""),q);
 // Each log saved on the day you fish keeps the 0-1 sub-score of every factor. A factor that
 // scored higher on days you caught fish than on slow days gets more weight (up to 1.5x);
 // one that scored higher on slow days gets less (down to 0.5x). Stays on this device.

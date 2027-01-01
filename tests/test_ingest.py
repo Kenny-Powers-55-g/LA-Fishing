@@ -1641,6 +1641,26 @@ class BoatLaunches(unittest.TestCase):
         finally:
             shutil.rmtree(d)
 
+    def test_ramp_across_the_mississippi_is_not_offered(self):
+        from oc_ingest import places
+        ring = places.river_ring()
+        self.assertGreater(len(ring), 100)
+        self.assertTrue(places.across_river(ring, (29.63, -89.95), (29.535, -89.720)))      # Myrtle Grove to Mardi Gras Pass
+        self.assertFalse(places.across_river(ring, (29.67, -90.11), (29.685, -90.102)))     # Lafitte to Joe's Landing
+        self.assertFalse(places.across_river([], (29.63, -89.95), (29.535, -89.720)))
+        d = tempfile.mkdtemp()
+        try:
+            path = os.path.join(d, "launches.json")
+            with open(path, "w") as f:
+                json.dump({"launches": [[29.535, -89.720, "Mardi Gras Pass", ""]]}, f)
+            spots = [{"id": "myrtlegrove", "lat": 29.63, "lon": -89.95, "zone": "inshore"},
+                     {"id": "lafitte", "lat": 29.67, "lon": -90.11, "zone": "inshore"}]
+            ingest.nearest_launches(spots, path)
+            self.assertEqual(spots[1]["launch"]["name"], "Joe's Landing")       # one OpenStreetMap doesn't have
+            self.assertEqual(spots[0]["launch"]["name"], "Joe's Landing")       # its own side of the river
+        finally:
+            shutil.rmtree(d)
+
     def test_coast_guard_and_military_ramps_are_left_out(self):
         j = {"elements": [{"type": "node", "lat": 29.26, "lon": -89.96, "tags": {"leisure": "slipway", "name": "U.S. Coast Guard - Station Grand Isle"}},
                           {"type": "node", "lat": 29.27, "lon": -89.97, "tags": {"leisure": "slipway", "operator": "US Navy"}},

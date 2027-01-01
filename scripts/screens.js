@@ -110,7 +110,6 @@ const STEPS = {
   fish: async p => { await p.click(".nv-pf"); },
   pin: async p => { await p.locator(".pin.p-best span").first().dispatchEvent("click"); },   // the best pin can be off a phone screen
   closed: async p => { await row(p); await pause(p, 500); await p.keyboard.press("Escape"); },
-  expand: async p => { await p.click(".nv-exp"); },
   jumpwind: async p => { await row(p); await pause(p, 600); await p.click('.nv-jump button:has-text("Wind")'); },
   jump7: async p => { await row(p); await pause(p, 600); await p.click('.nv-jump button:has-text("7 days")'); },
   quickfish: async p => { await myFish(p, ["redfish", "trout", "flounder", "sheepshead"]); await p.click(".nv-qf button"); },
@@ -125,7 +124,7 @@ const STEPS = {
   photolayers: async p => { await photo(p); await p.evaluate(() => document.getElementById("satnote").scrollIntoView({ block: "center" })); await pause(p, 2000); },                                                    // ...with its note and pass picker
   link: async p => { await row(p); await pause(p, 800); await p.reload(); await pause(p, 4500); },
 };
-const PHONE_ONLY = /^(expand)$/, DESKTOP_ONLY = /^(spotfull|next|listfull|catches|friends|more)$/;
+const DESKTOP_ONLY = /^(spotfull|next|listfull|catches|friends|more)$/;
 async function myFish(p, list) {
   await p.evaluate(l => { localStorage.setItem("oc-myfish", JSON.stringify(l)); history.replaceState(null, "", location.pathname); }, list);
   await p.reload(); await pause(p, 4500);
@@ -143,7 +142,7 @@ function jobs() {
   const list = [];
   if (mode === "map") {
     for (const th of ["light", "dark", "auto-dark"]) for (const st of Object.keys(STEPS)) {
-      if (!PHONE_ONLY.test(st)) list.push({ name: `${st}-${th}`, th, st });
+      list.push({ name: `${st}-${th}`, th, st });
       if (!DESKTOP_ONLY.test(st)) list.push({ name: `${st}-${th}-phone`, th, st, phone: 1 });
     }
   } else {

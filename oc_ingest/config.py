@@ -87,7 +87,7 @@ SPOTS = [
      "note": "Wildlife refuge beach west of Grand Isle; walk-in access.",
      "water": [("coops", "8761724")], "tide": "8761724"},
     {"id": "fourchonbeach", "name": "Fourchon Beach (surf)", "lat": 29.10, "lon": -90.21, "surf": True,
-     "note": "Beach west of Belle Pass; check access rules before you drive it.",
+     "note": "Beach west of Belle Pass. Closed to the public: the port says it stays closed until a new bridge and beach repairs are done.",
      "water": [("coops", "8762075")], "tide": "8762075"},
     {"id": "houma", "river": "atch", "name": "Houma Bayous (Bayou Terrebonne)", "lat": 29.58, "lon": -90.72,
      "water": [], "tide": None},

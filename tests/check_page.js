@@ -86,8 +86,8 @@ if (!/id="windwaves"/.test(code)) { bad++; console.error("Missing the Wind and w
 if (!/data-wu="kt"/.test(code)) { bad++; console.error("Missing the mph/kt switch"); }
 for (const id of ["windbar", "wbrange", "wbnow"]) if (!html.includes(`id="${id}"`)) { bad++; console.error(`Missing #${id}`); }
 if (!/data-ov="wind"/.test(html)) { bad++; console.error("Missing the Wind forecast layer"); }
-// First-visit setup and best bets
-for (const id of ["setupdlg", "bestbets", "bblist", "sufish", "suareas", "sures"]) if (!html.includes(`id="${id}"`)) { bad++; console.error(`Missing #${id}`); }
+// First-visit questions, the answer and search
+for (const id of ["ask", "bestbets", "bbanswer", "bblist", "finddlg", "findq"]) if (!html.includes(`id="${id}"`)) { bad++; console.error(`Missing #${id}`); }
 if (/Best right now/.test(code)) { bad++; console.error('"Best right now" should be replaced by Today\'s best bets'); }
 if (!code.includes('"scores-daily.json"')) { bad++; console.error("Map does not load scores-daily.json for the trend numbers"); }
 console.log(bad ? `${bad} problem(s)` : `map.html OK (${scripts.length} script${scripts.length > 1 ? "s" : ""})`);

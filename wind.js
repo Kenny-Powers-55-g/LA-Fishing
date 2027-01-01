@@ -69,22 +69,36 @@ const BOAT_SHORT={small:"small boat",mid:"mid-size boat",large:"large boat"};
 // "Can I get in?" for inshore spots: how far the water is running above or below the tide tables (wind and
 // river push it around), from the spot's own gauge or the nearest gauged spot within 20 miles, plus a
 // warning when a strong north-wind front is coming (north wind drains the marsh). Only shown when it matters.
-function waterAccess(spot){
- if(!DATA||spot.zone==="offshore"||spot.lat==null)return null;
+// The water level against the tide table near a spot: {a: feet, from: the gauge's name when it isn't this spot's own}, or null
+function waterNow(spot){
  let a=spot.conditions&&spot.conditions.wl_anom,from=null;
  if(a==null){let best=null;for(const x of DATA.spots){const v=x.conditions&&x.conditions.wl_anom;if(v==null||x.user||x.zone==="offshore")continue;
    const d=milesJS(spot.lat,spot.lon,x.lat,x.lon);if(d<=20&&(!best||d<best.d))best={d,v,x}}
   if(best){a=best.v;from=`${best.x.name} gauge, ${Math.round(best.d)} mi away`}}
- const fr=(spot.fronts||[]).find(f=>{const h=(Date.parse(f.t)-Date.now())/36e5;return h>-6&&h<36&&(f.nwind||0)>=15});
- const past=fr&&Date.parse(fr.t)<=Date.now();
- const front=fr?(past?`North wind to ${fr.nwind} mph behind the front that passed ${whenTxt(Date.parse(fr.t))} can drain the marsh fast.`
-  :`North wind to ${fr.nwind} mph behind the front ${whenTxt(Date.parse(fr.t))} can drain the marsh fast.`):"";
+ return a==null?null:{a,from}}
+// Only water with a tide drains behind a front: not the inland lakes
+const tidal=spot=>!((spot.quality||{}).not_applicable||[]).includes("tide");
+const frontDrain=f=>`North wind to ${f.nwind} mph behind the front ${Date.parse(f.t)<=Date.now()?"that passed ":""}${whenTxt(Date.parse(f.t))} can drain the marsh fast.`;
+function waterAccess(spot){
+ if(!DATA||spot.zone==="offshore"||spot.lat==null)return null;
+ const W=waterNow(spot),a=W&&W.a,from=W&&W.from;
+ const fr=tidal(spot)&&(spot.fronts||[]).find(f=>{const h=(Date.parse(f.t)-Date.now())/36e5;return h>-6&&h<36&&(f.nwind||0)>=15});
+ const past=fr&&Date.parse(fr.t)<=Date.now(),front=fr?frontDrain(fr):"";
  if(a==null||Math.abs(a)<0.5)return front?{lv:1,label:past?"Front passed":"Front coming",txt:front}:null;
  const ft=Math.abs(a).toFixed(1),src=from?` (${from})`:"";
  if(a<=-1)return{lv:0,label:"Low water",txt:`${ft} ft below the tide table${src}. Shallow marsh, ponds and some launches may be hard to reach. ${front}`.trim()};
  if(a<0)return{lv:1,label:"Water low",txt:`${ft} ft below the tide table${src}. Shallow flats may be dry. ${front}`.trim()};
  if(a>=1.5)return{lv:0,label:"High water",txt:`${ft} ft above the tide table${src}. Launches, roads and docks may be flooded.`};
  return{lv:1,label:"Water high",txt:`${ft} ft above the tide table${src}. Grass edges are flooded. ${front}`.trim()}}
+// "Can I get in?" for the plan: today from the gauges, a later day from the fronts in the forecast (north wind behind
+// a front drains the marsh for about a day). null where the tide doesn't matter or there's nothing to go on.
+function waterFor(spot,day){
+ if(!DATA||spot.zone==="offshore"||spot.lat==null||!tidal(spot))return null;
+ if(day==="now"||day===ctDay(Date.now())){const w=waterAccess(spot);if(w)return w;
+  const W=waterNow(spot);return W?{lv:2,label:"Normal",txt:"Close to the tide table."}:null}
+ const t0=ctKeyStart(day),f=(spot.fronts||[]).find(f=>{const t=Date.parse(f.t);return(f.nwind||0)>=15&&t<t0+20*36e5&&t>t0-18*36e5});
+ if(f)return{lv:1,label:"May run low",txt:frontDrain(f)};
+ return Array.isArray(spot.fronts)?{lv:2,label:"No front due",txt:"Nothing in the forecast to drain the marsh."}:null}
 // This hour's forecast wind at the spot (the NWS grid first), the same number the boat verdict uses
 function fcWindNow(spot){const f=FC&&FC.spots&&FC.spots[spot.id];if(!f||!f.wind)return null;
  const S=seaSeries(f),t0=Date.parse(f.start);let i=0;while(i<S.n-1&&t0+i*36e5<Date.now()-18e5)i++;return S.wind[i]}

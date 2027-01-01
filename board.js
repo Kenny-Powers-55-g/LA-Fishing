@@ -43,7 +43,7 @@
       bd.className = "demo-band c-" + k.k;
       bd.textContent = k.w;
       set("demobest", s.best ? dayWord(s.best) : "See the spot for hours");
-      set("demoboat", !fresh && !s.shore ? "Check the marine forecast first" : s.shore ? "Fished from the beach" : s.boat ? s.boat + " for a small boat" : "–");
+      set("demoboat", !fresh ? "Check the marine forecast first" : s.boat ? s.boat + " for a small boat" : "–");
       set("demowhy", s.reason ? "Why: " + s.reason : "");
       // Straight into the app at this fish and spot
       var go = document.getElementById("demogo");
@@ -55,7 +55,11 @@
       spots.forEach(function (s) {
         var bt = document.createElement("button");
         bt.type = "button"; bt.textContent = s.fish; bt.setAttribute("data-k", s.k);
-        bt.addEventListener("click", function () { show(s); });
+        bt.addEventListener("click", function () {
+          show(s);
+          // the fish picked here comes along to the map
+          [].forEach.call(document.querySelectorAll("a[data-cta]"), function (a) { a.setAttribute("href", "map.html#fish-" + s.k); });
+        });
         chips.appendChild(bt);
       });
     }
