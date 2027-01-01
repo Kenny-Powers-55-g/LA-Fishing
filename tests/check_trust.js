@@ -90,5 +90,18 @@ const NOON = Date.parse("2026-12-05T18:00:00Z"), EVENING = Date.parse("2026-12-0
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
 
+// ---- Tropical storms: an old file never reads as "no storms", names aren't doubled, times are Louisiana's ----
+{
+  const T = ["tropIsOld", "tropAgo", "tropWhen", "tropName", "tropMph", "tropTip"], api = load(T, { now: NOON, storage: new Map() });
+  if (api.tropIsOld(iso(NOON - 1.5 * H)) || !api.tropIsOld(iso(NOON - 4 * H)) || !api.tropIsOld(undefined)) fail("storm info over 3 hours old, or with no time, should count as old");
+  if (api.tropAgo(7) !== "7 hours ago" || api.tropAgo(NaN) !== "at an unknown time") fail("storm age wording: " + api.tropAgo(7) + " / " + api.tropAgo(NaN));
+  if (api.tropWhen("2021-08-30T00:00:00Z") !== "Sun 7 PM") fail("storm time should be Central: " + api.tropWhen("2021-08-30T00:00:00Z"));
+  if (api.tropName("Hurricane Ida") !== "Ida" || api.tropName("Potential Tropical Cyclone Nine") !== "Nine") fail("storm name keeps its type");
+  if (api.tropMph(75) !== 85 || api.tropMph(115) !== 130) fail("storm winds should round to 5 mph like NHC's");
+  const s = { name: "<b>Hurricane Ida", type: "Hurricane" }, now = api.tropTip(s, [24.8, -86.1, 0, 75, "H", "10:00 AM Sat"]), later = api.tropTip(s, [28, -89.8, 24, 9999, "M", "7:00 AM Sun"]);
+  if (!/Category 1 hurricane, 85 mph/.test(now) || /<b>Hurricane Ida/.test(now.slice(3))) fail("storm tip: " + now);
+  if (/mph/.test(later) || !/storm's local time/.test(later)) fail("a forecast point with no wind or time (older file): " + later);
+}
+
 console.log(bad ? `${bad} problem(s)` : "trust checks OK");
 process.exit(bad ? 1 : 0);

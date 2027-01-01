@@ -1,7 +1,9 @@
 """Tropical storms from NHC.
 
 Part of the ingestion worker; see ingest.py for usage."""
-import json, os
+import json, os, re
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from .config import log
 from .net import miles
@@ -22,8 +24,52 @@ LA_BOX = (28.6, -94.1, 30.6, -88.7)     # lat_lo, lon_lo, lat_hi, lon_hi, for wa
 GULF_BOX = (18.0, -98.0, 31.0, -80.5)
 TROP_LEVELS = ("none", "far", "gulf", "near", "cone", "watch", "warning")
 TROP_TYPES = {"HU": "Hurricane", "TS": "Tropical Storm", "TD": "Tropical Depression", "STS": "Subtropical Storm",
-              "SD": "Subtropical Depression", "PTC": "Potential Tropical Cyclone", "PT": "Post-Tropical Cyclone",
+              "SD": "Subtropical Depression", "STD": "Subtropical Depression", "SS": "Subtropical Storm", "PTC": "Potential Tropical Cyclone", "PT": "Post-Tropical Cyclone",
               "MH": "Major Hurricane", "M": "Major Hurricane", "H": "Hurricane", "S": "Tropical Storm", "D": "Tropical Depression"}
+
+CT = ZoneInfo("America/Chicago")
+ADV_TZ = {"EDT": -4, "EST": -5, "CDT": -5, "CST": -6, "AST": -4, "ADT": -3, "MDT": -6, "MST": -7, "PDT": -7, "PST": -8,
+          "HST": -10, "CVT": -1, "GMT": 0, "UTC": 0, "Z": 0}
+
+def _advisory_time(s):
+    """NHC's advisory time, like "1000 AM CDT Sat Aug 28 2021", in UTC; None when it can't be read."""
+    m = re.match(r"(\d{1,2})(\d\d) ([AP]M) (\w+) \w+ (\w+ \d+ \d{4})$", " ".join(str(s or "").split()))
+    if not m or m[4].upper() not in ADV_TZ:
+        return None
+    try:
+        t = datetime.strptime(f"{m[5]} {m[1]}:{m[2]} {m[3]}", "%b %d %Y %I:%M %p")
+    except ValueError:
+        return None
+    return t.replace(tzinfo=timezone(timedelta(hours=ADV_TZ[m[4].upper()]))).astimezone(timezone.utc)
+
+def _valid_time(s, adv):
+    """A forecast point's time, "30/0000" (day of month and UTC hour), as the date nearest the advisory; None if unreadable."""
+    m = re.match(r"(\d\d)/(\d\d)(\d\d)$", str(s or "").strip())
+    if not m or not adv:
+        return None
+    for k in range(-2, 12):
+        d = adv + timedelta(days=k)
+        if d.day == int(m[1]) and int(m[2]) < 24 and int(m[3]) < 60:
+            return d.replace(hour=int(m[2]), minute=int(m[3]))
+    return None
+
+def _ct(t):
+    """Like "Sun 7 PM", Louisiana time."""
+    t = t.astimezone(CT)
+    return f"{t:%a} {t.hour % 12 or 12}{f':{t:%M}' if t.minute else ''} {t:%p}"
+
+def _called(name):
+    """The storm's own name: NHC's forecast points say "Hurricane Ida"; the track and cone say "Ida"."""
+    return re.sub(r"^((major |post-tropical |potential |sub-?tropical |tropical )*(hurricane|cyclone|storm|depression) )+", "",
+                  str(name), flags=re.I) or str(name)
+
+def _mph(kt):
+    return round(kt * 1.15078 / 5) * 5            # NHC gives winds to the nearest 5 mph
+
+def _ok(v, top):
+    """A number, or None for a missing one (NHC fills those with 9999)."""
+    v = _num(v)
+    return v if v is not None and 0 <= v <= top else None
 
 def _prop(p, *names):
     """First non-empty attribute among names, ignoring case."""
@@ -74,8 +120,9 @@ def _inside(lat, lon, ring):
 def _in_box(lat, lon, box):
     return box[0] <= lat <= box[2] and box[1] <= lon <= box[3]
 
-def _storm(slot, now):
-    """One active Atlantic storm from the NHC map service, or None if the slot is empty.
+def _storm(slot, now, before=()):
+    """One active Atlantic storm from the NHC map service, or None if the slot is empty. A cone, track or set of
+    watch lines that doesn't load is taken from the same storm in `before` (the last file), and named in "missing".
     Raises LookupError if the service didn't answer."""
     pts_id, trk_id, cone_id, ww_id = NHC_SLOTS[slot]
     pts = arcgis_geojson(f"{NHC_MS}/{pts_id}", max_pages=1, page=200)
@@ -97,12 +144,22 @@ def _storm(slot, now):
     name = str(_prop(first, "stormname", "storm_name", "name") or f"Storm AT{slot + 1}").title()
     typ = _prop(first, "stormtype", "tcdvlp", "dvlbl")
     typ = TROP_TYPES.get(str(typ).upper(), str(typ).title()) if typ else "Tropical cyclone"
-    cone, track, ww = [], [], []
-    for f in arcgis_geojson(f"{NHC_MS}/{cone_id}", max_pages=1) or []:
+    called = _called(name)
+    adv = _advisory_time(_prop(first, "advdate"))
+    for r in rows:
+        r["at"] = adv if not r["tau"] else _valid_time(_prop(r["p"], "validtime"), adv)
+    cone, track, ww, missing = [], [], [], []
+    got = {k: arcgis_geojson(f"{NHC_MS}/{i}", max_pages=1) for k, i in (("cone", cone_id), ("track", trk_id), ("ww", ww_id))}
+    old = next((s for s in before if _called(s.get("name")) == called), {})
+    for k, into in (("cone", cone), ("track", track), ("ww", ww)):
+        if got[k] is None:                         # never read a failed download as "no watches or warnings"
+            missing.append(k)
+            into += old.get(k) or []
+    for f in got["cone"] or []:
         cone += _rings(f.get("geometry"))
-    for f in arcgis_geojson(f"{NHC_MS}/{trk_id}", max_pages=1) or []:
+    for f in got["track"] or []:
         track += _paths(f.get("geometry"))
-    for f in arcgis_geojson(f"{NHC_MS}/{ww_id}", max_pages=1) or []:
+    for f in got["ww"] or []:
         kind = str(_prop(f.get("properties"), "tcww", "type", "wwtype") or "").upper()
         for pth in _paths(f.get("geometry")):
             ww.append({"kind": kind, "path": pth})
@@ -128,53 +185,78 @@ def _storm(slot, now):
         level = "far"
     d, r = best
     kt = rows[0]["kt"]
-    head = f"{typ} {name}" + (f" ({round(kt * 1.151)} mph)" if kt else "")
-    closest = (f"closest forecast position about {round(d / 10) * 10:,} miles from the coast"
-               + (f" in {round(r['tau'])} hours" if r["tau"] else " now"))
+    head = f"{typ} {called}" + (f" ({_mph(kt)} mph)" if kt else "")
+    when = "now" if not r["tau"] else f"around {_ct(r['at'])}" if r["at"] else f"in {round(r['tau'])} hours"
+    closest = ("closest forecast position " + (f"about {round(d / 10) * 10:,} miles from" if d >= 15 else "at")
+               + f" the coast {when}")
     text = {"warning": f"{head}: hurricane or tropical storm warnings cover part of the Louisiana coast. Stay off the water.",
             "watch": f"{head}: watches cover part of the Louisiana coast. Plan to be off the water and secure your boat.",
             "cone": f"{head}: the Louisiana coast is inside the forecast cone; {closest}.",
             "near": f"{head}: {closest}. Swells and rough seas likely offshore.",
             "gulf": f"{head} is in the Gulf; {closest}.",
             "far": f"{head}: {closest}."}[level]
-    return {"name": name, "type": typ, "wind_kt": kt, "level": level, "text": text,
+    if "ww" in missing:
+        text += " Storm watches and warnings didn't load; check the National Hurricane Center."
+    now_mi = min(miles(rows[0]["lat"], rows[0]["lon"], a, b) for a, b in LA_COAST)
+    gust, mdir, mspd = (_ok(_prop(first, k), top) for k, top in (("gust", 250), ("tcdir", 360), ("tcspd", 80)))
+    return {"advisory": adv.isoformat() if adv else None, "now_mi": round(now_mi), "gust_kt": gust, "move_deg": mdir,
+            "move_kt": mspd, "missing": missing, "name": name, "type": typ, "wind_kt": kt, "level": level, "text": text,
             "closest_mi": round(d), "closest_h": r["tau"],
-            "points": [[r["lat"], r["lon"], r["tau"], r["kt"], r["label"], r["when"]] for r in rows],
+            "points": [[r["lat"], r["lon"], r["tau"], r["kt"], r["label"], r["when"],
+                        r["at"].isoformat() if r["at"] else None] for r in rows],
             "cone": cone, "track": track, "ww": ww}
 
 def tropical(now, path=TROPICAL):
     """Active Atlantic storms and the 7-day outlook from NHC, with how much each threatens
     the Louisiana coast. Writes tropical.json and returns a short summary for latest.json,
     or None when the NHC service didn't answer (the previous file is kept)."""
-    storms = []
+    storms, before = [], []
+    try:
+        with open(path) as fh:
+            d = json.load(fh)
+        if (now - parse_iso(d["generated"])).total_seconds() / 3600 <= 12:
+            before = d["storms"]
+    except (OSError, KeyError, ValueError, TypeError):
+        pass
     try:
         for slot in range(len(NHC_SLOTS)):
-            s = _storm(slot, now)
+            s = _storm(slot, now, before)
             if s:
                 storms.append(s)
     except LookupError as e:
         log.warning("tropical: %s", e)
         return None
-    outlook = []
-    for f in arcgis_geojson(f"{NHC_MS}/{NHC_OUTLOOK7}", max_pages=1) or []:
+    outlook, areas = [], arcgis_geojson(f"{NHC_MS}/{NHC_OUTLOOK7}", max_pages=1)
+    for f in areas or []:
         p, rings = f.get("properties") or {}, _rings(f.get("geometry"))
-        if not rings or not any(_in_box(a, b, GULF_BOX) for ring in rings for a, b in ring):
+        prob = _prop(p, "prob7day")
+        # The layer covers the Pacific too, and keeps areas NHC has dropped to a 0% chance
+        if not rings or "pacific" in str(_prop(p, "basin") or "").lower() or re.match(r"0+ ?%?$", str(prob or "").strip()):
             continue
+        gulf = any(_in_box(a, b, GULF_BOX) for ring in rings for a, b in ring)
         cen = point_of(f.get("geometry")) or (rings[0][0][0], rings[0][0][1])
-        outlook.append({"rings": rings, "prob2": _prop(p, "prob2day"), "prob7": _prop(p, "prob7day"),
-                        "risk": _prop(p, "risk7day", "risk2day"),
-                        "near": min(miles(cen[0], cen[1], a, b) for a, b in LA_COAST) <= 500})
+        outlook.append({"rings": rings, "prob2": _prop(p, "prob2day"), "prob7": prob,
+                        "risk": _prop(p, "risk7day", "risk2day"), "gulf": gulf,
+                        "near": gulf and min(miles(cen[0], cen[1], a, b) for a, b in LA_COAST) <= 500})
+    outlook.sort(key=lambda o: -(_num(re.sub(r"\D", "", str(o["prob7"] or ""))) or 0))      # likeliest first
     rank = max([TROP_LEVELS.index(s["level"]) for s in storms] + [0])
     level = TROP_LEVELS[rank]
     if storms:
         text = " ".join(s["text"] for s in sorted(storms, key=lambda s: -TROP_LEVELS.index(s["level"]))[:2])
     else:
-        near = [o for o in outlook if o["near"]]
-        text = (f"No active storms. NHC is watching an area in the Gulf ({near[0]['prob7'] or 'low'} chance of "
-                "development in 7 days)." if near else "No active tropical storms in the Atlantic or Gulf.")
+        near, gulf = [o for o in outlook if o["near"]], [o for o in outlook if o["gulf"]]
+        if outlook:
+            o = (near or gulf or outlook)[0]
+            text = (f"No active storms. NHC is watching an area in the {'Gulf' if o['gulf'] else 'Atlantic or Caribbean'} "
+                    f"({o['prob7'] or 'low'} chance of development in 7 days).")
+        elif areas is None:
+            text = "No active storms in the Atlantic or Gulf. The hurricane center's list of areas to watch didn't load."
+        else:
+            text = "No active tropical storms in the Atlantic or Gulf."
         if near and rank < 2:
             level, rank = "gulf", 2
     out = {"generated": now.isoformat(), "level": level, "rank": rank, "text": text, "storms": storms, "outlook": outlook,
+           "outlook_ok": areas is not None,
            "source": "NOAA National Hurricane Center"}
     with open(path + ".tmp", "w") as fh:
         json.dump(out, fh, separators=(",", ":"))

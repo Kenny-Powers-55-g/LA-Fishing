@@ -92,6 +92,18 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .overlays{flex-wrap:wrap}
 .overlays label{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
 #ovnote{flex-basis:100%}
+/* Tropical storms layer: storm positions (D, S, H, M), their times, and the chance on areas to watch */
+.tropt i{display:block;width:22px;height:22px;box-sizing:border-box;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #1c2733;color:#fff;font:800 11px/18px system-ui,sans-serif;text-align:center}
+.tropt.t-dk i{color:#1c2733}
+.tropt.t-now i{width:30px;height:30px;font-size:15px;line-height:26px}
+.tropt span{position:absolute;left:26px;top:1px;padding:2px 6px;border-radius:6px;background:#fff;color:#14202b;font:700 11px/16px system-ui,sans-serif;white-space:nowrap;box-shadow:0 0 0 1px rgba(20,32,43,.45)}
+.tropt.t-now span{left:35px;top:3px;font-size:13px;line-height:20px;background:#14202b;color:#fff}
+.tropt.tropa span{inset:0;padding:0;font-size:13px;line-height:28px;text-align:center}
+.trop-far .tropt.t-day span,.trop-far .tropt.t-half,.trop-mid .tropt.t-half span{display:none}
+.leaflet-tooltip.troptip{white-space:normal;width:max-content;max-width:min(250px,62vw);font:500 13px/1.4 var(--sys,system-ui);background:var(--s2);backdrop-filter:none}.leaflet-tooltip.troptip:before{display:none}
+.tropold{color:var(--r)}#ovnote a{color:inherit;text-decoration:underline}#ovnote .tropk{display:inline-block;margin-right:6px}
+#ovnote .tropk .legendline{margin-left:0;box-shadow:0 0 0 1px rgba(255,255,255,.55)}#ovnote .tropk .legendline[style*=dashed]{box-shadow:none}
+.tropfit{border:0;background:none;padding:4px 2px;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .legendline{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin:0 4px 0 8px}
 .dsws{display:inline-flex;vertical-align:middle;margin:0 4px}
 .dsc{display:inline-flex;flex-direction:column;align-items:flex-end;width:17px}
@@ -304,7 +316,7 @@ section.card:has(.panel-tabs){background:transparent;border:0}
  .legend{bottom:30px}
  #depthinfo{bottom:30px;max-width:calc(100% - 122px);max-height:calc(100% - 42px);overflow-y:auto}   /* clear of the map buttons; a long depth reading scrolls */
  body:not(.mapfull) #mapcard .legend:has(.dmode){max-width:calc(100% - 122px);left:12px;right:auto}   /* the half map: beside the Layers buttons, */
- body:not(.mapfull) #mapcard .legend:is(:has(.sst-key),:has(.chlkey)){max-width:calc(100% - 122px);left:12px;right:auto}
+ body:not(.mapfull) #mapcard .legend:is(:has(.sst-key),:has(.chlkey),:has(.tropfit)){max-width:calc(100% - 122px);left:12px;right:auto}
 body:not(.mapfull) #mapcard .legend .chlmore{display:none}
  body:not(.mapfull) #mapcard .legend .dlong{display:none}                                     /* and short */
  body:not(.mapfull) #mapcard .legend .dmode button{min-height:28px}
@@ -323,7 +335,7 @@ body:not(.mapfull) #mapcard .legend .chlmore{display:none}
 @media(max-width:899px){
  .tropbar,.offline-banner{position:fixed;top:auto;left:10px;right:10px;z-index:1300;border-radius:14px;
   box-shadow:0 10px 30px rgba(0,0,0,.55);font-size:var(--fs-caption);padding:8px 12px;gap:4px 10px}
- .tropbar>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:left}
+ .tropbar>span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;text-align:left}
  #depthinfo.hint{display:none}
 }
 @media(prefers-reduced-motion:reduce){#mapcard,main{transition:none}}

@@ -1262,7 +1262,9 @@ async function buildOverlay(k){
  if(k==="wind")return{layer:L.layerGroup(),note:"Wind forecast: pins show wind, not scores. Turn it off to see scores again."};
  if(k==="radar")return radarOverlay();
  if(k==="friends")return friendOverlay();
- const d=await ovData(OVF[k]);if(!d)return{layer:null,note:k==="deadzone"
+ const d=await ovData(OVF[k]);
+ if(!d&&k==="tropical"){delete OVDATA[OVF[k]];return{layer:null,note:`<b class="tropold">couldn't load storm info. That doesn't mean there are no storms. Check the ${NHC_LINK}.</b>`}}
+ if(!d)return{layer:null,note:k==="deadzone"
   ?"not available: no summer survey map yet (NOAA's Gulf Hypoxia Watch is offline; the LSU-LUMCON cruise map is added each August)."
   :"isn't available yet (it's added by the next data update)"};
  const R=L.canvas({padding:.5}),line=(lines,color,w,dash)=>L.polyline(lines,{renderer:R,color,weight:w,opacity:.95,dashArray:dash,interactive:false});
@@ -1500,31 +1502,104 @@ async function depthOfflineUrls(b,t){
  return out.map(u=>new URL(u,location.href).href)}
 // ---- Tropical storms (NHC): banner, map layer, and effect on offshore go / no-go ----
 const WWCOL={HWR:"#e0161b",HWA:"#ff6ec7",TWR:"#2563eb",TWA:"#f2c200"},WWTXT={HWR:"Hurricane warning",HWA:"Hurricane watch",TWR:"Tropical storm warning",TWA:"Tropical storm watch"};
+const NHC_LINK=`<a href="https://www.nhc.noaa.gov/" target="_blank" rel="noopener">National Hurricane Center</a>`;
+const tropAge=t=>(Date.now()-new Date(t).getTime())/36e5,TROP_OLD_H=3;     // the job runs hourly; NHC updates every 3 to 6 hours
+const tropAgo=h=>!(h>=0)?"at an unknown time":h<1.5?"about an hour ago":h<36?`${Math.round(h)} hours ago`:`${Math.round(h/24)} days ago`;
+const tropIsOld=t=>!(tropAge(t)<=TROP_OLD_H);
+const tropWhen=(t,day="short")=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleString("en-US",{timeZone:CT_TZ,weekday:day,hour:"numeric",minute:d.getMinutes()?"2-digit":undefined})};
+const tropStamp=t=>`${ovDate(t)}, ${new Date(t).toLocaleTimeString("en-US",{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"})}`;
+const tropMph=kt=>Math.round(kt*1.15078/5)*5;                              // NHC gives winds to the nearest 5 mph
+// NHC's forecast points say "Hurricane Ida", its track and cone "Ida": keep the storm's own name
+const tropName=n=>{const s=String(n||"");return s.replace(/^((major |post-tropical |potential |sub-?tropical |tropical )*(hurricane|cyclone|storm|depression) )+/i,"")||s};
+const tropKind=kt=>kt>=96?["M","#7a0a8a",`Category ${kt>=137?5:kt>=113?4:3} hurricane`]:kt>=64?["H","#c4161b",`Category ${kt>=83?2:1} hurricane`]
+ :kt>=34?["S","#f2c200","Tropical storm strength"]:["D","#2f7fc4","Weaker than a tropical storm"];
+const tropPct=p=>{const n=parseInt(p,10);return isNaN(n)?0:n},tropPctCol=n=>n>=70?"#e0161b":n>=40?"#f08d45":"#f2d000";   // NHC's own colors
+function tropTip(s,p){
+ const[,,tau,kt0,,when,at]=p,kt=kt0!=null&&kt0<250?kt0:null,k=kt?tropKind(kt):null,wind=k?`${k[2]}, ${tropMph(kt)} mph winds`:"";
+ if(!tau){const dir=["north","northeast","east","southeast","south","southwest","west","northwest"][Math.round((s.move_deg||0)/45)%8];
+  return`<b>${esc(s.type)} ${esc(tropName(s.name))}</b>${s.advisory?` at ${esc(tropWhen(s.advisory))}`:", latest position"}<br>${wind}${s.gust_kt?`, gusts ${tropMph(s.gust_kt)}`:""}`
+   +(s.move_kt&&s.move_deg!=null?`<br>Moving ${dir} at ${Math.round(s.move_kt*1.15078)} mph`:"")
+   +(s.now_mi!=null?`<br>${s.now_mi<15?"Center at the Louisiana coast":`Center about ${(Math.round(s.now_mi/10)*10).toLocaleString()} miles from the Louisiana coast`}`:"")}
+ return`<b>Forecast for ${at?esc(tropWhen(at,"long")):when?`${esc(String(when))} (storm's local time)`:`${Math.round(tau)} hours out`}</b><br>${wind?wind+"<br>":""}The center could be anywhere in the cone by then.`}
 function tropOverlay(d){
- const ls=[],R=L.svg();
- for(const o of d.outlook||[])for(const ring of o.rings)ls.push(L.polygon(ring,{renderer:R,color:"#f08d45",weight:1.5,dashArray:"5 4",fillOpacity:.12,interactive:true}).bindTooltip(`NHC 7-day outlook: ${esc(o.prob7||"low")} chance of development`));
- for(const s of d.storms||[]){
-  for(const ring of s.cone)ls.push(L.polygon(ring,{renderer:R,color:"#3a3a3a",weight:1.5,fillColor:"#ffffff",fillOpacity:.3,interactive:false}));
-  for(const p of s.track)ls.push(L.polyline(p,{renderer:R,color:"#111",weight:2,dashArray:"2 5",interactive:false}));
-  for(const w of s.ww)ls.push(L.polyline(w.path,{renderer:R,color:WWCOL[w.kind]||"#e0161b",weight:6,opacity:.9}).bindTooltip(WWTXT[w.kind]||"Watch or warning"));
-  for(const [la,lo,tau,kt,lbl,when] of s.points)ls.push(L.circleMarker([la,lo],{renderer:R,radius:tau?5:8,color:"#000",weight:1,fillColor:kt>=96?"#7a0a8a":kt>=64?"#e0161b":kt>=34?"#f2c200":"#3d9be9",fillOpacity:.95,bubblingMouseEvents:false})
-   .bindTooltip(`${esc(s.type)} ${esc(s.name)}${tau?` · +${Math.round(tau)} h${when?" ("+esc(String(when))+")":""}`:" · now"}${kt?` · ${Math.round(kt*1.151)} mph`:""}`));
+ if(!TROP_NOTE_ON){TROP_NOTE_ON=true;$("ovnote").addEventListener("click",e=>{if(e.target.closest("[data-tropfit]"))tropFit(TROP_SHOWN)})}
+ TROP_SHOWN=d;
+ const ls=[],R=L.svg(),storms=d.storms||[],out=d.outlook||[],tip={className:"troptip",direction:"top",opacity:1};
+ const halo=(p,w,o)=>ls.push(L.polyline(p,{renderer:R,color:"#fff",weight:w,opacity:o,interactive:false}));
+ const mark=(ll,cls,html,t,z)=>{const m=L.marker(ll,{keyboard:!!t,interactive:!!t,bubblingMouseEvents:false,zIndexOffset:z,icon:L.divIcon({className:"tropt "+cls,iconSize:cls==="tropa"?[46,28]:/^t-now/.test(cls)?[30,30]:[22,22],html})});
+  if(t)m.bindTooltip(t,{...tip,offset:[0,-12]}).on("tooltipopen",tropTipFit);ls.push(m)};
+ for(const o of out){const n=tropPct(o.prob7),c=tropPctCol(n),n2=tropPct(o.prob2);
+  const t=`<b>Area to watch, no storm yet</b><br>${n}% chance one forms here in the next 7 days${o.prob2!=null?`, ${n2}% in the next 2 days`:""}.`;
+  for(const ring of o.rings){halo([...ring,ring[0]],5,.55);
+   ls.push(L.polygon(ring,{renderer:R,color:c,weight:2.5,dashArray:"7 5",fillColor:c,fillOpacity:.14,interactive:false}))}
+  const b=o.rings[0]&&L.latLngBounds(o.rings[0]);if(b)mark(b.getCenter(),"tropa",`<span>${n}%</span>`,t,-900)}
+ for(const s of storms){
+  for(const ring of s.cone||[])ls.push(L.polygon(ring,{renderer:R,stroke:false,fillColor:"#fff",fillOpacity:.32,interactive:false}));
+  for(const ring of s.cone||[]){const r=[...ring,ring[0]];halo(r,4.5,.75);ls.push(L.polyline(r,{renderer:R,color:"#1c2733",weight:2,interactive:false}))}
+  for(const p of s.track||[]){halo(p,5,.8);ls.push(L.polyline(p,{renderer:R,color:"#1c2733",weight:2.5,dashArray:"2 6",interactive:false}))}
+  for(const w of s.ww||[]){halo(w.path,9,.85);ls.push(L.polyline(w.path,{renderer:R,color:WWCOL[w.kind]||"#e0161b",weight:5.5}).bindTooltip(`<b>${WWTXT[w.kind]||"Storm watch or warning"}</b> for this stretch of coast`,{...tip,sticky:true}))}
+  for(const p of s.points||[]){const[la,lo,tau,kt,,,at]=p,k=tropKind(kt||0),day=tau%24===0;
+   mark([la,lo],`${tau?day?"t-day":"t-half":"t-now"}${k[0]==="S"?" t-dk":""}`,`<i style="background:${k[1]}">${kt?k[0]:"?"}</i>${tau?at?`<span>${esc(tropWhen(at))}</span>`:"":`<span>${esc(tropName(s.name))}</span>`}`,tropTip(s,p),tau?-800:-700)}
  }
- if(!ls.length)return{layer:null,note:"no active storms or Gulf outlook areas right now"};
- return{layer:L.layerGroup(ls),note:`${(d.storms||[]).length?`<span class="legendline" style="border-color:#3a3a3a"></span>forecast cone (NHC)`:""}${(d.outlook||[]).length?` <span class="legendline" style="border-color:#f08d45;border-top-style:dashed"></span>7-day outlook`:""}, ${ovDate(d.generated)} ${new Date(d.generated).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"})}`};
+ const head=tropIsOld(d.generated)?`<b class="tropold">Old storm info: last checked ${tropAgo(tropAge(d.generated))}. Don't rely on it. Check the ${NHC_LINK}.</b> `:"",
+  tail=` Checked ${tropStamp(d.generated)} Central. ${head?"":`Official word: ${NHC_LINK}.`}`,noOut=d.outlook_ok===false?" The list of areas to watch didn't load.":"";
+ if(!ls.length){const m=+new Date().toLocaleDateString("en-US",{timeZone:CT_TZ,month:"numeric"}),season=m>=6&&m<=11;
+  return{layer:null,note:head?head+`It showed no storms then.`:`none active in the Atlantic or Gulf${noOut?"."+noOut:", and no areas to watch."}${season?"":" Hurricane season is June 1 to November 30."}${tail}`}}
+ const line=(c,t,dash)=>`<span class="tropk"><span class="legendline" style="border-color:${c}${dash?";border-top-style:dashed":""}"></span>${t}</span> `,kinds=new Set(storms.flatMap(s=>(s.ww||[]).map(w=>w.kind)));
+ const lg=L.layerGroup(ls),z=()=>{const c=MAP.getContainer().classList,n=MAP.getZoom();c.toggle("trop-far",n<5);c.toggle("trop-mid",n===5)};
+ z();lg.on("add",()=>{MAP.on("zoomend",z);z()}).on("remove",()=>MAP.off("zoomend",z));
+ return{layer:lg,note:head+storms.map(s=>{const adv=s.advisory,h=adv?tropAge(adv):0;
+   return`<b>${esc(s.type)} ${esc(tropName(s.name))}</b>${s.wind_kt?`, ${tropMph(s.wind_kt)} mph`:""}${adv?h>9?`. <b class="tropold">Its last advisory is ${tropAgo(h)}</b>`:`, ${esc(tropWhen(adv))} advisory`:""}.`
+    +((s.missing||[]).includes("ww")?` <b class="tropold">Watches and warnings didn't load; they may be out of date here.</b>`:"")}).join(" ")
+  +(storms.length||out.length?` <button type="button" class="tropfit" data-tropfit>${storms.length?storms.length>1?"Show storms":"Show storm":"Show areas"}</button>`:"")+`<div class="dlong">`
+  +(storms.length?line("#1c2733","where the center may go; wind and high water reach farther"):"")
+  +["HWR","HWA","TWR","TWA"].filter(k=>kinds.has(k)).map(k=>line(WWCOL[k],WWTXT[k].toLowerCase())).join("")
+  +(storms.length?`<span class="tropk">D depression, S storm, H hurricane, M major hurricane</span> `:"")
+  +(out.length?line(tropPctCol(Math.max(...out.map(o=>tropPct(o.prob7)))),"area to watch, and its 7-day chance",1)+" ":"")
+  +`</div><div>${noOut}${head?"":tail}</div>`};
+}
+let TROP_SHOWN=null,TROP_NOTE_ON=false;
+// Keep an opened storm tip on the screen: slide it in from the sides, and put it under the dot near the top
+function tropTipFit(e){
+ const el=e.tooltip.getElement(),c=el.style;c.marginLeft=c.marginTop="";
+ const a=el.getBoundingClientRect(),b=MAP.getContainer().getBoundingClientRect(),cs=getComputedStyle(el);
+ const dx=Math.max(0,b.left+8-a.left)-Math.max(0,a.right-b.right+(isPhoneLayout()&&a.top<b.top+190?114:8));   // clear of the Layers buttons
+ if(dx)c.marginLeft=parseFloat(cs.marginLeft)+dx+"px";
+ if(a.top<b.top+8)c.marginTop=parseFloat(cs.marginTop)+a.height+36+"px"}
+function tropFit(d){
+ if(!MAP||!d)return;const pts=[[29.3,-90.5]];
+ for(const s of d.storms||[])for(const p of s.points||[])if(p[2]<=48)pts.push([p[0],p[1]]);
+ if(!(d.storms||[]).length)for(const o of d.outlook||[])for(const r of o.rings)pts.push(...r);
+ const phone=isPhoneLayout(),opt={paddingTopLeft:phone?[30,60]:[320,60],paddingBottomRight:phone?[60,190]:[90,120],maxZoom:7};
+ if(pts.length>1)MAP.fitBounds(L.latLngBounds(pts),opt);if(MAP.getZoom()<4)MAP.setZoom(4)}
+// Each data refresh: get the storm file again (other layers keep their first copy), and keep the "last checked" line true
+async function tropRefresh(){
+ const o=OVLAYER.tropical;if(!o)return;
+ const f=OVF.tropical,old=await OVDATA[f];delete OVDATA[f];const d=await ovData(f)||old;
+ if(d)OVDATA[f]=Promise.resolve(d);else delete OVDATA[f];
+ if(!d||OVLAYER.tropical!==o||!MAP)return;
+ const same=old&&d.generated===old.generated,n=tropOverlay(d);
+ if(!n.layer)n.note="Tropical storms: "+n.note;
+ if(same&&n.layer)o.note=n.note;else{MAP.removeLayer(o.layer);OVLAYER.tropical={layer:n.layer||L.layerGroup(),note:n.note};OVLAYER.tropical.layer.addTo(MAP)}
+ renderOvNote();
 }
 function tropBanner(){
  const el=$("tropbar"),t=DATA&&DATA.tropical;if(!el)return;
+ const mon=+new Date().toLocaleDateString("en-US",{timeZone:CT_TZ,month:"numeric"}),link=NHC_LINK.replace(/>[^<]+</,">Hurricane center<");
+ // null: the hourly job got nothing from NHC for 12 hours. In hurricane season, silence would read as "no storms"
+ if(t===null&&mon>=6&&mon<=11){el.className="tropbar l2";el.hidden=false;el.innerHTML=`<span>Storm info isn't loading right now. That doesn't mean there are no storms.</span> ${link}`;return}
  if(!t||t.rank<2){el.hidden=true;return}
+ const old=t.stale||tropIsOld(t.generated);
  el.className="tropbar l"+t.rank;el.hidden=false;
- el.innerHTML=`<span>🌀 ${esc(t.text)}${t.stale?" (latest NHC update not reached; this may be a few hours old)":""}</span>
-  <button type="button" id="tropmap">Show on map</button><a href="https://www.nhc.noaa.gov/" target="_blank" rel="noopener">NHC</a>`;
+ el.innerHTML=`<span>${old?`Last checked ${tropAgo(tropAge(t.generated))}, so this may have changed. `:""}🌀 ${esc(t.text)}</span>
+  <button type="button" id="tropmap">Show on map</button>${link}`;
  $("tropmap").onclick=showTropical;
 }
-function showTropical(){
- const cb=document.querySelector('#overlays [data-ov="tropical"]');if(cb&&!cb.checked){cb.checked=true;setOverlay("tropical",true)}
- const m=$("mapcard");if(m&&m.scrollIntoView)m.scrollIntoView({behavior:"smooth",block:"start"});
- if(MAP&&DATA&&DATA.tropical&&DATA.tropical.rank>=3)MAP.setView([27.5,-90],5);
+async function showTropical(){
+ const cb=document.querySelector('#overlays [data-ov="tropical"]'),m=$("mapcard");if(MAP&&isPhoneLayout())setMapFull(true);else if(m&&m.scrollIntoView)m.scrollIntoView({behavior:"smooth",block:"start"});
+ if(cb&&!cb.checked){cb.checked=true;moreCount();await setOverlay("tropical",true)}
+ if(MAP&&DATA&&DATA.tropical&&DATA.tropical.rank>=2){if(isPhoneLayout())await new Promise(r=>setTimeout(r,380));   // the map is still growing to full screen
+  MAP.invalidateSize({animate:false});tropFit(await ovData(OVF.tropical))}
 }
 function renderOvNote(){
  const ls=[SATKEY&&!SATKEY.startsWith("<")?SATKEY:"",...Object.values(OVLAYER).map(o=>o.note),PHOTO_NOTE].filter(Boolean);
@@ -2834,7 +2909,7 @@ async function load(isRefresh){
  }
  if(!refreshFailed&&(!isRefresh||!FROM_SAVED))REFRESH_FAILED=false;
  showAge();
- tropBanner();
+ tropBanner();if(isRefresh)tropRefresh();
  if(!isRefresh){
   $("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.all)openPicker();else if(b.dataset.k)setSpecies(b.dataset.k)};
   $("spbar").onclick=e=>{if(e.target.closest("#sppick"))openPicker()};
