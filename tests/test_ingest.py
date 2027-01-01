@@ -1027,6 +1027,13 @@ class FullRun(unittest.TestCase):
         self.assertGreater(self.spots["off_west40"]["conditions"]["weed"], 50)
         self.assertIsNone(self.spots["barat"]["conditions"]["weed"])                 # inshore
         self.assertIn("weed", self.spots["barat"]["quality"]["not_applicable"])
+        m = sg["map"]                                                                # what the Weedlines layer draws
+        self.assertEqual(m["time"], sg["time"])
+        for r in m["marks"]:
+            for k in range(0, len(r), 3):
+                self.assertTrue(27.3 < m["lat0"] + r[k] * m["step"][0] < 27.9)
+        self.assertTrue(m["marks"])
+        self.assertLessEqual(self.spots["off90"]["quality"]["sources"]["weed"]["map_mi"], 20)
 
     def test_fronts_field(self):
         self.assertEqual(self.spots["barat"]["fronts"], [])        # canned weather has a steady south wind
@@ -1484,6 +1491,31 @@ class Fronts(unittest.TestCase):
 
 
 class Sargassum(unittest.TestCase):
+    def test_weed_map_marks_lines_not_mud_edges_or_specks(self):
+        lats = [27 + 0.015 * i for i in range(90)]
+        lons = [-92.15 + 0.015 * j for j in range(120)]
+        g = [[-0.0012 + 0.00005 * ((i * 7 + j * 3) % 3) for j in range(120)] for i in range(90)]
+        for i in range(90):
+            for j in range(120):
+                if i >= 70:
+                    g[i][j] = -0.002                        # muddy coastal water: the index bottoms out
+                if j < 10:
+                    g[i][j] = None                          # no image west of 92 W
+        for j in range(50, 70):
+            g[30][j] = 0.0005                               # a weedline
+        for j in range(80, 85):
+            g[45][j] = -0.0002                              # a small, fainter mark
+        g[20][30] = g[50][50] = 0.002                       # single bright pixels: a rig or a ship
+        m = ingest.weed_map("2026-07-10T12:00:00Z", lats, lons, g)
+        self.assertEqual(m["marks"], [[30, 50, 20], [45, 80, 5]])
+        self.assertEqual(m["west"], -92.0)
+        cell = lambda i, j: m["mask"][i // m["mask_n"]][j // m["mask_n"]]
+        self.assertEqual((cell(30, 60), cell(80, 60), cell(30, 3)), ("1", "0", "0"))   # clear water, mud, no image
+        self.assertIsNone(ingest.weed_map("t", lats, lons, [[None] * 120 for _ in lats]))
+        sg = {"map": m}
+        self.assertEqual(ingest.weed_map_mi({"lat": 27.45, "lon": -91.4}, sg), 0)
+        self.assertIsNone(ingest.weed_map_mi({"lat": 27.45, "lon": -91.4}, {"map": dict(m, marks=[[45, 80, 5]])}))  # faint only
+
     def test_land_and_cloud_edges_are_skipped(self):
         lats = [27 + 0.03 * i for i in range(40)]
         lons = [-91 + 0.03 * j for j in range(40)]

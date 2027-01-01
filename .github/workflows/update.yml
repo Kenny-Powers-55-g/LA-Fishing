@@ -99,7 +99,7 @@ jobs:
           owner="${GITHUB_REPOSITORY%%/*}"; repo="${GITHUB_REPOSITORY#*/}"
           site="https://$(echo "$owner" | tr 'A-Z' 'a-z').github.io/$repo"
           lost=""
-          for f in history.json forecast.json scores-daily.json rigs.json reefs.json habitat.json launches.json alerts_state.json tropical.json deadzone.json community.json; do
+          for f in history.json forecast.json scores-daily.json rigs.json reefs.json habitat.json launches.json alerts_state.json tropical.json deadzone.json community.json ocean.json; do
             code=$(curl -sL --retry 4 --retry-all-errors --retry-delay 5 --max-time 60 -w "%{http_code}" "$site/$f?t=$(date +%s)" -o "$f.dl" || echo 000)
             if [ "$code" = "200" ] && [ -s "$f.dl" ]; then mv "$f.dl" "$f"; echo "$f: $(wc -c < "$f") bytes"
             else rm -f "$f.dl"; echo "$f: not fetched (HTTP $code)"
@@ -107,6 +107,8 @@ jobs:
             fi
           done
           [ -f history.json ] && cp history.json history.json.prev
+          # only for its weed map (reused until NOAA has a new image), never republished as it is
+          [ -f ocean.json ] && mv ocean.json ocean.prev.json
           if [ -n "$lost" ]; then echo "::error::Couldn't fetch$lost from the live site; stopping so the live copies aren't replaced"; exit 1; fi
 
       - name: Pull the latest readings
