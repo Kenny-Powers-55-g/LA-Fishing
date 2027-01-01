@@ -241,11 +241,11 @@ let MAP=null,MK={};
 // page checks recent days on a tile over the Louisiana coast and uses the newest one with data.
 const SATL={
  sst:{n:"Sea temperature"},                     // drawn by setSst below
- chl:{n:"Chlorophyll (water color)",tips:"Blue is clean water; green to red is more plankton or muddy river water. Clouds leave gaps.",
-  src:[{id:"VIIRS_NOAA21_Chlorophyll_a",tms:"GoogleMapsCompatible_Level7",who:"NOAA-21 VIIRS"},
-       {id:"VIIRS_NOAA20_Chlorophyll_a",tms:"GoogleMapsCompatible_Level7",who:"NOAA-20 VIIRS"},
-       {id:"OCI_PACE_Chlorophyll_a",tms:"GoogleMapsCompatible_Level7",who:"PACE OCI"},
-       {id:"MODIS_Aqua_L2_Chlorophyll_A",tms:"GoogleMapsCompatible_Level7",who:"MODIS Aqua"}]},
+ // Water color: drawn from NASA's chlorophyll pictures in our own colors, newest clear look first (see setChl).
+ // In order of preference: PACE sees the shallow coast, which NOAA's satellites leave blank; they fill in offshore.
+ chl:{n:"Water color",chl:true,
+  src:[{id:"OCI_PACE_Chlorophyll_a",who:"NASA PACE"},{id:"VIIRS_NOAA21_Chlorophyll_a",who:"NOAA-21"},
+       {id:"VIIRS_NOAA20_Chlorophyll_a",who:"NOAA-20"},{id:"MODIS_Aqua_L2_Chlorophyll_A",who:"NASA Aqua"}]},
  // True-color photos at 30 m from NASA's Harmonized Landsat Sentinel-2 (HLS). Each pass covers only a strip of the
  // coast and clouds are not removed, so the newest few passes are stacked (newest on top) and one can be picked alone.
  photo:{n:"Satellite photo",photo:true,
@@ -255,7 +255,7 @@ const SATL={
 };
 const GIBS="https://gibs.earthdata.nasa.gov/wmts/epsg3857/best";
 const PROBE=[[6,26,15],[6,26,16]];          // z/y/x tiles over the Louisiana shelf
-let SATLAYER=null,SATREQ=0;
+let SATLAYER=null,SATREQ=0,SATKEY="";      // SATKEY: the satellite layer's part of the map legend
 const satDate=o=>new Date(Date.now()-o*864e5).toISOString().slice(0,10);
 // Share of a tile that has imagery (0 = error or empty). Falls back to "loaded" if pixels can't be read.
 function probeTile(url){return new Promise(res=>{
@@ -371,7 +371,6 @@ async function drawSst(cv,{x,y,z},S){if(!S)return;
  g.putImageData(im,0,0)}
 const sstDay=S=>{const d=Math.floor((Date.now()-Date.parse(S.date+"T09:00:00Z"))/864e5);return ovDate(S.date+"T12:00:00Z")+(d>1?` (${d} days old)`:"")};
 const sstKeyHTML=S=>`<div class="sst-key"><b>Water temp, °F</b> <span>satellite, ${sstDay(S)}</span><i class="sst-bar" style="background:linear-gradient(90deg,${SST_RAMP.map(c=>`rgb(${c})`).join()})"></i><span class="sst-tk">${S.scale.ticks.map(([f,p])=>`<i style="left:${(p*100).toFixed(1)}%">${f}</i>`).join("")}</span></div>`;
-let SATKEY="";                       // the satellite layer's legend, shown above the other layers' notes
 const satKey=h=>{SATKEY=h;renderOvNote()};
 async function setSst(req){const note=$("satnote");satKey("Sea temperature: loading…");let S=null,err=false;
  try{S=SST&&Date.now()-SST.at<108e5?SST:await sstNewest()}catch(e){err=true}
@@ -401,12 +400,118 @@ async function sstTap(ll,depth){const me=++SSTTAP,S=SST;if(!S||!SATLAYER||!SstLa
  let h;try{h=sstTapHTML(await sstAt(ll,S),S,ll,DATA)||"No satellite temperature here."}catch(e){h="Water temperature couldn't load here."}
  const put=()=>{const el=$("depthinfo");if(me!==SSTTAP||!SATLAYER||!el||el.querySelector(".sst-tap"))return;el.insertAdjacentHTML("afterbegin",`<span class="sst-tap">${h}</span>`)};
  put();await Promise.resolve(depth).catch(()=>{});put()}            // the depth lookup rewrites the box when it's done
+// ---- Water color ----
+// NASA paints each chlorophyll value (mg/m3, 0.01 to 20 on a log scale) in one of 255 rainbow colors. The page turns a
+// pixel back into its step on that scale, fills clouds from earlier days, and draws it blue to green to brown.
+const CHL_DAYS=7,CHL_SPAN=5,CHL_MAX=8;       // days looked back; days and pictures combined
+function chlStep(r,g,b){                        // NASA's color -> step 1-255, 0 = not a color on the scale
+ let i=0;
+ if(g<4&&b>=100&&r<=150&&b<252)i=1+(147-r)/3;else if(r<4&&b>251)i=50+g*48/255;else if(r<4&&g>251)i=98+(255-b)*31/255;
+ else if(b<4&&g>251)i=129+r*32/255;else if(b<4&&r>251)i=161+(255-g)*64/255;else if(g<4&&b<4&&r>=100)i=225+(255-r)/5;
+ return Math.max(0,Math.min(255,Math.round(i)))}
+const chlVal=i=>.01*2000**((i-1.5)/253),chlIx=v=>1.5+253*Math.log(v/.01)/Math.log(2000);
+const CHL_LOW=Math.ceil(chlIx(.03));            // lower than the clearest Gulf water: a bad reading at a cloud's edge
+// Upper limit in mg/m3, the words (the same as in a spot's details) and why it matters
+const CHL_WORDS=[[.3,"blue, very clear","Offshore fish like mahi, tuna and wahoo favor this water."],[1,"blue","Clean water. Look for the edge where it turns green."],
+ [2.5,"blue-green","Mixed water. Bait often stacks where it meets bluer water."],[5,"green","Rich in plankton, which feeds bait."],
+ [10,"green-brown","Plankton, river water or mud: the satellite can't tell them apart near shore."],[1e9,"brown","Muddy or river water, or a very shallow bottom."]];
+const chlWord=v=>CHL_WORDS.find(w=>v<w[0]);
+const CHL_STOPS=[[.05,"#3a3fb4"],[.3,"#2f7be0"],[1,"#18aebf"],[2.5,"#2fa653"],[5,"#93a021"],[10,"#a8661f"],[20,"#77401a"]];
+const CHL_RGB=(()=>{const P=CHL_STOPS.map(([v,h])=>[chlIx(v),...[1,3,5].map(k=>parseInt(h.slice(k,k+2),16))]),o=new Uint8Array(768);
+ for(let i=0;i<256;i++){let k=0;while(k<P.length-2&&i>P[k+1][0])k++;const a=P[k],b=P[k+1],t=Math.max(0,Math.min(1,(i-a[0])/(b[0]-a[0])));for(let m=0;m<3;m++)o[i*3+m]=a[m+1]+(b[m+1]-a[m+1])*t}return o})();
+// One picture's tile as steps, without the lone pixels clouds leave behind; null = no picture
+function chlClean(px,n){
+ const a=new Uint8Array(n*n),o=new Uint8Array(n*n);let seen=0;
+ for(let i=0;i<a.length;i++)if(px[i*4+3]>128){const s=chlStep(px[i*4],px[i*4+1],px[i*4+2]);if(s>=CHL_LOW)a[i]=s}
+ for(let y=0,i=0;y<n;y++)for(let x=0;x<n;x++,i++){if(!a[i])continue;let c=0;
+  for(let v=-1;v<2;v++)for(let u=-1;u<2;u++)if(a[Math.max(0,Math.min(n-1,y+v))*n+Math.max(0,Math.min(n-1,x+u))])c++;
+  if(c>=4){o[i]=a[i];seen++}}
+ return{a:o,seen:seen/a.length}}
+// Pictures newest first -> the newest clear step at each pixel, and which picture it came from (1 = the first).
+// Each pixel is then the middle value of its neighbors, which takes out the satellite's speckle.
+function chlMerge(list,n){
+ const m=new Uint8Array(n*n),from=new Uint8Array(n*n),o=new Uint8Array(n*n),w=[];
+ list.forEach((t,k)=>{if(t)for(let i=0;i<m.length;i++)if(!m[i]&&t.a[i]){m[i]=t.a[i];from[i]=k+1}});
+ for(let y=0,i=0;y<n;y++)for(let x=0;x<n;x++,i++){if(!m[i])continue;w.length=0;
+  for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){const X=x+u,Y=y+v,s=X<0||Y<0||X>=n||Y>=n?0:m[Y*n+X];if(!s)continue;let k=w.length;while(k&&w[k-1]>s){w[k]=w[k-1];k--}w[k]=s}
+  o[i]=w[w.length>>1]}
+ return{a:o,from}}
+// The last few tiles are kept: NASA tells browsers not to
+const CHL_C=new Map();
+function chlKeep(key,mk){let p=CHL_C.get(key);if(!p)p=mk();CHL_C.delete(key);CHL_C.set(key,p);if(CHL_C.size>90)CHL_C.delete(CHL_C.keys().next().value);return p}
+function chlTile(id,date,z,x,y){const url=`${GIBS}/${id}/default/${date}/GoogleMapsCompatible_Level7/${z}/${y}/${x}.png`;
+ return chlKeep(url,()=>new Promise(res=>{const im=new Image(),end=(v,bad)=>{clearTimeout(t);if(bad)CHL_C.delete(url);res(v)},t=setTimeout(()=>end(null,1),12000);im.crossOrigin="anonymous";
+  im.onload=()=>{try{const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0);end(chlClean(g.getImageData(0,0,256,256).data,256))}catch(e){end(null,1)}};
+  im.onerror=()=>end(null,1);im.src=url}))}
+const chlMix=(ps,z,x,y)=>chlKeep([ps[0].date,z,x,y].join("/"),()=>Promise.all(ps.map(p=>chlTile(p.id,p.date,z,x,y))).then(l=>{if(l.every(t=>!t))CHL_C.delete([ps[0].date,z,x,y].join("/"));return chlMerge(l,256)}));
+// The pictures to combine: two satellites that have seen the Louisiana shelf lately, newest day first
+async function chlPasses(){
+ const key="oc-chl-passes";try{const c=JSON.parse(localStorage.getItem(key)||"null");if(c&&Date.now()-c.at<2*36e5&&Date.now()>=c.at&&Array.isArray(c.ps)&&c.ps.length)return c.ps}catch(e){}
+ const look=async src=>{const r=await Promise.all([...Array(CHL_DAYS)].map((_,d)=>Promise.all(PROBE.map(([z,y,x])=>chlTile(src.id,satDate(d),z,x,y))).then(l=>({id:src.id,who:src.who,date:satDate(d),seen:Math.max(...l.map(t=>t?t.seen:0)),l}))));
+  return r.filter(p=>p.seen>=.01)};
+ const S=SATL.chl.src,got=(await Promise.all(S.slice(0,2).map(look)));
+ for(const s of S.slice(2))if(got.filter(g=>g.length).length<2)got.push(await look(s));
+ const ps=chlUseful(chlPick(got.flat()));
+ if(ps.length)try{localStorage.setItem(key,JSON.stringify({at:Date.now(),ps}))}catch(e){}
+ return ps}
+// Leave out a picture that shows almost nothing the newer ones don't: less to download
+function chlUseful(list){const had=new Set();
+ return list.filter(p=>{const add=[];let n=0;p.l.forEach((t,k)=>{if(t)for(let i=0;i<t.a.length;i++)if(t.a[i]){n++;const q=k*1e5+i;if(!had.has(q))add.push(q)}});
+  if(add.length<.05*n||add.length<400)return false;add.forEach(q=>had.add(q));return true}).map(({id,who,date})=>({id,who,date}))}
+function chlPick(all){                          // same day: the satellite listed first in SATL goes on top
+ const ord=p=>SATL.chl.src.findIndex(s=>s.id===p.id),l=all.slice().sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:ord(a)-ord(b));
+ return l.filter(p=>Date.parse(l[0].date)-Date.parse(p.date)<CHL_SPAN*864e5).slice(0,CHL_MAX)}
+// The pixels behind one map tile. Zoomed in past NASA's last level, a pixel more on each side, so tiles meet without a seam
+async function chlPatch(ps,c){
+ const z=Math.min(7,c.z),k=2**(c.z-z);if(k===1)return{a:(await chlMix(ps,z,c.x,c.y)).a,n:256,f:1,ox:0,oy:0};
+ const w=256/k,x0=Math.floor(c.x*w)-1,y0=Math.floor(c.y*w)-1,n=Math.ceil(w)+3,a=new Uint8Array(n*n),T={};
+ for(const X of new Set([x0>>8,(x0+n-1)>>8]))for(const Y of new Set([y0>>8,(y0+n-1)>>8]))T[X+"/"+Y]=chlMix(ps,z,X,Y);
+ for(const q in T)T[q]=(await T[q]).a;
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const X=x0+x,Y=y0+y;a[y*n+x]=T[(X>>8)+"/"+(Y>>8)][(Y&255)*256+(X&255)]}
+ return{a,n,f:w/256,ox:c.x*w-x0,oy:c.y*w-y0}}
+const ChlLayer=typeof L!=="undefined"&&L.GridLayer.extend({
+ createTile(c,done){const el=document.createElement("canvas");el.width=el.height=256;
+  Promise.all([chlPatch(this.options.passes,c),marshIndex().then(ix=>{const s=marshSrc(ix,c,false);return s&&s.name?marshTile(s.name).then(d=>({s,d})):null}).catch(()=>null)])
+   .then(([t,land])=>{this.paint(el,t,c,land);done(null,el)},e=>done(e,el));return el},
+ // smooth between the satellite's mile-wide pixels, and only on water: our own map says what's marsh and land
+ paint(el,t,c,land){const g=el.getContext("2d"),im=g.createImageData(256,256),o=im.data,{a,n,f,ox,oy}=t;
+  const R=land?512/land.s.k/256:0,lx=land?(c.x-land.s.x*land.s.k)*R*256:0,ly=land?(c.y-land.s.y*land.s.k)*R*256:0,c5=v=>v<0?0:v>511?511:v,d=land&&land.d;
+  const wet=(x,y)=>{if(!d)return true;if(R>=1)return!d[(ly+Math.floor(y*R))*512+lx+Math.floor(x*R)];
+   const X=lx+(x+.5)*R-.5,Y=ly+(y+.5)*R-.5,x0=Math.floor(X),y0=Math.floor(Y),u=X-x0,v=Y-y0,l=c5(x0),r=c5(x0+1),p=c5(y0)*512,q=c5(y0+1)*512;
+   return(d[p+l]?0:(1-u)*(1-v))+(d[p+r]?0:u*(1-v))+(d[q+l]?0:(1-u)*v)+(d[q+r]?0:u*v)>=.5};
+  for(let y=0,i=0;y<256;y++){const sy=oy+(y+.5)*f-.5,y0=Math.floor(sy),ty=sy-y0,r0=y0*n,r1=Math.min(n-1,y0+1)*n;
+   for(let x=0;x<256;x++,i+=4){const sx=ox+(x+.5)*f-.5,l=Math.floor(sx),tx=sx-l,r=Math.min(n-1,l+1),A=a[r0+l],B=a[r0+r],C=a[r1+l],D=a[r1+r];
+    if(!(A|B|C|D))continue;const wa=A?(1-tx)*(1-ty):0,wb=B?tx*(1-ty):0,wc=C?(1-tx)*ty:0,wd=D?tx*ty:0,w=wa+wb+wc+wd;if(w<.5||!wet(x,y))continue;
+    const s=Math.round((A*wa+B*wb+C*wc+D*wd)/w)*3;o[i]=CHL_RGB[s];o[i+1]=CHL_RGB[s+1];o[i+2]=CHL_RGB[s+2];o[i+3]=255}}
+  g.putImageData(im,0,0)}});
+const chlDay=d=>new Date(d+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"});
+async function setChl(S,req){
+ const note=$("satnote"),say=(h,t)=>{SATKEY=h;renderOvNote();note.textContent=t};
+ say("Water color: finding the newest clear pictures…","Finding the newest clear water color pictures…");
+ const ps=await chlPasses().catch(()=>[]);if(req!==SATREQ)return;
+ if(!ps.length){const m=`no clear satellite picture of the coast in the last ${CHL_DAYS} days, or NASA's pictures aren't loading. Try again later.`;say("Water color: "+m,"Water color: "+m);return}
+ SATLAYER=new ChlLayer({passes:ps,opacity:.8,maxZoom:17,className:"chltiles",attribution:"Imagery: NASA GIBS"}).addTo(MAP);
+ const a=chlDay(ps[ps.length-1].date),b=chlDay(ps[0].date),age=Math.round((Date.parse(satDate(0))-Date.parse(ps[0].date))/864e5),old=age>2?` (newest is ${age} days old)`:"";
+ say(`<div class="chlkey"><div class="chlbar" style="background:linear-gradient(90deg,${CHL_STOPS.map(x=>x[1]).join()})"></div><div class="chlw"><span>Blue, clear</span><span>Green</span><span>Muddy</span></div>Water color, ${a===b?b:`${a} to ${b}`}${old}<span class="chlmore">. Blank = cloud, land or no clear look</span></div>`,
+  `Water color by satellite (${[...new Set(ps.map(p=>p.who))].join(" and ")}), ${a===b?b:`${a} to ${b}`}${old}. Each place shows its newest clear day, so a straight edge can be two days meeting, not a real color change. Near shore, mud and plankton look the same to it. Detail is about a mile. Tap the water for its color and date.`);
+}
+// A tap's water color line, added under the depth
+async function chlTap(ll){
+ const lay=SATLAYER;if(!ChlLayer||!(lay instanceof ChlLayer))return;
+ const el=$("depthinfo"),f=$("myspotform"),p=MAP.project(ll,7),x=Math.floor(p.x),y=Math.floor(p.y),ps=lay.options.passes;
+ const t=await chlMix(ps,7,x>>8,y>>8).catch(()=>null);if(!t||SATLAYER!==lay||$("myspotform")!==f)return;
+ const i=(y&255)*256+(x&255),s=t.a[i],s2=document.createElement("span");s2.className="chltap";
+ if(s){const w=chlWord(chlVal(s));s2.innerHTML=`<i style="background:rgb(${CHL_RGB.slice(s*3,s*3+3).join()})"></i><b>Water color: ${w[1]}</b> (${chlDay(ps[t.from[i]-1].date)}). ${w[2]}`}
+ else s2.textContent="Water color: no clear satellite look here lately (cloud, land or shallow marsh).";
+ el.insertBefore(s2,f)}
 async function setSat(k){
  if(!MAP)return;const req=++SATREQ;if(SATLAYER){MAP.removeLayer(SATLAYER);SATLAYER=null}
- const S=SATL[k],note=$("satnote");if(SATKEY)satKey("");if(!S){note.textContent="";return}
+ if(SATKEY){SATKEY="";renderOvNote()}
+ const S=SATL[k],note=$("satnote");if(!S){note.textContent="";return}
  if(k==="sst")return setSst(req);
  note.textContent=`Finding the newest ${S.n.toLowerCase()} image…`;
  if(S.photo)return setPhoto(S,req);
+ if(S.chl)return setChl(S,req);
  for(const src of S.src){
   const date=await newestDate(src);if(req!==SATREQ)return;      // user picked something else meanwhile
   if(!date)continue;
@@ -417,7 +522,6 @@ async function setSat(k){
  }
  note.textContent=`No recent ${S.n.toLowerCase()} image covers the Louisiana coast right now (clouds or a satellite delay). Try again later.`;
 }
-// Base maps: street map, NOAA nautical chart (soundings and depth contours), NOAA depth shading.
 // The NOAA chart comes from two NOAA services. The ready-made tiles (getTileUrl, also the ones saved for offline) are
 // quick but blurry on a phone, and at some zooms lack soundings, buoys, even the Calcasieu ship channel. So each tile
 // shows that first, then is swapped for one drawn from the current charts at the screen's own sharpness.
@@ -1046,7 +1150,7 @@ async function depthAt(ll){
   const tn=await onRiver(ll.lat,ll.lng).catch(()=>false)?"river":tideHere(ll.lat,ll.lng,DATA,Date.now(),dp.ft);
   el.innerHTML=depthTapHTML(depthPilotText(dp,tn),pos);
   const hab=await habitatAt(ll).catch(()=>"");if(hab)el.querySelector(".dpos").textContent+=` · ${hab[0].toUpperCase()+hab.slice(1)}.`;
-  saveMySpotForm(ll,dp.ft<1?Math.max(.1,+dp.ft.toFixed(1)):Math.round(dp.ft));return}   // 0 would mean "not set"
+  saveMySpotForm(ll,dp.ft<1?Math.max(.1,+dp.ft.toFixed(1)):Math.round(dp.ft));chlTap(ll);return}   // 0 would mean "not set"
  const m=await depthMeters(ll.lat,ll.lng);
  // NOAA's model has the sea floor, not lake bottoms: inland lakes come back as their surface height above sea
  // level, and shallow coastal lakes and marsh as about 0. Under 2 ft is treated as "not known", never as 0 ft.
@@ -1059,7 +1163,7 @@ async function depthAt(ll){
  else el.textContent=`${pos} · land, marsh, or a lake the depth model doesn't cover`;
  const hab=await habitatAt(ll).catch(()=>"");
  if(hab)el.textContent+=` · ${hab[0].toUpperCase()+hab.slice(1)}.`;
- saveMySpotForm(ll,ft);
+ saveMySpotForm(ll,ft);chlTap(ll);
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
 const OVF={weeds:"ocean.json",breaks:"ocean.json",color:"ocean.json",ssh:"ocean.json",rigs:"rigs.json",reefs:"reefs.json",oysters:"habitat.json",grass:"grass.json",launches:"launches.json",tropical:"tropical.json",deadzone:"deadzone.json"},OVDATA={},OVLAYER={};
