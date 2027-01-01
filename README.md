@@ -285,12 +285,20 @@ Tests: `node tests/check_count.js`.
 - `import ingest` still gives every name. Setting one on it (`ingest.get_json = fake`, as the tests do) changes it in
   every module that uses it.
 
+## The forecast log
+
+Every evening `.github/workflows/archive.yml` saves that day's readings, 7-day forecast and scores on the `forecast-log`
+branch (`scripts/archive.js`, about 225 KB a day, one folder per day). A forecast can't be recreated later, so this is
+what lets you check how good the forecasts and scores were, and show it. It starts once the file is on `main`; "Run
+workflow" on the Actions page saves today's straight away. Don't delete the branch. Like the rest of this repository it
+is public, and it holds only what the site already shows: nothing from anyone's catch log or account.
+
 ## Keeping it running
 
 - The update is scheduled six times an hour (:05, :15, ... :55), and each slot only does the work when the live
   data is at least 45 minutes old (a run started by hand always does), so most slots stop after a few seconds and
   the site updates about once an hour. GitHub starts scheduled runs late and drops them when it's busy (two slots
-  an hour once left gaps of 5 and 9 hours), hence the extra slots. Once a day it re-enables both scheduled
+  an hour once left gaps of 5 and 9 hours), hence the extra slots. Once a day it re-enables the scheduled
   workflows, because GitHub switches schedules off after 60 days without a commit.
 - **Keeping the data on time (recommended):** a free outside timer can knock as well, with the same 45-minute rule,
   so a day when GitHub drops scheduled runs doesn't leave the site hours behind.

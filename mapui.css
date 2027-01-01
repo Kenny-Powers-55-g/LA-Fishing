@@ -422,3 +422,4 @@ body.nv-calm.nv-keyon .hud{display:flex!important}
 /* the data line on the score card: light text on its dark background in both themes */
 #detail .big .conf{color:var(--con-mu)!important}
 #detail .big .conf.stale,#detail .big .conf.old{color:var(--accent-on-brand)!important}
+.bb-answer .bb-tie{margin:8px 0 0;padding-right:54px;color:var(--con-mu)!important;font-size:13px}

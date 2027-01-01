@@ -21,6 +21,13 @@ function alertSpots(rule){if(!DATA)return[];const favs=getFavs();
 const whereTxt=rule=>rule.where.startsWith("area:")?"near "+((AREAS.find(a=>"area:"+a.k===rule.where)||{}).n||"your area"):rule.where==="mine"?"my spots":((DATA&&DATA.spots.find(s=>s.id===rule.where))||{}).name||"a spot that's no longer saved";
 const alertTxt=rule=>rule.type==="warn"?`Weather warnings for ${whereTxt(rule)}`:`${SP[rule.sp].name} ${rule.where.startsWith("area:")?"":"at "}${whereTxt(rule)} reaches ${rule.min}+${rule.days==="weekend"?" (Fri to Sun)":""}`;
 // What each rule matches right now, or in the next 48 hours of forecast
+// "Right now" only counts when someone could go: light enough now and for two more hours (fish that bite at night
+// don't need it), and not no-go for the person's boat. Otherwise the coming hours are checked instead, so a good
+// morning tomorrow still gets its alert this evening.
+function fishableNow(spot,fish,now){
+ if(dataAge()>=GO_MAX_MIN)return false;                                       // old readings say nothing about now
+ if(!SP[fish].night&&[0,72e5].some(dt=>lightNow(spot,now+dt)==="Night"))return false;
+ const b=boatNow(spot,condFor(spot));return!(b&&!b.wait&&b.lv===0)}
 let AL_CACHE={k:"",hits:[]};
 function alertHits(){
  const rules=getAlerts();if(!DATA||!rules.length)return[];
@@ -31,7 +38,7 @@ function alertHits(){
  for(const rule of rules)for(const spot of alertSpots(rule)){
   if(rule.type==="warn"){if(spot.alerts&&spot.alerts.length)hits.push({rule,spot,kind:"warn",sp:sp,ts:now,txt:`${spot.alerts.map(a=>a.event).join(", ")} at ${spot.name}`});continue}
   const r=score(rule.sp,spot);
-  if(!r.gate&&r.total>=rule.min&&dayOk(rule,now)){hits.push({rule,spot,kind:"now",sp:rule.sp,v:r.total,ts:now,txt:`${SP[rule.sp].name} at ${spot.name} is ${r.total} right now`});continue}
+  if(!r.gate&&r.total>=rule.min&&dayOk(rule,now)&&fishableNow(spot,rule.sp,now)){hits.push({rule,spot,kind:"now",sp:rule.sp,v:r.total,ts:now,txt:`${SP[rule.sp].name} at ${spot.name} is ${r.total} right now`});continue}
   const f=FC&&FC.spots&&FC.spots[spot.id];if(!f||!f.temp)continue;
   // Weekend alerts look ahead through the coming Sunday; others two days. Only daylight windows that are
   // safe for the person's boat count.

@@ -1131,7 +1131,7 @@ const FRESH_SP=new Set(["bass","crappie","catfish","bream","whitebass","striper"
 const NOTICES={grouper:[{from:"02-01",to:"03-31",txt:"Feb. 1 – Mar. 31: red, black, scamp, yellowfin and yellowmouth grouper are closed beyond 20 fathoms (120 ft). Yellowedge, snowy, warsaw and speckled hind stay open."}]};
 const noticeFor=(k,ts=Date.now())=>{const md=CT_DAY.format(ts).slice(5);return(NOTICES[k]||[]).filter(r=>md>=r.from&&md<=r.to).map(r=>r.txt)};
 // When the scoring itself last changed (shown in "How scores work"). Update this when factors or weights change.
-const MODEL_UPDATED="2026-11-24";
+const MODEL_UPDATED="2026-12-24";
 const facName=l=>String(l).replace(/\s*\(.*\)$/,"");
 // ---- First-visit setup, launch areas, and "Today's best bets" ----
 const AREAS=[

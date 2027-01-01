@@ -24,17 +24,45 @@ async function showLogPhotos(root){for(const el of root.querySelectorAll("[data-
   el.innerHTML=`<img alt="Catch photo" src="${PHOTO_URLS[id]}">`}catch(e){el.remove()}}}
 // What today's model says about a logged trip (only for catches saved with their full conditions)
 function rescore(L){if(!L.cond||!isFish(L.sp))return null;const was=TUNE_ON;TUNE_ON=false;COMM_PLAIN=true;
- try{const r=scoreC(L.sp,L.cond,{not_applicable:L.na||[],estimated:L.est||[]},Date.parse(L.savedAt)||Date.now());return r.gate?null:r.total}catch(e){return null}finally{TUNE_ON=was;COMM_PLAIN=false}}
+ try{const r=scoreC(L.sp,L.cond,{not_applicable:L.na||[],estimated:L.est||[]},Date.parse(L.at||L.savedAt)||Date.now());return r.gate?null:r.total}catch(e){return null}finally{TUNE_ON=was;COMM_PLAIN=false}}
 // Open the catch form already filled in for this fish and spot
 function quickLog(spId,spotId){setMapFull(false);showPanel("log");logFormOpen(true);if(LOG_EDIT!=null)setLogEdit(null);
- setTimeout(()=>{const a=$("logSp"),b=$("logSpot");if(SP[spId])a.value=spId;if(DATA.spots.some(x=>x.id===spotId))b.value=spotId;$("logDate").value=localDate();sharePreview();renderCommunity();
+ setTimeout(()=>{const a=$("logSp"),b=$("logSpot");if(SP[spId])a.value=spId;if(DATA.spots.some(x=>x.id===spotId))b.value=spotId;$("logDate").value=localDate();$("logTime").value=hhmm();sharePreview();renderCommunity();
   $("logForm").scrollIntoView({behavior:"smooth",block:"start"});const c=$("logForm").querySelector(".resbtns .on");if(c)c.focus({preventScroll:true})},60)}
+// ---- The time of the trip, so a morning trip logged at supper keeps the morning's readings ----
+const hhmm=(ts=Date.now())=>{const p=ctParts(ts);return String(p.h).padStart(2,"0")+":"+String(p.mi).padStart(2,"0")};
+// "2026-12-31" and "06:30" (Louisiana time) as a moment, or null. Worked out from midnight, then put right if the
+// clocks changed in between.
+function tripTs(date,time){const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(time||"");if(!m||!/^\d{4}-\d\d-\d\d$/.test(date||""))return null;
+ const want=+m[1]*60+ +m[2],ts=ctKeyStart(date)+want*6e4,p=ctParts(ts),off=want-(p.h*60+p.mi);return ts+(Math.abs(off)<=60?off:0)*6e4}
+const timeTxt=t=>{const m=/^(\d\d):(\d\d)$/.exec(t||"");if(!m)return"";const h=+m[1];return`${h%12||12}:${m[2]} ${h<12?"AM":"PM"}`};
+const TRIP_NOW_MS=45*6e4,TRIP_NEAR_MS=90*6e4,TRIP_KEEP_MS=3*36e5;
+// A spot's tide direction at a moment, from its predicted highs and lows: slack within half an hour of a turn, as
+// the hourly update words it. Null when the list doesn't reach back that far.
+function tideWord(spot,ts){const ex=tideExt(spot);
+ for(let i=0;i+1<ex.length;i++){const a=ex[i],b=ex[i+1];if(ts<a.t||ts>b.t)continue;
+  if(Math.min(ts-a.t,b.t-ts)<=18e5)return"Slack";return b.v===a.v?null:b.v>a.v?"Incoming":"Outgoing"}
+ return null}
+// The spot as it was at ts, earlier today: the hourly readings saved nearest that time, the tide from the tide
+// table, and the daily readings (rain, swing, cold front) as they are. Anything that changes by the hour and wasn't
+// saved is left blank rather than filled with the reading from hours later.
+function spotAt(spot,ts,now=Date.now()){
+ const c={...spot.conditions},gone=now-ts;if(gone<=TRIP_NOW_MS)return spot;
+ const far=gone>TRIP_KEEP_MS,H=HIST&&HIST.spots&&HIST.spots[spot.base||spot.id],T=HIST&&HIST.t||[];
+ let bi=-1,bd=TRIP_NEAR_MS;for(let i=T.length-1;i>=0;i--){const d=Math.abs(Date.parse(T[i])-ts);if(d<=bd){bd=d;bi=i}}
+ const old=k=>bi>=0&&H&&H[k]&&H[k].length===T.length?H[k][bi]:null;
+ for(const k of["temp","sal"]){const v=old(k);if(v!=null)c[k]=v}              // slow to change: today's reading stands in
+ for(const k of["wind","vis","wl_anom"]){const v=old(k);if(v!=null)c[k]=v;else if(far&&c[k]!=null)c[k]=null}
+ if(far)for(const k of["pres","cloud","wave","cur","tcur","tdir","wdir"])if(c[k]!=null)c[k]=null;
+ if((spot.tides||[]).length)c.tide=tideWord(spot,ts);
+ return{...spot,conditions:c}}
 const LOG_KEY="la-fish-catches-v1";
 let LOG_EDIT=null;      // the id of the catch being edited in the form, or null for a new one
 // The log can arrive from another device or a backup file, so each entry is cleaned when read
 function cleanLog(L,i){if(!L||typeof L!=="object")return null;
  const num=v=>v==null||v===""||!isFinite(+v)?null:+v,pos=v=>{const n=num(v);return n==null||n<0?null:n},txt=(v,n)=>v==null?v:String(v).slice(0,n),S=L.snap&&typeof L.snap==="object"?L.snap:null;
  return{...L,id:/^[\w.-]{1,40}$/.test(String(L.id))?L.id:"x"+i,sp:txt(L.sp,40),spot:txt(L.spot,40),date:/^\d{4}-\d\d-\d\d$/.test(L.date)?L.date:"",
+  time:/^([01]\d|2[0-3]):[0-5]\d$/.test(L.time)?L.time:null,at:typeof L.at==="string"&&!isNaN(Date.parse(L.at))?L.at:null,
   depth:num(L.depth),scoreAtLog:num(L.scoreAtLog),result:["caught","slow","none"].includes(L.result)?L.result:"none",
   snap:S?{...S,temp:num(S.temp),wind:num(S.wind),tide:txt(S.tide,30),pres:txt(S.pres,30),clar:txt(S.clar,30)}:L.snap,
   lenIn:pos(L.lenIn),lbs:pos(L.lbs),kept:pos(L.kept),released:pos(L.released),bait:txt(L.bait,60),amount:txt(L.amount,80),notes:txt(L.notes,240),
@@ -139,7 +167,7 @@ function editLog(id){const L=getLogs().find(x=>String(x.id)===String(id));if(!L)
  logFormOpen(true);setLogEdit(L);
  const set=(i,v)=>{const el=$(i);if(el)el.value=v==null?"":v};
  if(SP[L.sp])set("logSp",L.sp);if(DATA.spots.some(x=>x.id===L.spot))set("logSpot",L.spot);
- set("logDate",L.date);set("logDepth",L.depth);set("logLen",L.lenIn);set("logLbs",L.lbs);set("logKept",L.kept);set("logRel",L.released);set("logBait",L.bait);set("logNotes",L.notes);
+ set("logDate",L.date);set("logTime",L.time);set("logDepth",L.depth);set("logLen",L.lenIn);set("logLbs",L.lbs);set("logKept",L.kept);set("logRel",L.released);set("logBait",L.bait);set("logNotes",L.notes);
  const pv=$("logPhotoPrev");if(pv)pv.innerHTML=L.photo&&PHOTO_URLS[L.id]?`<img alt="Current photo" src="${PHOTO_URLS[L.id]}">`:"";
  const rb=$("logForm").querySelector(`[data-res="${L.result}"]`);if(rb)rb.click();
  const more=$("logForm").querySelector("details.logmore");if(more&&(L.lenIn!=null||L.lbs!=null||L.kept!=null||L.released!=null||L.bait||L.notes))more.open=true;
@@ -161,6 +189,7 @@ function renderLog(){
   if(cur)spotSel.value=cur;
  }
  const dateEl=$("logDate");if(dateEl&&!dateEl.value)dateEl.value=localDate();
+ const timeEl=$("logTime");if(timeEl&&!timeEl.value&&LOG_EDIT==null)timeEl.value=hhmm();
  sharePreview();renderCommunity();
  const allLogs=getLogs(),logs=allLogs.map((L,i)=>[L,i]).sort((a,b)=>String(b[0].date).localeCompare(String(a[0].date))||b[1]-a[1]).map(x=>x[0]);   // newest trip first
  const list=$("logList"),spotNm=id=>DATA.spots.find(s=>s.id===id)?.name||id,spNm=k=>SP[k]?.name||k;
@@ -205,7 +234,7 @@ function renderLog(){
    const fish=[L.lenIn!=null?`biggest ${L.lenIn} in`:"",L.lbs!=null?`${L.lbs} lb`:"",L.kept!=null?`${L.kept} kept`:"",L.released!=null?`${L.released} released`:"",L.amount||""].filter(Boolean).join(" · ");
    const now=rescore(L),rs=now!=null&&L.scoreAtLog!=null&&now!==L.scoreAtLog?` <span class="note" title="What today's scoring says about this trip">(today's model: ${now})</span>`:"";
    return mh+`<div class="log-item" data-logid="${esc(L.id)}">${L.photo?`<span class="log-photo" data-photo="${esc(L.id)}"></span>`:""}<div class="log-txt">
-    <div class="lg-top"><b>${esc(spNm(L.sp))}</b><span class="note">${esc(niceDate(L.date))}</span>
+    <div class="lg-top"><b>${esc(spNm(L.sp))}</b><span class="note">${esc(niceDate(L.date))}${L.time?` · ${esc(timeTxt(L.time))}`:""}</span>
      <details class="lg-menu"><summary aria-label="More for this catch">•••</summary><div class="lg-pop"><button type="button" class="t" data-logedit="${esc(L.id)}">Edit</button><button type="button" class="t" data-logagain="${esc(L.id)}">Log again here</button>${acctCfg()?`<button type="button" class="t" data-logshare="${esc(L.id)}">Share with friends</button>`:""}<button type="button" class="t" data-del="${esc(L.id)}">Delete</button></div></details></div>
     <div class="note">${DATA.spots.some(x=>x.id===L.spot)?`<button type="button" class="linkbtn lg-spot" data-logspot="${esc(L.spot)}" data-logsp="${esc(L.sp)}">${esc(spotNm(L.spot))}</button>`:esc(spotNm(L.spot))}${L.depth!=null?` · ${esc(L.depth)} ft`:""}</div>
     <div class="lg-res"><span class="res ${L.result}">${res}</span>${L.scoreAtLog!=null?`<span class="score" data-s="${SCN(L.scoreAtLog)}" title="The model's score that day">${L.scoreAtLog}</span>`:""}${rs}${L.shared?`<span class="shared" title="Sent without your name, spot or location">Shared anonymously</span>`:""}${(w=>w.length?`<button type="button" class="shared fr" data-logshare="${esc(L.id)}" title="Friends who can see this catch">Shared with ${seesTxt(w)}</button>`:"")(whoSees("catch",L.id))}</div>

@@ -14,6 +14,7 @@ const fs = require("fs"), path = require("path"), vm = require("vm");
 const SETTERS = {
   setFC: "f=>{FC=f}",                                          // the 7-day forecast the page would have fetched
   setDATA: "d=>{DATA=deepClean(d)}",                           // latest.json, cleaned the way the page cleans it
+  setHIST: "h=>{HIST=h}",                                      // history.json, the last two weeks of readings
   setTune: "t=>{TUNE={fish:{},group:{},n:{},...(t||{})};TUNE_ON=[...Object.values(TUNE.fish),...Object.values(TUNE.group)].some(x=>x&&Object.keys(x).length)}",
   setCommOn: "v=>{COMM_ON=v!==false}",                         // community tuning on or off (My catches)
   resetAlerts: "()=>{AL_CACHE={k:'',hits:[]}}",                // forget the last device's alert matches

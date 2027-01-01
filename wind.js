@@ -95,6 +95,13 @@ function windShown(spot,c,dir){if(c.wind==null)return null;const fw=fcWindNow(sp
 // "Go" is never said on readings this old (minutes): a warning could have gone out since. (STALE_MIN, in app.js, is when
 // the page calls the data itself old.)
 const GO_MAX_MIN=180;
+// What "now" may be called. "old": the readings are 3 hours old or more, so nothing says "now" or "live" and the day
+// they're from is shown. "dark": it's night, so a calm wind isn't put as "Go" (except for fish caught at night).
+const NOW_AT={lat:29.9,lon:-91};
+function nowState(fish,spot){const old=dataAge()>=GO_MAX_MIN;
+ return{old,dark:!old&&!(fish&&SP[fish]&&SP[fish].night)&&lightNow(spot&&spot.lat!=null?spot:NOW_AT)==="Night"}}
+const readDay=()=>{const t=new Date(DATA.generated);return ctDay(t)===ctDay(Date.now())?t.toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"}):t.toLocaleDateString([],{timeZone:CT_TZ,weekday:"short",month:"short",day:"numeric"})};
+const lvNow=(lv,S)=>S.old?LV_TXT[lv]:S.dark&&lv===2?"Wind OK now":LV_TXT[lv]+" now";
 const dataAge=()=>DATA&&DATA.generated?(Date.now()-new Date(DATA.generated))/6e4:0;
 // Short, sudden warnings: forecast wind and waves don't show them, so hours before one ends are no-go in the hourly
 // view and the best windows too (one with no end time counts for 2 hours)

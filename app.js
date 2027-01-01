@@ -835,7 +835,7 @@ function compareSpots(){
  const spots=CMP.map(id=>DATA.spots.find(s=>s.id===id));
  const R=spots.map(s=>({s,r:score(sp,s),w:bestWindowFor(s,sp),c:s.conditions||{}}));
  const top=Math.max(...R.map(x=>x.r.gate?-1:x.r.total));
- const rows=[["Score now",x=>x.r.gate?`<span class="note">${esc(x.r.gate)}</span>`:`<b style="color:${col(x.r.total)}">${x.r.total}</b> ${lab(x.r.total)}`],
+ const rows=[[nowState().old?`Score at the last readings (${readDay()})`:"Score now",x=>x.r.gate?`<span class="note">${esc(x.r.gate)}</span>`:`<b style="color:${col(x.r.total)}">${x.r.total}</b> ${lab(x.r.total)}`],
   ["Best 3 hours (next 36 h)",x=>x.w?`<b style="color:${col(x.w.v)}">${x.w.v}</b> ${esc(winTxt(x.w))}`:"—"],
   ["Wind &amp; waves score",x=>x.r.wind?`<b style="color:${col(x.r.wind.score)}">${x.r.wind.score}</b> ${lab(x.r.wind.score)}`:"—"],
   ["Wind",x=>x.c.wind!=null?`${x.c.wind} mph${x.c.wdir!=null?" "+windCompass(x.c.wdir):""}`:"—"],
@@ -1492,7 +1492,7 @@ function bestCandidates(fish,area,n){
   out.push({x,v:q.total,reason:q.reason||""})}
  // Within about 2 points, the nearer spot first (measured from the chosen launch area): a 92 a mile away
  // beats a 93 fifty miles away. The score shown doesn't change.
- const A=AREAS.find(a=>a.k===area),near=x=>A&&x.lat!=null?2*(1-Math.min(milesJS(A.lat,A.lon,x.lat,x.lon),60)/60):0;
+ const A=AREAS.find(a=>a.k===area),near=x=>A&&A.lat!=null&&x.lat!=null?2*(1-Math.min(milesJS(A.lat,A.lon,x.lat,x.lon),60)/60):0;
  for(const o of out)o.rank=o.v+near(o.x);
  out.sort((a,b)=>b.rank-a.rank);return out.slice(0,n)}
 function windowTxt(x,fish){const w=bestWindowFor(x,fish);return w?winTxt(w):""}
@@ -1504,7 +1504,7 @@ const dayKey=ts=>ctDay(ts);
 const tzNote=()=>ctOther()?`<p class="note tznote">Times are Louisiana time (Central).</p>`:"";
 // Days the forecast covers: "now", then today (while daylight is left) and each following day
 function bbDays(){
- const f=FC&&FC.spots&&Object.values(FC.spots)[0];const out=[{k:"now",n:"Now"}];if(!f)return out;
+ const f=FC&&FC.spots&&Object.values(FC.spots)[0];const out=[{k:"now",n:nowState().old?"Last":"Now"}];if(!f)return out;
  const end=Date.parse(f.start)+(f.temp.length-1)*36e5,now=Date.now();
  for(let d=0;d<7;d++){const t=ctMidnight(now,d)+12*36e5;if(t>end)break;
   if(d===0&&!todayOpen())continue;
@@ -1518,7 +1518,7 @@ function bbRank(fish,area,day){
  const A=AREAS.find(a=>a.k===area),tropNo=DATA.tropical&&DATA.tropical.rank>=4,out=[];
  for(const x of DATA.spots){
   if(x.user||!inArea(x,area)||(tropNo&&x.zone==="offshore"))continue;
-  const mi=A&&x.lat!=null?milesJS(A.lat,A.lon,x.lat,x.lon):null;let o=null;
+  const mi=A&&A.lat!=null&&x.lat!=null?milesJS(A.lat,A.lon,x.lat,x.lon):null;let o=null;
   if(day==="now"){const q=score(fish,x);if(q.gate||q.total==null||(q.coverage!=null&&q.coverage<.65))continue;
    const B=boatNow(x,condFor(x)),w=FC?bestWindowFor(x,fish):null;o={x,v:q.total,reason:q.reason||"",lv:B&&!B.wait?B.lv:null,why:B&&B.why||"",win:w?winTxt(w):"",wlv:w&&!w.safe?w.lv:null}}
   else{const f=FC&&FC.spots&&FC.spots[x.id];if(!f)continue;
@@ -1536,7 +1536,8 @@ function dayScore(s,fish,day){
 const dayLong=day=>{const t=typeof day==="string"?ctKeyStart(day)+12*36e5:+day;return ctDay(t)===ctDay(Date.now())?"Today":new Date(t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"})};
 // The boat verdict chip. "now" chips are about this hour only; a window that's rough for the boat gets its own
 // "then" chip next to its time, so a green "Go now" can't be read as covering the best fishing time.
-const boatChip=(lv,small,now)=>lv==null||boat()==="none"?"":`<span class="ww-b l${lv}${small?" sm":""}">${LV_TXT[lv]}${now?" now":""}</span>`;
+// S: what nowState() says, for a chip about this hour; left out for a day's best hours.
+const boatChip=(lv,small,S)=>lv==null||boat()==="none"?"":`<span class="ww-b l${lv}${small?" sm":""}">${S?lvNow(lv,S):LV_TXT[lv]}</span>`;
 const winPlain=t=>String(t||"").replace(/, (no-go|caution) for your boat$/i,"");
 const thenChip=(lv,txt)=>lv==null||boat()==="none"?"":` <span class="ww-b l${lv} sm" title="At that time, for your boat">${LV_TXT[lv]} ${txt||"then"}</span>`;
 // After setup: one tap to be told when this fish turns on in this area (shown in the app; no permission asked).
@@ -1582,7 +1583,7 @@ function renderBestBets(){
  {const of=$("bboffer");if(of){const h=offerHTML(setupFish(),getArea());of.hidden=!h;if(h&&of.dataset.h!==h){of.innerHTML=h;of.dataset.h=h}}}
  const fish=setupFish(),area=getArea(),a=AREAS.find(x=>x.k===area),days=bbDays();
  if(!days.some(d=>d.k===BBDAY))BBDAY="now";
- const day=days.find(d=>d.k===BBDAY),all=bbRank(fish,area,BBDAY);
+ const day=days.find(d=>d.k===BBDAY),all=bbRank(fish,area,BBDAY),NS=BBDAY==="now"?nowState(fish):null;
  // Day chips, each with that day's best score near you
  const dayTop={};
  const dd=$("bbdays");dd.innerHTML=days.length>1?days.map(d=>{const r=bbRank(fish,area,d.k),top=r.find(o=>o.lv==null||o.lv>=1);dayTop[d.k]=top||null;
@@ -1593,25 +1594,28 @@ function renderBestBets(){
  const goNow=o=>o.lv==null||o.lv===2,pick=ok.find(o=>goNow(o)&&o.wlv==null)||ok.find(goNow)||ok[0];
  // The answer, in one line
  const ans=$("bbanswer");
- if(pick){const dn=BBDAY==="now"?"Right now":day.n==="Today"?"Today":new Date(day.t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"});
+ if(pick){const dn=NS?NS.old?`Last readings, ${readDay()} (${ageTxt(dataAge())})`:NS.dark?"Right now, after dark":"Right now":day.n==="Today"?"Today":new Date(day.t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"});
   ans.hidden=false;ans.dataset.s=SCN(pick.v);
   ans.innerHTML=`<p class="bb-kick">${esc(dn)} · ${esc(SP[fish].name)}${a?` near ${esc(a.n)}`:""}</p>
    <button type="button" class="bb-ans" data-id="${esc(pick.x.id)}" data-k="${esc(fish)}"><b class="bb-hl">${lab(pick.v)}. Try ${esc(pick.x.name)}${pick.win&&BBDAY!=="now"?`, ${esc(pick.win)}`:""}.</b>
-   <span class="bb-meta"><span class="score" data-s="${SCN(pick.v)}">${pick.v} ${lab(pick.v)}</span>${boatChip(pick.lv,false,BBDAY==="now")}${pick.lv!=null&&boat()!=="none"?`<span class="note">for a ${esc(BOAT_SHORT[boat()]||"boat")}</span>`:""}${pick.mi!=null?`<span class="note">· ${Math.round(pick.mi)} mi</span>`:""}</span>
+   <span class="bb-meta"><span class="score" data-s="${SCN(pick.v)}">${pick.v} ${lab(pick.v)}</span>${boatChip(pick.lv,false,NS)}${pick.lv!=null&&boat()!=="none"?`<span class="note">for a ${esc(BOAT_SHORT[boat()]||"boat")}</span>`:""}${pick.mi!=null?`<span class="note">· ${Math.round(pick.mi)} mi</span>`:""}</span>
    ${BBDAY==="now"&&pick.win?`<span class="note">Best window: ${esc(winPlain(pick.win))}${thenChip(pick.wlv)}</span>`:""}</button>`}
  else ans.hidden=true;
+ // Spots within 2 points of the pick are a tie, near enough: say so rather than let the order look exact
+ const ties=pick?ok.filter(o=>o!==pick&&Math.abs(o.v-pick.v)<=2).length:0;
+ if(ties)ans.insertAdjacentHTML("beforeend",`<p class="note bb-tie">${ties} other spot${ties===1?" scores":"s score"} about the same.</p>`);
  // The top score was passed over for being rough for your boat: say so, so the higher number above isn't a puzzle
  const top=ok[0],bs=esc(BOAT_SHORT[boat()]||"boat");
  if(pick&&top&&top!==pick&&top.v>pick.v){
-  const why=top.lv===1?`caution for a ${bs}${BBDAY==="now"?" now":""}`:top.wlv!=null?`${LV_TXT[top.wlv].toLowerCase()} for a ${bs} in its best hours`:"";
+  const why=top.lv===1?`caution for a ${bs}${NS&&!NS.old?" now":""}`:top.wlv!=null?`${LV_TXT[top.wlv].toLowerCase()} for a ${bs} in its best hours`:"";
   if(why)ans.insertAdjacentHTML("beforeend",`<button type="button" class="bb-alt" data-id="${esc(top.x.id)}" data-k="${esc(fish)}">Top score: <b>${top.v}</b> at ${esc(top.x.name)}, but ${why} <span aria-hidden="true">›</span></button>`)}
- $("bbtitle").textContent=BBDAY==="now"?"Best spots now":`Best spots ${day.n==="Today"?"today":new Date(day.t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"})}`;
+ $("bbtitle").textContent=NS?NS.old?"Best spots at the last readings":"Best spots now":`Best spots ${day.n==="Today"?"today":new Date(day.t).toLocaleDateString([],{timeZone:CT_TZ,weekday:"long"})}`;
  $("bbsub").textContent=`${SP[fish].name} · ${a?a.n:"all launch areas"}${BBDAY==="now"?"":" · each spot's best 3 hours that day"}${ctOther()?" · Louisiana time":""}`;
  const row=o=>{const d=BBDAY==="now"?trendOf(o.x,fish,o.v):null;
   return`<li><button type="button" class="bb-row" data-id="${esc(o.x.id)}" data-k="${esc(fish)}">
    <span class="score bb-sc" data-s="${SCN(o.v)}">${o.v}</span>
    <span class="bb-t"><b>${esc(o.x.name)}</b><span class="note">${esc(BBDAY==="now"?(o.reason||lab(o.v)):lab(o.v))}${o.win?` · best ${esc(BBDAY==="now"?winPlain(o.win):o.win)}${BBDAY==="now"?thenChip(o.wlv):""}`:""}${o.mi!=null?` · ${Math.round(o.mi)} mi`:""}</span>${o.lv===0&&o.why?`<span class="note bb-why">${esc(o.why)}</span>`:""}${d!=null&&d!==0?`<span class="bb-tr ${d>0?"up":"dn"}">${d>0?"▲":"▼"} ${Math.abs(d)} vs yesterday</span>`:""}</span>
-   ${boatChip(o.lv,true,BBDAY==="now")}</button></li>`};
+   ${boatChip(o.lv,true,NS)}</button></li>`};
  const shown=BBALL?ok.slice(0,40):ok.slice(0,5);
  // Saved spots further down the list or too rough for the boat, kept hidden for the Saved tab (mapui.js)
  const fv=getFavs(),ids=new Set(shown.map(o=>o.x.id)),xfav=BBALL?[...ok,...rough].filter(o=>fv.includes(o.x.id)&&!ids.has(o.x.id)):[];
@@ -1623,7 +1627,7 @@ function renderBestBets(){
 }
 // Nothing to try for this fish, area and day: the reason in words and the next best thing to tap
 function bbEmptyHTML(fish,area,a,all,days,dayTop){
- const when=BBDAY==="now"?"right now":"that day",bn=BOAT_SHORT[boat()]||"boat";
+ const when=BBDAY==="now"?nowState(fish).old?"in the last readings":"right now":"that day",bn=BOAT_SHORT[boat()]||"boat";
  const ahead=days.filter(d=>d.k!=="now"&&d.k!==BBDAY&&dayTop[d.k]).sort((x,y)=>dayTop[y.k].v-dayTop[x.k].v)[0];
  const dayBtn=ahead?` <button type="button" class="linkbtn" data-bbday="${esc(ahead.k)}">See ${esc(ahead.n==="Today"?"today":ahead.n)} (best ${dayTop[ahead.k].v})</button>`:"";
  const off=a&&a.zone==="offshore";
@@ -1752,15 +1756,15 @@ function render(){
  const dayBox=DW?`<div class="dayfc" style="--c:${col(DW.v)}"><span class="dayfc-sc" data-s="${SCN(DW.v)}">${DW.v}</span><div class="dayfc-t">
   <span class="note">${esc(dayLong(BBDAY))}'s forecast</span><b>${lab(DW.v)}, best ${esc(winTxt(DW,false))}</b>
   <span class="dayfc-b"><button type="button" class="t" data-hsday="${ctKeyStart(BBDAY)}" data-dayjump="1">Hour by hour</button><button type="button" class="t" data-daynow="1">Show now instead</button></span></div></div>`:"";
- const BN=boatNow(spot,c),NG=!r.gate&&!DW&&BN&&!BN.wait&&BN.lv===0;
+ const NS=nowState(sp,spot),BN=boatNow(spot,c),NG=!r.gate&&!DW&&BN&&!BN.wait&&BN.lv===0;
  let h=dayBox+`<div class="big"><div class="dial${NG?" nogo":""}" style="--p:${r.gate?0:r.total};--c:${r.gate||NG?"var(--mu)":col(r.total)}"${NG?` title="Fishing score ${r.total}, but no-go for your boat now"`:""}><span style="color:var(--c)">${r.gate?"—":r.total}</span></div><div>
   <div style="font-size:17px;font-weight:600">${p.name} at ${esc(spot.name)} <button class="fav ${favs.includes(spot.id)?"on":""}" data-fav="${spot.id}" title="Pin spot" aria-label="Pin ${esc(spot.name)}" aria-pressed="${favs.includes(spot.id)}">★</button></div>
   ${(W=>W?`<div class="gorow"><span class="ww-b l${W.lv}">${W.label}</span> <span class="note">${esc(W.txt)}</span></div>`:"")(waterAccess(spot))}
   ${spot.launch&&spot.launch.name?`<div class="gorow note">Nearest launch: ${esc(spot.launch.name)}, ${spot.launch.mi} mi${spot.launch.note?" ("+esc(spot.launch.note)+")":""} <span class="nowrap">· <a href="https://www.google.com/maps/dir/?api=1&destination=${(+spot.launch.lat).toFixed(5)},${(+spot.launch.lon).toFixed(5)}" target="_blank" rel="noopener">Directions</a></span></div>`:""}
-  ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${LV_TXT[B.lv]}${B.old?"":" now"} for a ${B.boat}: ${esc(B.why)}. Open wind and waves">${LV_TXT[B.lv]}${B.old?"":" now"} · ${B.boat}</button> <span class="note">${B.why?esc(B.why):""}</span></div>`:"")(BN)}
+  ${(B=>B&&B.wait?`<div class="gorow"><span class="ww-b lw">Checking wind…</span></div>`:B?`<div class="gorow"><button type="button" class="ww-b l${B.lv} gochip" data-gowind aria-label="${B.old?LV_TXT[B.lv]:lvNow(B.lv,NS)} for a ${B.boat}: ${esc(B.why)}. Open wind and waves">${B.old?LV_TXT[B.lv]:lvNow(B.lv,NS)} · ${B.boat}</button> <span class="note">${B.why?esc(B.why):""}</span></div>`:"")(BN)}
   ${BW&&!BW.safe&&BW.lv!=null&&boat()!=="none"?`<div class="gorow"><span class="ww-b l${BW.lv}">${LV_TXT[BW.lv]} at best time</span> <span class="note">${esc(winPlain(winTxt(BW)))}, when fishing scores highest</span></div>`:""}
   ${r.gate?`<span class="pill" style="background:var(--surface-2);color:var(--ink-2);border:var(--bw) solid var(--line-strong)">Not applicable</span> <span class="note">${esc(r.gate)}</span>`
-  :`<span class="pill${NG?" nogo":""}" data-s="${SCN(r.total)}">${lab(r.total)}${NG?" fishing, but not for your boat now":""}</span>${r.wind?` <span class="pill windsc" data-s="${SCN(r.wind.score)}" title="Wind and waves score for ${esc(p.name)}: ${esc(r.wind.txt)}. How the water is for a boat, scored on its own. The fishing score counts wind only for how it moves the fish.">Wind &amp; waves ${r.wind.score}</span>`:""}
+  :`<span class="pill${NG?" nogo":""}" data-s="${SCN(r.total)}">${lab(r.total)}${NG?` fishing, but not for your boat${NS.old?"":" now"}`:""}</span>${r.wind?` <span class="pill windsc" data-s="${SCN(r.wind.score)}" title="Wind and waves score for ${esc(p.name)}: ${esc(r.wind.txt)}. How the water is for a boat, scored on its own. The fishing score counts wind only for how it moves the fish.">Wind &amp; waves ${r.wind.score}</span>`:""}
      <span class="conf ${dataStale()?"bad old":confClass(r.coverage)}${(scoreAge(r,q)||0)>180?" stale":""}" title="How many of the readings this score uses are available, and how old they are"><span class="dot"></span>${confLabel(r.coverage)}${scoreAge(r,q)!=null?` · ${ageTxt(scoreAge(r,q))}`:""}</span>
      <span class="moon" title="Moon">${mi.txt}</span>${r.tuned?` <span class="tuned" title="Weights adjusted from your catch log. Turn off under My catches.">Tuned to your catches</span>`:""}${r.comm?` <span class="tuned" title="Weights adjusted a little from ${r.comm.caught+r.comm.slow} anonymous trips${r.comm.area!=="all"?" in "+esc(areaName(r.comm.area)):""}. See Community reports under My catches.">Community-tuned</span>`:""}
      <p class="verdict">${verdictTxt(r)}</p>`}</div></div>`;
@@ -1813,7 +1817,7 @@ function render(){
     ["Temp break",c.sbreak!=null?c.sbreak+" °F/mi":null,""],[c.vis!==undefined?"Visibility":"Water color",c.vis!==undefined?visText(c,q):wcolorHtml,""]]
   :[["Water temp",c.temp==null?null:c.temp+"°F"+((q.estimated||[]).includes("temp")?` <span class="note">est.</span>`:""),""],["Wind",windShown(spot,c,true),""],depthKey,nap("tide")?null:["Tide",c.tide!=null?c.tide+(c.trange!=null&&!nap("trange")?` <span class="note">${c.trange} ft swing</span>`:""):null,""],
     nap("clar")?null:["Clarity",c.vis!==undefined&&c.vis!=null?visText(c,q):clarTxt,""],nap("sal")?null:["Salinity",c.sal," ppt"],["Pressure",c.pres,""]];
- h+=`<h3 class="dh">Right now</h3><div class="grid key">${key.filter(Boolean).filter(x=>x[1]!=null).slice(0,6).map(x=>cell(x[0],x[1],x[2])).join("")}</div>`;
+ h+=`<h3 class="dh">${NS.old?`Last readings · ${readDay()}`:"Right now"}</h3><div class="grid key">${key.filter(Boolean).filter(x=>x[1]!=null).slice(0,6).map(x=>cell(x[0],x[1],x[2])).join("")}</div>`;
  h+=sec("cond","All conditions",fullGrid,false);
  h+=sec("struct","Structure nearby",structHTML(spot),false);
  // ---- 4. One tip up front, the rest folded
@@ -2004,7 +2008,7 @@ function bestFor(k){let b=null,nb=null;
 function renderSpeciesBar(){
  const b=bestFor(sp),p=SP[sp],grp=SP_GROUPS.find(g=>g[0]===spGroup(sp))[1];
  $("spbar").innerHTML=`<button type="button" class="sppick" id="sppick" aria-haspopup="dialog"><span class="ic">${FISH_SVG}</span>
-  <span class="tx"><span class="lbl">${grp}</span><span class="nm">${esc(p.name)}</span><span class="bst">${b?`Best now: <b style="color:${col(b.v)}">${b.v}</b> at ${esc(b.s.name)}${b.nogo?` (too rough for your ${esc(BOAT_SHORT[boat()]||"boat")})`:""}`:closedNow(p)?`Closed season now (${esc(p.closedTxt)})`:"No spot has data for this fish right now"}</span></span>
+  <span class="tx"><span class="lbl">${grp}</span><span class="nm">${esc(p.name)}</span><span class="bst">${b?`${nowState().old?"Best at the last readings":"Best now"}: <b style="color:${col(b.v)}">${b.v}</b> at ${esc(b.s.name)}${b.nogo?` (too rough for your ${esc(BOAT_SHORT[boat()]||"boat")})`:""}`:closedNow(p)?`Closed season now (${esc(p.closedTxt)})`:"No spot has data for this fish right now"}</span></span>
   <span class="chev">Change ▾</span></button>`;
  const quick=[...new Set([sp,...getMyFish(),...getRecent(),...QUICK_DEFAULT])].slice(0,8);
  $("tabs").innerHTML=`<span class="qlbl">Quick</span>`+quick.map(k=>`<button class="t${k===sp?" on":""}" type="button" data-k="${k}" aria-pressed="${k===sp}">${esc(SP[k].name)}</button>`).join("")+
@@ -2219,7 +2223,7 @@ async function load(isRefresh){
   try{localStorage.removeItem("la-fish-depth")}catch(e){}   // the old "Fishing depth" box, removed in v129
   // Private catch log
   $("lognew").onclick=()=>{logFormOpen(true);if(LOG_EDIT!=null)setLogEdit(null);const a=$("logSp"),b=$("logSpot");if(a&&!a.dataset.touched&&SP[sp])a.value=sp;if(b&&!b.dataset.touched&&sel)b.value=sel;
-   $("logDate").value=localDate();sharePreview();baitHint();$("logwrap").scrollIntoView({behavior:"smooth",block:"start"});const c=$("logForm").querySelector(".resbtns .on");if(c)setTimeout(()=>c.focus({preventScroll:true}),300)};
+   $("logDate").value=localDate();$("logTime").value=hhmm();sharePreview();baitHint();$("logwrap").scrollIntoView({behavior:"smooth",block:"start"});const c=$("logForm").querySelector(".resbtns .on");if(c)setTimeout(()=>c.focus({preventScroll:true}),300)};
   $("logCancel").onclick=()=>{const was=LOG_EDIT;logFormOpen(false);
    if(was!=null){for(const id of ["logLen","logLbs","logKept","logRel","logBait","logNotes","logPhoto","logDepth"])$(id).value="";$("logPhotoPrev").innerHTML="";
     const it=document.querySelector(`#logList [data-logid="${CSS.escape(String(was))}"]`);if(it){it.scrollIntoView({block:"center"});return}}
@@ -2244,31 +2248,35 @@ async function load(isRefresh){
    const spv=$("logSp").value, spotId=$("logSpot").value;
    const spot=DATA.spots.find(s=>s.id===spotId);
    const depthV=$("logDepth").value===""?null:+$("logDepth").value;
-   // Only today's conditions are known, so a score and snapshot are stored only for today's date
-   const isToday=$("logDate").value===localDate();
+   // Readings are only kept for today, so a score and snapshot are stored only for today's date, taken at the time
+   // fished (not the time of logging). A time still to come counts as now.
+   const isToday=$("logDate").value===localDate(),timeV=timeTxt($("logTime").value)?$("logTime").value:null,nowMs=Date.now();
+   const asked=tripTs($("logDate").value,timeV),at=isToday?asked==null?nowMs:Math.min(nowMs,asked):asked;
    let scoreAtLog=null,snap=null,factors=null,cond=null,na=null,est=null;
    if(spot&&isToday){
     const was=TUNE_ON;TUNE_ON=false;COMM_PLAIN=true;    // store the plain model, not a tuned one
-    let r;try{r=score(spv,spot)}finally{TUNE_ON=was;COMM_PLAIN=false}
+    const then=spotAt(spot,at,nowMs);let r;try{r=score(spv,then,at)}finally{TUNE_ON=was;COMM_PLAIN=false}
     if(!r.gate){scoreAtLog=r.total;factors=Object.fromEntries(r.rows.map(x=>[x.k,Math.round(x.v*100)/100]))}
-    const C=spot.conditions||{};snap={temp:C.temp,sal:C.sal,wind:C.wind,tide:C.tide,pres:C.pres,clar:C.clar,wave:C.wave,moon:moonLabel(moonPhase())};
+    const C=then.conditions||{};snap={temp:C.temp,sal:C.sal,wind:C.wind,tide:C.tide,pres:C.pres,clar:C.clar,wave:C.wave,moon:moonLabel(moonPhase(at))};
     // everything the score used, so this trip can be re-scored when the model improves
-    cond=condFor(spot);na=(spot.quality||{}).not_applicable||[];est=(spot.quality||{}).estimated||[];
+    cond=condFor(then,at);na=(spot.quality||{}).not_applicable||[];est=(spot.quality||{}).estimated||[];
    }
    const nv=id=>{const v=$(id).value;return v===""||!isFinite(+v)||+v<0?null:+v};
    const photoFile=$("logPhoto").files&&$("logPhoto").files[0];
-   const entry={id:Date.now(),sp:spv,spot:spotId,date:$("logDate").value,depth:depthV,result:$("logResult").value,
+   const entry={id:Date.now(),sp:spv,spot:spotId,date:$("logDate").value,time:timeV,at:at==null?null:new Date(at).toISOString(),depth:depthV,result:$("logResult").value,
     lenIn:nv("logLen"),lbs:nv("logLbs"),kept:nv("logKept"),released:nv("logRel"),bait:($("logBait").value||"").trim().slice(0,60),
     notes:($("logNotes").value||"").slice(0,240),scoreAtLog,snap,factors,cond,na,est,photo:!!photoFile,savedAt:new Date().toISOString()};
    // Anonymous community report: only the fish, the big area, the result and how the readings graded
    const shareTo=LOG_EDIT==null&&$("logShare").checked&&!$("anonShare").hidden?shareArea(spot,isToday,factors):null;
    if(shareTo){entry.shared=shareTo;queueReport({sp:spv,region:shareTo,result:entry.result,score:scoreAtLog,factors})}
-   // Editing: keep the entry's id, when it was saved, and its stored readings if the fish, spot and day are the same
-   // (readings are only known for the day itself); a new photo replaces the old one
+   // Editing: keep the entry's id, when it was saved, and its stored readings if the fish, spot, day and time are the
+   // same. A changed time gets that time's readings if it was today; later, readings from over 2 hours off are
+   // dropped rather than kept under the wrong time. A new photo replaces the old one.
    const editing=LOG_EDIT!=null?getLogs().find(x=>String(x.id)===String(LOG_EDIT)):null;
    if(editing){entry.id=editing.id;entry.savedAt=editing.savedAt||entry.savedAt;entry.editedAt=new Date().toISOString();entry.shared=editing.shared||null;
-    if(editing.sp===entry.sp&&editing.spot===entry.spot&&editing.date===entry.date&&editing.scoreAtLog!=null)
-     Object.assign(entry,{scoreAtLog:editing.scoreAtLog,snap:editing.snap,factors:editing.factors,cond:editing.cond,na:editing.na,est:editing.est});
+    const readAt=Date.parse(editing.at||editing.savedAt),sameTime=(editing.time||null)===timeV||!timeV||!isToday&&Math.abs(readAt-at)<=72e5;
+    if(editing.sp===entry.sp&&editing.spot===entry.spot&&editing.date===entry.date&&editing.scoreAtLog!=null&&sameTime){entry.at=editing.at||editing.savedAt||null;
+     Object.assign(entry,{scoreAtLog:editing.scoreAtLog,snap:editing.snap,factors:editing.factors,cond:editing.cond,na:editing.na,est:editing.est})}
     if(!photoFile)entry.photo=editing.photo;else if(PHOTO_URLS[entry.id]){URL.revokeObjectURL(PHOTO_URLS[entry.id]);delete PHOTO_URLS[entry.id]}}
    const arr=getLogs();if(editing){const i=arr.findIndex(x=>String(x.id)===String(editing.id));arr[i]=entry}else arr.push(entry);saveLogs(arr);
    if(!ACCT.user)keepStorage();

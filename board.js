@@ -29,6 +29,7 @@
     var mine = myFish(), cur = spots[0];
     for (var i = 0; i < mine.length; i++) { var m = spots.filter(function (x) { return x.k === mine[i]; })[0]; if (m) { cur = m; break; } }
     var chips = document.getElementById("demofishes");
+    var fresh = Date.now() - new Date(b.generated) < 3 * 36e5;   // on older readings nothing says "Go", "Live" or "right now"
     function show(s) {
       var k = band(s.score), score = document.getElementById("demoscore");
       score.textContent = s.score;
@@ -39,7 +40,7 @@
       bd.className = "demo-band c-" + k.k;
       bd.textContent = k.w;
       set("demobest", s.best ? dayWord(s.best) : "See the spot for hours");
-      set("demoboat", s.shore ? "Fished from the beach" : s.boat ? s.boat + " for a small boat" : "–");
+      set("demoboat", !fresh && !s.shore ? "Check the marine forecast first" : s.shore ? "Fished from the beach" : s.boat ? s.boat + " for a small boat" : "–");
       set("demowhy", s.reason ? "Why: " + s.reason : "");
       // Straight into the app at this fish and spot
       var go = document.getElementById("demogo");
@@ -56,10 +57,16 @@
       });
     }
     show(cur);
-    var when = new Date(b.generated).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    // The day too when it isn't today's, and never "Live" or "right now" on readings 3 hours old or more
+    var made = new Date(b.generated), today = made.toDateString() === new Date().toDateString();
+    var when = (today ? "" : made.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + ", ") + made.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (!fresh) {
+      var lv = card.querySelector(".demo-live"); if (lv) { lv.textContent = "Last readings"; lv.className += " old"; }
+      set("demowhen", "Best spot then for");
+    }
     set("demoup", "Updated " + when + " · estimates, not guarantees");
     var ll = document.getElementById("liveline");
-    if (ll && c.spots > 0) { ll.textContent = "Last updated at " + when + ": " + c.spots + " spots scored for " + c.fish + " fish."; ll.hidden = false; }
+    if (ll && c.spots > 0) { ll.textContent = "Last updated " + (today ? "at " : "") + when + ": " + c.spots + " spots scored for " + c.fish + " fish."; ll.hidden = false; }
     card.hidden = false;
   }).catch(function () {});
 })();

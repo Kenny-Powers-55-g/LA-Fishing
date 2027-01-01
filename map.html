@@ -183,6 +183,10 @@ setTimeout(function(){var s=document.getElementById("status");if(s&&/^Loading la
     </div>
     <div class="row2 daterow">
      <label>Date<input id="logDate" type="date" required></label>
+     <label>Time you fished<input id="logTime" type="time"></label>
+    </div>
+    <p class="note logtnote">Louisiana time. Today's trips are saved with the readings from that time.</p>
+    <div class="row2">
      <label>Depth (ft)<input id="logDepth" type="number" min="0" max="2000" step="1" placeholder="optional"></label>
     </div>
     <div class="anonshare" id="anonShare" hidden>
@@ -298,14 +302,17 @@ setTimeout(function(){var s=document.getElementById("status");if(s&&/^Loading la
   <h4>How it's worked out</h4>
   <ol>
    <li><b>Readings.</b> Every hour OceanCast collects water temperature, tide, wind, pressure, clarity, salinity, rain, river levels and more for each spot.</li>
-   <li><b>Each reading gets its own grade</b> for the fish you picked. Redfish do best in water between about 68 and 80°F, for example, so 74°F grades high, 62°F grades lower and 50°F grades low. An ordinary day (no front, no rain, steady water) earns a middling grade; full marks need conditions close to ideal.</li>
-   <li><b>Grades are weighted.</b> What matters most for that fish counts more: for redfish, water temperature and tide movement count several times as much as moon phase.</li>
-   <li><b>The weighted grades are combined</b> into the score, so one really bad reading (water far too cold, a dead slack tide, rough seas) pulls the score down instead of being averaged away. 75 and up is Excellent, 55 to 74 Good, 35 to 54 Fair, under 35 Poor.</li>
+   <li><b>Each reading gets its own grade</b> for the fish you picked. Largemouth bass, for example, do best in water from about 58 to 85°F: 70°F grades high, 50°F about the middle, and 45°F low. An ordinary day (no front, no rain, steady water) earns a middling grade; full marks need conditions close to ideal.</li>
+   <li><b>Grades are weighted.</b> What matters most for that fish counts more. For redfish, speckled trout and black drum, the time of year and the part of the coast count the most by far, because state catch surveys show that's what separates good trips from slow ones. Day-to-day readings such as wind, water temperature and tide then move the score up or down. For bass, crappie and other freshwater fish, water temperature counts the most.</li>
+   <li><b>The weighted grades are combined</b> into the score, so one really bad reading (water far too cold, or a dead slack tide) pulls the score down instead of being averaged away. 75 and up is Excellent, 55 to 74 Good, 35 to 54 Fair, under 35 Poor.</li>
   </ol>
-  <p><b>Wind and waves have their own score.</b> They decide whether you can fish a spot comfortably more than whether the fish bite, so for most fish they aren't part of the fishing score. Speckled trout are the exception: tested against anglers' catch records, trout catches dropped on windy days, so the day's average wind, and how it compares with the past week, count in the trout score too. "Wind &amp; waves" next to the score grades them together from 0 to 100 for that fish (some fish like a little chop). Your boat's wind and wave limits are checked separately too.</p>
+  <p><b>That's why scores near you can look alike.</b> Season and area change slowly, so nearby spots often land within a point or two of each other, and a good month can stay high for days. Treat spots that close as a tie, and pick by wind, distance and what you know of the place.</p>
+  <p><b>Wind and waves have their own score.</b> They decide whether you can fish a spot comfortably more than whether the fish bite, so for most fish they aren't part of the fishing score. Speckled trout and redfish are the exceptions. For both, the day's average wind counts in the fishing score. For trout, so does how that wind compares with the past week, and for redfish, how hard it blew two days ago. "Wind &amp; waves" next to the score grades them together from 0 to 100 for that fish (some fish like a little chop). Your boat's wind and wave limits are checked separately too.</p>
   <p>"What's driving the score" shows the readings that count most. "Why this score" lists every one, with its weight and where it came from.</p>
   <h4>Data quality</h4>
   <p><b>Solid data</b> means at least three quarters of the readings this fish needs are available; <b>Partial</b> means half or more; <b>Low</b> means less. The age is how old the readings are. When some are missing, the score uses only the ones it has, so treat Partial and Low scores with more caution.</p>
+  <p><b>Some readings are estimates.</b> Few places measure water clarity, so it's usually worked out from satellite pictures, salinity, wind and rain. Where there's no gauge nearby, water temperature and salinity can be estimates too. Estimated clarity and water temperature count half as much.</p>
+  <p><b>Old readings.</b> The data normally updates about once an hour. If it ever falls 3 hours behind, the page stops saying "now", shows when the readings are from, and never says "Go" for your boat.</p>
   <p>If you log catches, OceanCast can adjust the weights to match your own good days. That stays on your device unless you sign in, and you can switch it off under My catches.</p>
   <p><b>Community tuning.</b> When you log a trip you can also share it anonymously. Once a fish has at least 20 good and 10 slow or empty trips from everyone, readings that graded higher on the good trips count a little more, and ones that graded higher on the slow trips a little less: never more than 30% either way, and less while there are few reports. A report names only one of seven big areas, never a spot, and isn't tied to anyone. Scores that use it say “Community-tuned”, and you can switch it off under My catches.</p>
   <h4>Where the data comes from</h4>
@@ -324,7 +331,10 @@ setTimeout(function(){var s=document.getElementById("status");if(s&&/^Loading la
    <li>Louisiana Department of Wildlife &amp; Fisheries: size and bag limits and seasons</li>
   </ul>
   <h4>Changes to the scoring</h4>
-  <p class="note">Last changed <b id="modeldate">November 24, 2026</b>: closed seasons for amberjack, red snapper and gray triggerfish; time of year now counts for every fish (so cobia, tripletail, king mackerel and mahi score low once most have left); personal tuning learns each fish separately; distant gauges and buoys are no longer used as if they were at the spot.</p>
+  <p class="note">Last changed <b id="modeldate">December 24, 2026</b>: after a hard freeze, trout and redfish scores go up at spots with deep water close by and down at shallow ones; the "Fishing depth" setting was removed.</p>
+  <p class="note">December 21, 2026: speckled trout and redfish now count the day's wind, and how this week compares with last. New time-of-year curves for grouper, amberjack, jack crevalle and white bass.</p>
+  <p class="note">December 2026: wind and waves moved to their own score, and season and area count for more, for the coastal fish in state catch surveys.</p>
+  <p class="note">November 24, 2026: closed seasons for amberjack, red snapper and gray triggerfish; time of year now counts for every fish (so cobia, tripletail, king mackerel and mahi score low once most have left); personal tuning learns each fish separately; distant gauges and buoys are no longer used as if they were at the spot.</p>
   <p class="note">November 21, 2026: tighter ranges for every fish, so "Excellent" means conditions really are close to ideal, and one bad reading now pulls a score down.</p>
   <p class="note">Scores are estimates, not guarantees, and the readings can be hours old or miles from your spot. Always check the official marine forecast before you go out.</p>
  </div>

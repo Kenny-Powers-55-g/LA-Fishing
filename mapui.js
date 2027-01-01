@@ -139,6 +139,8 @@
       const all = btn("nv-all", ""); all.onclick = () => openPanel("list");
       h.append(seg, all);
     }
+    const nowWord = (typeof BBDAY !== "string" || BBDAY === "now") && !(typeof nowState === "function" && nowState().old) ? "Best now" : "Best";
+    const seg1 = document.querySelector('.nv-seg [data-seg="best"]'); if (seg1 && seg1.textContent !== nowWord) seg1.textContent = nowWord;
     const n = rankIds().length || (DATA && DATA.spots ? DATA.spots.filter(x => !x.user).length : 0);
     const all = document.querySelector(".nv-all"); if (all) { all.innerHTML = `All ${n} <span aria-hidden="true">→</span>`; all.setAttribute("aria-label", `See all ${n} spots`); }
     filterSeg();

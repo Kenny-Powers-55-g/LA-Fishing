@@ -1,0 +1,59 @@
+name: Save the day's forecast
+
+# Once a day, keep a copy of the live readings, the 7-day forecast and the scores on the "forecast-log" branch
+# (scripts/archive.js, README "The forecast log"). Forecasts can't be recreated later, and without them there's no
+# way to show how good they were. Separate from the hourly update, which can't write to the repository.
+on:
+  schedule:
+    # Evening in Louisiana, with later tries because GitHub starts scheduled runs late or drops them. Once a day is
+    # saved, the later tries stop without changing anything.
+    - cron: "20 0,1,2,3,4 * * *"      # 6:20 to 10:20 PM CST
+  workflow_dispatch:
+
+permissions:
+  contents: write     # only to add to the forecast-log branch
+
+concurrency:
+  group: la-fishing-archive
+  cancel-in-progress: false
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get what the live site says
+        run: |
+          owner="${GITHUB_REPOSITORY%%/*}"; repo="${GITHUB_REPOSITORY#*/}"
+          site="https://$(echo "$owner" | tr 'A-Z' 'a-z').github.io/$repo"
+          mkdir -p "$RUNNER_TEMP/live"
+          for f in latest.json forecast.json; do
+            curl -sfL --retry 4 --retry-all-errors --retry-delay 5 --max-time 60 "$site/$f?t=$(date +%s)" -o "$RUNNER_TEMP/live/$f"
+          done
+          curl -sfL --retry 2 --max-time 30 "$site/community.json?t=$(date +%s)" -o "$RUNNER_TEMP/live/community.json" || rm -f "$RUNNER_TEMP/live/community.json"
+
+      - name: Save it on the forecast-log branch
+        run: |
+          log="$RUNNER_TEMP/log"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # "No such branch" (exit 2) starts it; any other failure stops here, so a hiccup can't start it over
+          code=0; git ls-remote --exit-code --heads origin forecast-log > /dev/null || code=$?
+          if [ "$code" = "0" ]; then
+            git fetch --depth 1 origin forecast-log
+            git worktree add -B forecast-log "$log" FETCH_HEAD
+          elif [ "$code" = "2" ]; then
+            git worktree add --detach --no-checkout "$log"
+            git -C "$log" checkout --orphan forecast-log
+            git -C "$log" rm -rf --quiet .          # an empty branch: none of the site's code
+            echo "One copy a day of OceanCast's readings, 7-day forecast and scores. See scripts/archive.js on the main branch." > "$log/README.md"
+          else
+            echo "::error::Couldn't look up the forecast-log branch"; exit 1
+          fi
+          node scripts/archive.js "$RUNNER_TEMP/live" "$log"
+          git -C "$log" add -A
+          if git -C "$log" diff --cached --quiet; then echo "Nothing new to save"; exit 0; fi
+          git -C "$log" commit -q -m "Forecast log: $(TZ=America/Chicago date +%F)"
+          git -C "$log" push origin forecast-log

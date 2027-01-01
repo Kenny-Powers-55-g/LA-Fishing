@@ -823,10 +823,12 @@ select option,select optgroup{background-color:var(--card);color:var(--tx)}
 .photopick input::file-selector-button{border:0;border-radius:99px;background:var(--fill,var(--s2));color:var(--tx);font:500 var(--fs-label) var(--sys,system-ui);padding:8px 14px;margin-right:10px;cursor:pointer}
 /* Date fields have a built-in minimum width on iPhones and in Chrome, which pushed the date over the
    depth box on phones. Let them shrink like the other fields, and keep the text from spilling out. */
-.log-form input[type=date]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;display:block}
-.log-form input[type=date]::-webkit-date-and-time-value{text-align:left}
-.log-form input[type=date]::-webkit-calendar-picker-indicator{margin:0 0 0 2px;padding:0}
-.log-form .row2.daterow{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.log-form :is(input[type=date],input[type=time]){min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;display:block}
+.log-form :is(input[type=date],input[type=time])::-webkit-date-and-time-value{text-align:left}
+.log-form :is(input[type=date],input[type=time])::-webkit-calendar-picker-indicator{margin:0 0 0 2px;padding:0}
+.log-form .logtnote{margin:-4px 0 0}
+.log-form .row2.daterow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.log-form .row2.daterow input{padding-left:8px;padding-right:6px}
 .log-form .row2>label>*{min-width:0;max-width:100%}
 /* ---- My alerts ---- */
 #alertcard[hidden]{display:none}
