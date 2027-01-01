@@ -239,6 +239,19 @@ def color_edge(grid, lats, lons, level, when, newest):
         ages.append("".join(d))
     return lines, ages
 
+def gradient(grid, lats, lons, i, j):
+    """Magnitude of change per mile at grid cell (i, j), or None."""
+    def g(ii, jj):
+        return grid[ii][jj] if 0 <= ii < len(lats) and 0 <= jj < len(lons) else None
+    c, n, s_, e, w = g(i, j), g(i + 1, j), g(i - 1, j), g(i, j + 1), g(i, j - 1)
+    if c is None:
+        return None
+    dy = ((n if n is not None else c) - (s_ if s_ is not None else c))
+    dx = ((e if e is not None else c) - (w if w is not None else c))
+    mi_lat = 69.0 * (lats[min(i + 1, len(lats) - 1)] - lats[max(i - 1, 0)]) or 1
+    mi_lon = 69.0 * math.cos(math.radians(lats[i])) * (lons[min(j + 1, len(lons) - 1)] - lons[max(j - 1, 0)]) or 1
+    return math.hypot(dy / mi_lat, dx / mi_lon)
+
 def edge_knots(grid, lats, lons, line):
     """Surface current in knots at each point of a sea height contour, from how steep the sea surface is there
     (geostrophic balance: speed = g / f x slope). None where there's no slope to read."""
