@@ -101,6 +101,12 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .dmode{display:flex;width:max-content;border-radius:10px;background:var(--fill);padding:2px;margin:0 0 6px}
 .dmode button{min-height:32px;padding:0 12px;border:0;background:transparent;color:var(--tx);font:600 var(--fs-caption) var(--sys,system-ui);border-radius:8px;cursor:pointer}
 .dmode button[aria-pressed="true"]{background:var(--ac);color:var(--onac);box-shadow:0 1px 4px rgba(0,0,0,.18)}   /* stands out in dark mode too */
+/* sea temperature: the colour key, and the temperature in a tap's box */
+.sst-key{width:250px;max-width:100%;padding-bottom:2px}.sst-key>span:first-of-type{color:var(--mu);white-space:nowrap}
+.sst-bar{display:block;height:10px;border-radius:5px;margin:6px 0 3px}
+.sst-tk{display:block;position:relative;height:1.25em}.sst-tk i{position:absolute;transform:translateX(-50%);font-style:normal;font-variant-numeric:tabular-nums}
+.sst-key:not(:last-child){margin-bottom:6px}
+#depthinfo .sst-tap{display:block;margin-bottom:4px}#depthinfo .sst-tap b{font-size:var(--fs-label);color:var(--con-ink)}
 /* a tap's depth: the depth, its source, the tide details folded away, the position */
 #depthinfo .dnow,#depthinfo .dsrc,#depthinfo .dpos{display:block}
 #depthinfo .dnow{font-size:var(--fs-label);color:var(--tx);margin-bottom:2px}
@@ -292,6 +298,7 @@ section.card:has(.panel-tabs){background:transparent;border:0}
  .legend{bottom:30px}
  #depthinfo{bottom:30px;max-width:calc(100% - 122px);max-height:calc(100% - 42px);overflow-y:auto}   /* clear of the map buttons; a long depth reading scrolls */
  body:not(.mapfull) #mapcard .legend:has(.dmode){max-width:calc(100% - 122px);left:12px;right:auto}   /* the half map: beside the Layers buttons, */
+ body:not(.mapfull) #mapcard .legend:has(.sst-key){max-width:calc(100% - 122px);left:12px;right:auto}
  body:not(.mapfull) #mapcard .legend .dlong{display:none}                                     /* and short */
  body:not(.mapfull) #mapcard .legend .dmode button{min-height:28px}
  #mapcard:has(#depthinfo:not(.hint):not(:empty)) .leaflet-control-zoom{display:none}            /* a tap's box takes the zoom buttons' place: pinch to zoom */

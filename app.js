@@ -240,8 +240,7 @@ let MAP=null,MK={};
 // Satellite layers from NASA GIBS. Each satellite's newest day can be several days old, so the
 // page checks recent days on a tile over the Louisiana coast and uses the newest one with data.
 const SATL={
- sst:{n:"Sea temperature",tips:"Cool is blue and purple, warm is red. Sharp color changes are temperature breaks.",
-  src:[{id:"GHRSST_L4_MUR_Sea_Surface_Temperature",tms:"GoogleMapsCompatible_Level7",who:"MUR blended satellite"}]},
+ sst:{n:"Sea temperature"},                     // drawn by setSst below
  chl:{n:"Chlorophyll (water color)",tips:"Blue is clean water; green to red is more plankton or muddy river water. Clouds leave gaps.",
   src:[{id:"VIIRS_NOAA21_Chlorophyll_a",tms:"GoogleMapsCompatible_Level7",who:"NOAA-21 VIIRS"},
        {id:"VIIRS_NOAA20_Chlorophyll_a",tms:"GoogleMapsCompatible_Level7",who:"NOAA-20 VIIRS"},
@@ -299,9 +298,113 @@ async function setPhoto(S,req){
  $("satpass").onchange=e=>{if(req!==SATREQ)return;if(SATLAYER)MAP.removeLayer(SATLAYER);
   SATLAYER=photoLayer(e.target.value===""?stack:[passes[+e.target.value]])};
 }
+// ---- Sea temperature: NASA JPL's daily MUR map (cells a little over half a mile wide), from the same GIBS tiles. NASA's picture uses one
+// set of colours for the whole world from 32 to 90 °F, so the Gulf comes out as one wash. Each colour stands for a 0.27 °F step,
+// so the page turns it back into degrees, then colours the range that's off Louisiana today. ----
+const SST_ID="GHRSST_L4_MUR_Sea_Surface_Temperature",SST_TMS="GoogleMapsCompatible_Level7",SST_Z=7;
+// NASA's colours in order (GIBS colour map GHRSST_Sea_Surface_Temperature v1.3): under 0 °C, then every 0.15 °C up to 32 °C and over
+const SST_NASA="2b001a2d001c30001f3300223500243800273b002b3f012e4201324501354801394b023d4e024151024555024958024d5b03515f035562035965035d6904616c046670056a73056e7606717806737906757a06777906777807777507757207746f07726b087067086e62086c5e08695a09675609655109634d0961490a5e450a5c410a5a3d0a58390a56350b54300b512c0b4f280b4d250c4c220d4b200e4b1e104d1e124e1e14511e16541e18571e1a5a1f1c5d1e1e601e21631f23661f25691f276c1f2a701f2c731f2e761f30791f327c1f357f1f3782203985203b88203d8b20408e20429120449420469721499b214b9e214ea12151a42254a72257aa235aad235db02460b32464b62567b9256abb266ebe2671c22775c52878c8287bcb297fce2982d12a85d42a88d72a8bda2b8edd2b92e02c95e32c98e62d9ce92e9fec2ea3ef2fa6f230aaf530acf42fadf02eaee82daede2badd029abbf27a8ab25a69823a48520a3711ea35d1ba54819a7351aaa251caf1720b30d26b7062dbb0137be0042c2004cc50057c90062cc006dcf0078d30083d7008eda0099de00a5e100b0e500bbe800c5ec00d0ef00dbf300e5f600edf700f3f700f8f500fcf300feef00ffea00ffe400ffdf00ffd900ffd400ffce00ffc900ffc400ffbf00ffb900ffb400ffaf00ffaa00ffa400ff9f00ff9900ff9400ff8e00ff8900ff8300fe7e00fd7a00fc7500fb7100fa6d00f86a00f66600f46200f25f00f05b00ee5700ec5300ea5000e84c00e64900e44500e24200e03e00de3b00dc3700da3300d83000d52d00d22a00ce2700ca2500c52200c02000bb1f00b51d00b01b00ab1900a61700a115009c14009712009110008c0e00870c00820a007c08007807007305006e03006b0200";
+const SST_KEY=(()=>{const m=new Map();for(let i=0;i<SST_NASA.length/6;i++)m.set(parseInt(SST_NASA.substr(i*6,6),16),i?((i-1)*.15+.075)*1.8+32:32);return m})();
+// A pixel's temperature in °F. Some browsers nudge the colours they hand back, so a near miss takes the closest one; anything else is NaN.
+function sstF(r,g,b,memo){const k=r<<16|g<<8|b;let v=SST_KEY.get(k);if(v!==undefined)return v;v=memo&&memo.get(k);if(v!==undefined)return v;
+ let bd=13;v=NaN;for(const[c,f]of SST_KEY){const d=(r-(c>>16))**2+(g-(c>>8&255))**2+(b-(c&255))**2;if(d<bd){bd=d;v=f}}if(memo)memo.set(k,v);return v}
+const SST_TILES=new Map(),SST_MEMO=new Map();let SST=null;      // SST: {date, at, scale}
+// NASA's picture steps 0.27 °F at a time, which would draw as rings in calm water: average each cell with the cells around it
+// that are within one step. A real edge jumps further than that, so it stays sharp.
+function sstSmooth(a){const o=new Float32Array(a.length);for(let y=0;y<256;y++)for(let x=0;x<256;x++){const v=a[y*256+x];let t=0,n=0;
+  for(let j=Math.max(0,y-2);j<=Math.min(255,y+2);j++)for(let i=Math.max(0,x-2);i<=Math.min(255,x+2);i++){const u=a[j*256+i];if(Math.abs(u-v)<.4){t+=u;n++}}
+  o[y*256+x]=n?t/n:v}
+ return o}
+// One tile as 256 x 256 temperatures (NaN = no reading), or null when NASA has no such tile. No connection is an error.
+function sstTile(date,z,x,y){const k=`${date}/${SST_TMS}/${z}/${y}/${x}`;let p=SST_TILES.get(k);if(p){SST_TILES.delete(k);SST_TILES.set(k,p);return p}
+ p=(async()=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);let b;
+   try{const r=await fetch(`${GIBS}/${SST_ID}/default/${k}.png`,{signal:c.signal});if(r.status===404||r.status===400)return null;if(!r.ok)throw new Error("tile "+r.status);b=await r.blob()}finally{clearTimeout(t)}
+   const u=URL.createObjectURL(b);try{const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error("tile"));i.src=u});
+    const cv=document.createElement("canvas");cv.width=cv.height=256;const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0);
+    const d=g.getImageData(0,0,256,256).data,o=new Float32Array(65536);for(let i=0,j=0;i<65536;i++,j+=4)o[i]=d[j+3]<128?NaN:sstF(d[j],d[j+1],d[j+2],SST_MEMO);return sstSmooth(o)}finally{URL.revokeObjectURL(u)}})();
+ SST_TILES.set(k,p);p.catch(()=>SST_TILES.delete(k));if(SST_TILES.size>40)SST_TILES.delete(SST_TILES.keys().next().value);return p}
+// Cool to warm with no green in it: green is the scores' colour
+const SST_RAMP=["#4f3fa6","#2f66d0","#57aeea","#f6e9ac","#f7b73c","#e66a26","#a81c2c"].map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
+const sstRgb=p=>{const q=Math.max(0,Math.min(1,p))*(SST_RAMP.length-1),i=Math.min(SST_RAMP.length-2,Math.floor(q)),f=q-i;return SST_RAMP[i].map((v,j)=>Math.round(v+(SST_RAMP[i+1][j]-v)*f))};
+// Which colour each temperature gets, from the readings off Louisiana today: half by degrees, half by how much water is that
+// warm, so the small differences offshore still show on a day when the bays are 20 degrees colder. Never stretched over less than 6 °F.
+function sstScale(vals){const a=vals.filter(isFinite).sort((x,y)=>x-y);if(a.length<50)return null;
+ let lo=a[Math.floor(a.length*.01)],hi=a[Math.floor(a.length*.99)];if(hi-lo<6){const m=(lo+hi)/2;lo=m-3;hi=m+3}
+ const K=64,w=.5*Math.min(1,(hi-lo)/12),q=[];for(let i=0,j=0;i<=K;i++){const t=lo+(hi-lo)*i/K;while(j<a.length&&a[j]<=t)j++;q.push(j/a.length)}
+ const q0=q[0],q1=q[K],rank=q.map(v=>(v-q0)/((q1-q0)||1));
+ const pos=f=>{const x=Math.max(0,Math.min(1,(f-lo)/(hi-lo)))*K,i=Math.min(K-1,Math.floor(x));return(1-w)*x/K+w*(rank[i]+(rank[i+1]-rank[i])*(x-i))};
+ const lut=new Uint8Array(1000*3);for(let i=0;i<1000;i++)lut.set(sstRgb(pos(i/10)),i*3);      // tenths of a °F -> colour
+ const ticks=[];for(let f=Math.ceil(lo);f<=Math.floor(hi);f++)ticks.push([f,pos(f)]);
+ const keep=[],end=ticks[ticks.length-1];for(const t of ticks)if(t===end||((!keep.length||t[1]-keep[keep.length-1][1]>=.11)&&end[1]-t[1]>=.11))keep.push(t);
+ return{lo,hi,pos,lut,ticks:keep}}
+// The newest day with a picture: today's comes out around 2 AM Central for the day before. null = none in 12 days.
+async function sstNewest(){
+ for(let o=0;o<12;o++){const date=satDate(o),t=await Promise.all([15,16].map(x=>sstTile(date,6,x,26)));if(!t[0]&&!t[1])continue;
+  const vals=[],n=2**6*256;t.forEach((d,i)=>{if(!d)return;for(let y=0;y<256;y+=2){const la=Math.atan(Math.sinh(Math.PI*(1-2*(26*256+y)/n)))*180/Math.PI;if(la>30.4)continue;
+   for(let x=0;x<256;x+=2){const lo=((15+i)*256+x)/n*360-180;if(lo>=-94.5&&lo<=-88)vals.push(d[y*256+x])}}});
+  const scale=sstScale(vals);if(scale)return{date,at:Date.now(),scale}}
+ return null}
+// The layer. Past NASA's closest zoom it blends between cells. On the marsh map it colours only the water, so marsh and land stay as they are.
+let SstLayer=null;
+const sstLayerClass=()=>SstLayer||(SstLayer=L.GridLayer.extend({createTile(c,done){const t=document.createElement("canvas");t.width=t.height=256;
+ drawSst(t,c,SST).then(()=>done(null,t),e=>done(e,t));return t}}));
+async function drawSst(cv,{x,y,z},S){if(!S)return;
+ const zz=Math.min(z,SST_Z),k=2**(z-zz),n=2**zz,wrap=v=>((v%n)+n)%n,X0=x*256/k,Y0=y*256/k,span=256/k,get={};
+ const tx0=Math.floor((X0-1)/256),tx1=Math.floor((X0+span)/256),ty0=Math.floor((Y0-1)/256),ty1=Math.floor((Y0+span)/256),xs=k>1?[tx0,tx1]:[x],ys=k>1?[ty0,ty1]:[y],jobs=[];
+ for(const b of new Set(ys))for(const a of new Set(xs))if(b>=0&&b<n)jobs.push(sstTile(S.date,zz,wrap(a),b).then(d=>{get[a+"/"+b]=d}));
+ const mask=MAP.getContainer().classList.contains("base-marsh")?marshIndex().then(ix=>{const s=marshSrc(ix,{x,y,z},false);return s&&s.name?marshTile(s.name).then(d=>({s,d})):null}).catch(()=>null):null;
+ await Promise.all(jobs);const M=await mask,at=(a,b)=>{const d=get[(a>>8)+"/"+(b>>8)];return d?d[(b&255)*256+(a&255)]:NaN};
+ const g=cv.getContext("2d"),im=g.createImageData(256,256),o=im.data,lut=S.scale.lut;
+ let mR,mx,my;if(M){mR=512/M.s.k;mx=(x-M.s.x*M.s.k)*mR;my=(y-M.s.y*M.s.k)*mR}
+ const wet=(u,v)=>{const a=u<0?0:u>511?511:u,b=v<0?0:v>511?511:v;return M.d[b*512+a]===0?1:0};
+ for(let j=0;j<256;j++){const sy=Y0+(j+.5)/k-.5,b=Math.floor(sy),ty=sy-b;
+  for(let i=0;i<256;i++){let f,al=255;
+   if(M){const u=mx+(i+.5)*mR/256-.5,v=my+(j+.5)*mR/256-.5,u0=Math.floor(u),v0=Math.floor(v),p=u-u0,r=v-v0;
+    const h=wet(u0,v0)*(1-p)*(1-r)+wet(u0+1,v0)*p*(1-r)+wet(u0,v0+1)*(1-p)*r+wet(u0+1,v0+1)*p*r;al=Math.max(0,Math.min(1,(h-.5)*3+.5))*255;if(!al)continue}
+   if(k===1)f=at(X0+i,Y0+j);else{const sx=X0+(i+.5)/k-.5,a=Math.floor(sx),tx=sx-a;let w=0,t=0;
+    for(let q=0;q<4;q++){const v=at(a+(q&1),b+(q>>1));if(v===v){const ww=((q&1)?tx:1-tx)*((q>>1)?ty:1-ty);w+=ww;t+=ww*v}}
+    f=w>(M?.02:.5)?t/w:NaN;
+    if(M&&f!==f){const a0=Math.round(sx),b0=Math.round(sy);let bd=9;     // the marsh map has the real shore: carry the nearest cell (under a mile) up to it
+     for(let q=-1;q<2;q++)for(let p=-1;p<2;p++){const v=at(a0+p,b0+q),dd=(a0+p-sx)**2+(b0+q-sy)**2;if(v===v&&dd<bd){bd=dd;f=v}}}}
+   if(f!==f)continue;
+   const c=Math.max(0,Math.min(999,Math.round(f*10)))*3,q=(j*256+i)*4;o[q]=lut[c];o[q+1]=lut[c+1];o[q+2]=lut[c+2];o[q+3]=al}}
+ g.putImageData(im,0,0)}
+const sstDay=S=>{const d=Math.floor((Date.now()-Date.parse(S.date+"T09:00:00Z"))/864e5);return ovDate(S.date+"T12:00:00Z")+(d>1?` (${d} days old)`:"")};
+const sstKeyHTML=S=>`<div class="sst-key"><b>Water temp, °F</b> <span>satellite, ${sstDay(S)}</span><i class="sst-bar" style="background:linear-gradient(90deg,${SST_RAMP.map(c=>`rgb(${c})`).join()})"></i><span class="sst-tk">${S.scale.ticks.map(([f,p])=>`<i style="left:${(p*100).toFixed(1)}%">${f}</i>`).join("")}</span></div>`;
+let SATKEY="";                       // the satellite layer's legend, shown above the other layers' notes
+const satKey=h=>{SATKEY=h;renderOvNote()};
+async function setSst(req){const note=$("satnote");satKey("Sea temperature: loading…");let S=null,err=false;
+ try{S=SST&&Date.now()-SST.at<108e5?SST:await sstNewest()}catch(e){err=true}
+ if(req!==SATREQ)return;
+ if(!S){note.textContent=err?"Sea temperature couldn't load. Check your signal, then turn it off and on again.":"NASA has no sea temperature map for the last 12 days. Try again later.";
+  satKey(err?"Sea temperature: couldn't load. Check your signal.":"Sea temperature: no recent map.");return}
+ SST=S;satKey(sstKeyHTML(S));
+ note.textContent=`Sea temperature from NASA's daily MUR satellite map, ${sstDay(S)}. Colors are spread over the temperatures off Louisiana that day, so they change from day to day: read the key. Under clouds it's filled in from recent days and coarser satellites. It's rough in bays and lakes, so trust a gauge there. Tap the water for its temperature.`;
+ SATLAYER=new(sstLayerClass())({opacity:.85,maxZoom:17,attribution:"Sea temperature: NASA/JPL MUR via GIBS"}).addTo(MAP)}
+// What the map reads at a point, and the coolest and warmest water within 10 miles (only if they differ by 2 °F or more)
+async function sstAt(ll,S){const n=2**SST_Z*256,r=ll.lat*Math.PI/180,px=(ll.lng+180)/360*n,py=(1-Math.asinh(Math.tan(r))/Math.PI)/2*n,mi=24901.5*Math.cos(r)/n,R=Math.ceil(10/mi),
+  X=Math.floor(px),Y=Math.floor(py),T={},jobs=[];
+ for(let b=(Y-R)>>8;b<=(Y+R)>>8;b++)for(let a=(X-R)>>8;a<=(X+R)>>8;a++)jobs.push(sstTile(S.date,SST_Z,a,b).then(d=>{T[a+"/"+b]=d}));
+ await Promise.all(jobs);const at=(a,b)=>{const d=T[(a>>8)+"/"+(b>>8)];return d?d[(b&255)*256+(a&255)]:NaN};
+ let f=NaN,nd=1.6,lo=null,hi=null;
+ for(let b=Y-R;b<=Y+R;b++)for(let a=X-R;a<=X+R;a++){const v=at(a,b);if(v!==v)continue;const dx=a+.5-px,dy=b+.5-py,d=Math.hypot(dx,dy);if(d<nd){nd=d;f=v}
+  if(d*mi>10)continue;const o={f:v,mi:d*mi,dir:["N","NE","E","SE","S","SW","W","NW"][Math.round(Math.atan2(dx,-dy)/Math.PI*4+8)%8]};if(!lo||v<lo.f||(v===lo.f&&o.mi<lo.mi))lo=o;if(!hi||v>hi.f||(v===hi.f&&o.mi<hi.mi))hi=o}
+ return f!==f?null:{f,lo,hi}}
+// The line a tap adds to the depth box. In a bay with a gauge close by it gives the gauge's reading too: the satellite is rough there.
+function sstTapHTML(v,S,ll,data){if(!v)return"";const r=Math.round,part=(o,w)=>`${w} ${r(o.f)} °F ${Math.max(1,r(o.mi))} mi ${o.dir}`;
+ const up=v.hi.f-v.f>=2,dn=v.f-v.lo.f>=2,near=up||dn?` Within 10 miles: ${[dn&&part(v.lo,"coolest"),up&&part(v.hi,"warmest")].filter(Boolean).join(", ")}.`:" About the same for 10 miles around.";
+ const g=((data&&data.spots)||[]).filter(s=>!s.user&&s.zone!=="offshore"&&s.lat!=null&&s.conditions&&s.conditions.temp!=null).map(s=>({s,d:milesJS(ll.lat,ll.lng,s.lat,s.lon),q:(((s.quality||{}).sources||{}).temp_f)||{}}))
+  .filter(o=>o.d<=8&&/^(usgs|ndbc|coops)/.test(o.q.source||"")&&(o.q.distance_mi||0)<=10&&!(o.q.age_min>360)).sort((a,b)=>a.d-b.d)[0];
+ return`<b>${r(v.f)} °F</b> at the surface (satellite, ${sstDay(S)}).${near}${g?` The gauge for ${esc(g.s.name)} read ${r(g.s.conditions.temp)} °F; trust it over the satellite this close in.`:""}`}
+let SSTTAP=0;
+async function sstTap(ll,depth){const me=++SSTTAP,S=SST;if(!S||!SATLAYER||!SstLayer||!(SATLAYER instanceof SstLayer))return;
+ let h;try{h=sstTapHTML(await sstAt(ll,S),S,ll,DATA)||"No satellite temperature here."}catch(e){h="Water temperature couldn't load here."}
+ const put=()=>{const el=$("depthinfo");if(me!==SSTTAP||!SATLAYER||!el||el.querySelector(".sst-tap"))return;el.insertAdjacentHTML("afterbegin",`<span class="sst-tap">${h}</span>`)};
+ put();await Promise.resolve(depth).catch(()=>{});put()}            // the depth lookup rewrites the box when it's done
 async function setSat(k){
  if(!MAP)return;const req=++SATREQ;if(SATLAYER){MAP.removeLayer(SATLAYER);SATLAYER=null}
- const S=SATL[k],note=$("satnote");if(!S){note.textContent="";return}
+ const S=SATL[k],note=$("satnote");if(SATKEY)satKey("");if(!S){note.textContent="";return}
+ if(k==="sst")return setSst(req);
  note.textContent=`Finding the newest ${S.n.toLowerCase()} image…`;
  if(S.photo)return setPhoto(S,req);
  for(const src of S.src){
@@ -404,6 +507,7 @@ function setBase(k){
  BASELAYER.on("tileload",()=>{loads++});
  BASELAYER.on("tileerror",()=>{if(++errs===6&&!loads)$("basenote").textContent="This map layer isn't loading right now. Try another one."});
  BASELAYER.addTo(MAP);BASELAYER.bringToBack();marshLabels(k==="marsh");MAP.setMaxZoom(B.max);
+ if(SATLAYER&&SstLayer&&SATLAYER instanceof SstLayer)SATLAYER.redraw();   // sea temperature colours only the water on the marsh map
  $("basenote").textContent=B.note;
  if(OVLAYER.depth&&OVLAYER.depth.regs)OVLAYER.depth.layer.eachLayer(l=>l.redraw&&l.redraw());   // depth is drawn opaque on the satellite photo
  try{localStorage.setItem("la-fish-mapbase",k)}catch(e){}
@@ -995,7 +1099,7 @@ function showTropical(){
  if(MAP&&DATA&&DATA.tropical&&DATA.tropical.rank>=3)MAP.setView([27.5,-90],5);
 }
 function renderOvNote(){
- $("ovnote").innerHTML=Object.values(OVLAYER).map(o=>o.note).join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"")}
+ $("ovnote").innerHTML=SATKEY+Object.values(OVLAYER).map(o=>o.note).join(" · ")+(Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh"||x==="weeds")?" · Satellite analysis; lines move daily.":"")}
 async function setOverlay(k,on){
  if(!MAP)return;
  if(OVLAYER[k]){MAP.removeLayer(OVLAYER[k].layer);delete OVLAYER[k]}
@@ -1191,7 +1295,7 @@ function mapInit(){
     if(ME)MAP.removeLayer(ME);ME=L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#2f8cff",fillOpacity:1}).addTo(MAP);
     MAP.setView(ll,Math.max(MAP.getZoom(),11));depthAt({lat:ll[0],lng:ll[1]})},
     ()=>{$("depthinfo").textContent="Couldn't get your location (permission off or no signal)."},{enableHighAccuracy:true,timeout:15000})};
-  MAP.on("click",e=>{const id=pinNear(e.containerPoint);if(id)MK[id].fire("click");else depthAt(e.latlng)});
+  MAP.on("click",e=>{const id=pinNear(e.containerPoint);if(id)MK[id].fire("click");else sstTap(e.latlng,depthAt(e.latlng))});
   initOverlays();
   $("savemap").onclick=saveMapOffline;if($("delmap")){$("delmap").onclick=deleteSavedMaps;showSavedTiles()}
   DATA.spots.forEach(addMarker);
