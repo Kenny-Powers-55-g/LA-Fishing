@@ -457,3 +457,8 @@ html.boat .nvb .bb-plan dt,html.boat .nvb .bb-back p{font-size:15px}
 .mlab.ml-w span{font-size:15px;font-style:italic;color:var(--m-wink);text-shadow:0 0 3px var(--m-water),0 0 3px var(--m-water)}
 html.boat .mlab span{font-size:17px}
 #map.base-marsh .leaflet-overlay-pane::before{display:none}   /* the chart grid is for the charts */
+/* Loop Current & eddies layer: current arrows and names */
+.eddyarr svg{display:block;transform:translate(-50%,-50%)}
+.eddylab b{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:700 13px/1 var(--font-ui);color:#1b3fc4;background:rgba(255,255,255,.88);border-radius:7px;padding:3px 6px}
+.eddylab b.loop{transform:translate(10px,8px)}   /* beside its line, not on it */
+.eddylab b.warm,.eddylab b.loop{color:#b80b4e}

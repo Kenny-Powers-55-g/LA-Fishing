@@ -1037,6 +1037,11 @@ class FullRun(unittest.TestCase):
             o = json.load(f)
         self.assertTrue(o["sst_breaks"]["lines"])
         self.assertTrue(o["ssh"]["warm"])
+        for k in ("warm", "cold"):                         # a current speed for every point of every line
+            self.assertEqual([len(x) for x in o["ssh"][k]], [len(x) for x in o["ssh"][k + "_kt"]])
+        self.assertTrue(all(0 <= v < 6 for ln in o["ssh"]["warm_kt"] for v in ln if v is not None))
+        la, lo, mi = o["ssh"]["week"]["warm"][0]           # the fake eddy sits at 26 N, 88 W
+        self.assertTrue(abs(la - 26) < 0.3 and abs(lo + 88) < 0.3 and 100 < mi < 300, (la, lo, mi))
         self.assertIn("0.3", o["color_lines"]["levels"])
 
     def test_rigs_and_reefs(self):

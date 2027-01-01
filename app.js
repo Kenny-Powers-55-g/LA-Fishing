@@ -722,6 +722,7 @@ async function depthAt(ll){
  else el.textContent=`${pos} · land, marsh, or a lake the depth model doesn't cover`;
  const hab=await habitatAt(ll).catch(()=>"");
  if(hab)el.textContent+=` · ${hab[0].toUpperCase()+hab.slice(1)}.`;
+ const eddy=sshAt(ll);if(eddy)el.textContent+=` · ${eddy}`;
  saveMySpotForm(ll,ft);
 }
 // ---- Map overlays: temperature breaks, color lines, Loop Current/eddies, rigs, reefs ----
@@ -743,9 +744,7 @@ async function buildOverlay(k){
  if(k==="color"){const c=d.color_lines;if(!c)return{layer:null,note:"no satellite image from the last 10 days (clouds, or the satellite feed is down)"};
   return{layer:L.layerGroup([line(c.levels["0.3"]||[],OVCOL.color03,2.2,"6 4"),line(c.levels["1"]||[],OVCOL.color1,2.2)]),
    note:`<span class="legendline" style="border-color:${OVCOL.color03};border-top-style:dashed"></span>blue water edge <span class="legendline" style="border-color:${OVCOL.color1}"></span>green water edge, ${ovDate(c.time)}`}}
- if(k==="ssh"){const h=d.ssh;if(!h)return{layer:null,note:"no recent sea height data"};
-  return{layer:L.layerGroup([line(h.warm||[],OVCOL.warm,3),line(h.cold||[],OVCOL.cold,2,"4 4")]),
-   note:`<span class="legendline" style="border-color:${OVCOL.warm}"></span>Loop Current and warm eddies <span class="legendline" style="border-color:${OVCOL.cold};border-top-style:dashed"></span>cold eddies, ${ovDate(h.time)}`}}
+ if(k==="ssh")return sshOverlay(d);
  if(k==="weeds"){const g=d.sargassum;if(!g)return{layer:null,note:"no recent sargassum image"};
   if(!g.patches||!g.patches.length)return{layer:null,note:`no floating sargassum found in the ${ovDate(g.time)} image`};
   const R3=L.canvas();
@@ -767,6 +766,100 @@ async function buildOverlay(k){
    .bindTooltip(k==="rigs"?`Platform${n?": "+esc(n):""}`:/ · LDWF /.test(n||"")?esc(n):`Artificial reef${n?": "+esc(n):""}`))),
   note:`<span class="legendline" style="border-color:${col}"></span>${list.length.toLocaleString()} ${k==="rigs"?"active platforms (BOEM)":`artificial reefs and reef structures (${d.ldwf?"LDWF's lists, then ":""}NOAA)`}`};
 }
+// ---- Loop Current and eddies (ocean.json "ssh"): sea height contours. Warm water stands high and turns clockwise, cold
+// water sits low and turns counterclockwise. warm_kt / cold_kt (current along each line, in knots) and week (where the
+// eddies were a week before) came later: everything works without them.
+// Only deep water counts: over the shelf the same contours are wind and tide, not eddies. This is the 200 m line, roughly.
+const SSH_DEEP=[[29.8,-87.1],[29.4,-87.5],[29.2,-88.5],[28.6,-89.3],[28.7,-89.9],[28.3,-89.9],[28.1,-90.2],[27.9,-91.7],[28,-92.8],[27.7,-93.5],[27.9,-95.1],[27.4,-96.2],[26.3,-96.3],[23.8,-97.3],[22.6,-97.5],[20.5,-96.6],[18.9,-95.4],[18.7,-94.3],[20,-92.2],[22.1,-92.3],[22.6,-90.4],[23.9,-88.7],[22.9,-87.1],[21.5,-86.4],[21.8,-84.5],[23.2,-82.5],[24.4,-82],[24.8,-84],[27.9,-84.8],[29.2,-86]];
+const SSH_PASSES=[["South Pass",28.99,-89.14],["Southwest Pass",28.9,-89.43],["Grand Isle",29.27,-89.95],["Port Fourchon",29.08,-90.2],["Cocodrie",29.08,-90.58],["Freshwater City",29.53,-92.31],["Cameron",29.76,-93.34]];
+const SSH_MIN_MI=30,SSH_NEAR_MI=100,SSH_MAX_DAYS=10,SSH_EDGE_MI=10;   // satellites can't see smaller eddies, or place an edge closer than about 10 miles
+const SSH_NAME={loop:"Loop Current",warm:"warm eddy",cold:"cold eddy"};
+const sshXY=(la,lo,la0,lo0)=>[(lo-lo0)*69.1*Math.cos(la0*Math.PI/180),(la-la0)*69.1];   // miles east and north of a point
+const sshDir=(x,y)=>["N","NE","E","SE","S","SW","W","NW"][Math.round((Math.atan2(x,y)*180/Math.PI+360)%360/45)%8];
+const sshWhat=s=>(s.t==="loop"?"the ":"a ")+(s.part?`patch of ${s.t} water along the shelf`:SSH_NAME[s.t]);
+// [{t: "loop" | "warm" | "cold", line (in the direction the water runs), kt, c: centre, mi: miles across, moved}]. A patch
+// of warm or cold water that runs up on the shelf isn't a whole eddy: {t, line, kt, part: true, ring}, its deep-water edge only
+function sshShapes(h){
+ const out=[];
+ for(const t of["warm","cold"])(h[t]||[]).forEach((l,n)=>{
+  if(!Array.isArray(l)||l.length<3)return;
+  let kt=(h[t+"_kt"]||[])[n];if(!Array.isArray(kt)||kt.length!==l.length)kt=null;
+  const a=l[0],b=l[l.length-1],flip=()=>{l=l.slice().reverse();kt=kt&&kt.slice().reverse()};
+  if(a[0]!==b[0]||a[1]!==b[1]){                       // open: only the Loop Current, in by Yucatan and out past Florida
+   const w=a[1]<b[1]?a:b,e=w===a?b:a;
+   if(t==="warm"&&w[1]>-89&&w[1]<-84&&w[0]<23&&e[1]>-84.5){if(w!==a)flip();out.push({t:"loop",line:l,kt});return}
+   if(inRing(...a,SSH_DEEP)||inRing(...b,SSH_DEEP))return}   // otherwise it ends at the coast, which closes it
+  let A=0,x=0,y=0;const[la0,lo0]=a;
+  for(let i=1;i<=l.length;i++){const[x1,y1]=sshXY(...l[i-1],la0,lo0),[x2,y2]=sshXY(...l[i%l.length],la0,lo0),q=x1*y2-x2*y1;A+=q/2;x+=(x1+x2)*q;y+=(y1+y2)*q}
+  if(!A)return;const c=[la0+y/(6*A)/69.1,lo0+x/(6*A)/69.1/Math.cos(la0*Math.PI/180)],mi=2*Math.sqrt(Math.abs(A)/Math.PI);
+  if(mi<SSH_MIN_MI)return;
+  if((A>0)===(t==="warm"))flip();
+  const deep=l.map(p=>inRing(...p,SSH_DEEP));
+  if(a[0]!==b[0]||a[1]!==b[1]||!inRing(...c,SSH_DEEP)||deep.filter(Boolean).length<l.length/2){
+   for(let i=0,j;i<l.length;i=j+1){for(j=i;j<l.length&&deep[j];)j++;
+    // a line that only follows the shelf edge is shelf water, so the patch has to reach well out past it
+    if(l.slice(i,j).some(p=>eddyEdge({line:[...SSH_DEEP,SSH_DEEP[0]]},...p).mi>=2*SSH_MIN_MI))out.push({t,line:l.slice(i,j),kt:kt&&kt.slice(i,j),part:true,ring:l})}
+   return}
+  const s={t,line:l,kt,c,mi},wk=h.week&&(h.week[t]||[]).map(w=>({w,d:milesJS(c[0],c[1],w[0],w[1])})).filter(o=>o.d<80&&o.w[2]>mi*.67&&o.w[2]<mi*1.5).sort((p,q)=>p.d-q.d)[0];
+  if(wk)s.moved={mi:wk.d,dir:sshDir(...sshXY(c[0],c[1],wk.w[0],wk.w[1]))};
+  out.push(s)});
+ return out}
+// The nearest point of a shape's edge: {mi, dir (from the point to it), kt, to (the way the water runs there)}
+function eddyEdge(s,la,lo){
+ let best=null;const P=s.line.map(p=>sshXY(p[0],p[1],la,lo));
+ for(let i=1;i<P.length;i++){const[x1,y1]=P[i-1],dx=P[i][0]-x1,dy=P[i][1]-y1,f=Math.max(0,Math.min(1,-(x1*dx+y1*dy)/(dx*dx+dy*dy||1))),x=x1+f*dx,y=y1+f*dy,mi=Math.hypot(x,y);
+  if(!best||mi<best.mi)best={mi,dir:sshDir(x,y),kt:s.kt?s.kt[i]:null,to:sshDir(dx,dy)}}
+ return best}
+// The shape whose edge comes closest to a Louisiana pass: {s, mi, pass}
+function sshNearest(shapes){let b=null;for(const s of shapes)for(const[pass,la,lo]of SSH_PASSES){const mi=eddyEdge(s,la,lo).mi;if(!b||mi<b.mi)b={s,mi,pass}}return b}
+const sshMi=m=>m<20?Math.round(m):Math.round(m/5)*5;
+// What the layer says about a tapped point in deep water, or "" (on the shelf, or the layer is off)
+function sshTap(shapes,la,lo){
+ if(!shapes.length||!inRing(la,lo,SSH_DEEP))return"";
+ const inn=shapes.find(s=>s.t!=="loop"&&inRing(la,lo,s.ring||s.line));
+ const near=shapes.map(s=>({s,e:eddyEdge(s,la,lo)})).sort((a,b)=>a.e.mi-b.e.mi)[0],s=inn&&near.e.mi>SSH_EDGE_MI?inn:near.s,e=eddyEdge(s,la,lo),on=e.mi<=SSH_EDGE_MI;
+ const nm=sshWhat(s),far=sshNearest([s]);
+ const size=s.c?`It's about ${sshMi(s.mi)} miles across and turns ${s.t==="warm"?"clockwise":"counterclockwise"}`+
+   (s.moved?s.moved.mi>=10?`, and moved about ${sshMi(s.moved.mi)} miles ${s.moved.dir} in the last week`:", and hasn't moved much in a week":"")+". ":"";
+ const close=`Its closest edge to Louisiana is about ${sshMi(far.mi)} miles from ${far.pass}.`;
+ if(on)return`On the edge of ${nm} (give or take 10 miles). ${e.kt!=null?`Current about ${e.kt.toFixed(1)} knots, running`:"Current runs"} ${e.to}. Bait piles up along edges like this, and tuna, marlin, wahoo and mahi follow it. ${size}${close}`;
+ if(s===inn)return`Inside ${nm}. Tuna, marlin and wahoo are more often along its edge than in the middle: nearest edge about ${sshMi(e.mi)} miles ${e.dir}. ${size}${close}`;
+ return`Nearest eddy or Loop Current edge: ${nm}, about ${sshMi(e.mi)} miles ${e.dir} of here. ${close}`}
+function sshNote(shapes,day,age){
+ const b=sshNearest(shapes),has=t=>shapes.some(s=>s.t===t),key=(t,col,tx,st="")=>has(t)?`<span class="legendline" style="border-color:${col}${st}"></span>${tx} `:"";
+ const mi=sshMi(b.mi),nm=sshWhat(b.s);
+ return key("loop",OVCOL.warm,"Loop Current",";border-top-width:6px")+key("warm",OVCOL.warm,"warm eddy ↻")+key("cold",OVCOL.cold,"cold eddy ↺",";border-top-style:dashed")+
+  `(arrows: current) · ${mi>SSH_NEAR_MI?`No edge within ${SSH_NEAR_MI} miles of our passes; the nearest is`:"Nearest edge:"} ${nm}, about ${mi} miles from ${b.pass} · ${day}${age>=4?` (${age} days old, so edges may have moved)`:""}`}
+function sshOverlay(d,now=Date.now()){
+ const h=d.ssh,t=h&&new Date(h.time),age=h?Math.floor((now-t)/864e5):NaN;
+ if(!(age<=SSH_MAX_DAYS))return{layer:null,note:`no satellite sea height map from the last ${SSH_MAX_DAYS} days`};
+ const day=t.toLocaleDateString([],{timeZone:"UTC",month:"short",day:"numeric"}),shapes=sshShapes(h);   // a whole UTC day, so its own date, not ours
+ if(!shapes.length)return{layer:null,note:`no eddies or Loop Current edge found in deep water on ${day}`};
+ // SVG, not canvas: it lets taps through to the rigs, reefs and weed under it
+ const R=L.svg({padding:.5}),marks=L.layerGroup(),g=L.layerGroup();
+ for(const s of shapes){const col=s.t==="cold"?OVCOL.cold:OVCOL.warm,o={renderer:R,interactive:false,smoothFactor:1};
+  g.addLayer(L.polyline(s.line,{...o,color:"#fff",weight:s.t==="loop"?8:6,opacity:.75,fill:!!s.c,fillColor:col,fillOpacity:.1}));
+  g.addLayer(L.polyline(s.line,{...o,color:col,weight:s.t==="loop"?5:3,opacity:1,dashArray:s.t==="cold"?"7 6":null}))}
+ g.addLayer(marks);
+ const draw=()=>{if(MAP)sshMarks(shapes,marks)};
+ g.on("add",()=>{MAP.on("moveend",draw);draw()});g.on("remove",()=>MAP.off("moveend",draw));
+ return{layer:g,shapes,note:sshNote(shapes,day,age)}}
+// Arrowheads about every 80 px along the lines (bigger where the current is faster) and a name in each eddy, on screen only
+function sshMarks(shapes,marks){
+ marks.clearLayers();const view=MAP.getBounds().pad(.1),px=p=>MAP.project(p),
+  add=(p,html,cls)=>marks.addLayer(L.marker(p,{interactive:false,keyboard:false,zIndexOffset:-2000,icon:L.divIcon({className:cls,iconSize:[0,0],html})}));
+ for(const s of shapes){const P=s.line.map(px),col=s.t==="cold"?OVCOL.cold:OVCOL.warm;
+  let len=0;for(let i=1;i<P.length;i++)len+=P[i].distanceTo(P[i-1]);
+  if(len>60){const gap=len/Math.max(3,Math.round(len/80));let next=gap/2,at=0;
+   for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],d=b.distanceTo(a);
+    for(;next<=at+d;next+=gap){const p=MAP.unproject(a.add(b.subtract(a).multiplyBy((next-at)/(d||1))));if(!view.contains(p))continue;
+     const kt=s.kt&&s.kt[i],z=Math.round(kt==null?15:Math.max(11,Math.min(22,10+kt*5)));
+     add(p,`<svg width="${z}" height="${z}" viewBox="-8 -8 16 16" aria-hidden="true"><path transform="rotate(${Math.round(Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI)})" d="M7 0L-5 -6L-2 0L-5 6Z" fill="${col}" stroke="#fff" stroke-width="1.6"/></svg>`,"eddyarr")}
+    at+=d}}
+  const w=s.c?s.mi*MAP.project([s.c[0]+1/69.1,s.c[1]]).distanceTo(px(s.c)):0,at=s.c||s.line[s.line.length>>1];
+  if((s.c?w>=44:s.t==="loop"&&len>=200)&&view.contains(at))add(at,`<b class="${s.t}">${s.t==="loop"?"Loop Current":w>=84?s.t==="warm"?"Warm eddy ↻":"Cold eddy ↺":s.t==="warm"?"Warm":"Cold"}</b>`,"eddylab")}}
+// The same words for a tap on the map, when the layer is on
+const sshAt=ll=>OVLAYER.ssh&&OVLAYER.ssh.shapes?sshTap(OVLAYER.ssh.shapes,ll.lat,ll.lng):"";
 // Oyster reefs (LDWF reefs and cultch plants, TNC reefs) and LDWF's public seed grounds, from habitat.json.
 // Polygons are [[ring, ...holes], ...] with [lat, lon] corners. Seed grounds take no taps (they cover whole bays);
 // a map tap names the reef or seed ground under it instead (habitatAt).

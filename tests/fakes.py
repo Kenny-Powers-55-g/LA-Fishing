@@ -302,7 +302,7 @@ def fake_grid(url):
     """A small grid with a warm eddy and a temperature front for any griddap box request."""
     import re
     var = url.split(".json?")[1].split("[")[0]
-    nums = [float(x) for x in re.findall(r"\((-?\d+\.?\d*)\)", url.split("(last)")[1])]
+    nums = [float(x) for x in re.findall(r"\((-?\d+\.?\d*)\)", url.split("[(", 1)[1].split("]", 1)[1])]
     la0, la1, lo0, lo1 = (nums[-4], nums[-3], nums[-2], nums[-1])
     la0, la1 = min(la0, la1), max(la0, la1)
     rows, t = [], (now - timedelta(days=1)).strftime("%Y-%m-%dT00:00:00Z")

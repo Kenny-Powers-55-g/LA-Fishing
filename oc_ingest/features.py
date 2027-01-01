@@ -2,6 +2,7 @@
 
 Part of the ingestion worker; see ingest.py for usage."""
 import math
+from datetime import timedelta
 
 from .config import log
 from .net import erddap_json, ERDDAP_MIRRORS, get_json, miles
@@ -14,11 +15,11 @@ from .satellite import _layer_fresh, BOX, chl_best
 # eddy outline from satellite sea surface height. Written to ocean.json.
 OCEAN = "ocean.json"
 
-def griddap_box(base, ds, var, lat0, lat1, lon0, lon1, stride=1, lat_desc=False, extra="[(0.0)]"):
-    """(time, lats, lons, grid) from an ERDDAP griddap dataset for the newest time step.
+def griddap_box(base, ds, var, lat0, lat1, lon0, lon1, stride=1, lat_desc=False, extra="[(0.0)]", when="last"):
+    """(time, lats, lons, grid) from an ERDDAP griddap dataset for the newest time step (or the one nearest `when`).
     grid[i][j] is None where there's no data (land, clouds)."""
     la = f"[({lat1}):{stride}:({lat0})]" if lat_desc else f"[({lat0}):{stride}:({lat1})]"
-    path = f"griddap/{ds}.json?{var}[(last)]{extra}{la}[({lon0}):{stride}:({lon1})]"
+    path = f"griddap/{ds}.json?{var}[({when})]{extra}{la}[({lon0}):{stride}:({lon1})]"
     if base == ERDDAP_MIRRORS[0]:
         j = erddap_json(path, timeout=60)
     else:
@@ -125,6 +126,58 @@ def breaks(grid, lats, lons, step, min_grad, keep_share=0.25):
     cut = max(min_grad, scored[int(len(scored) * keep_share) - 1][0] if len(scored) > 4 else min_grad)
     return join_segments([seg for gr, seg in scored if gr >= cut])
 
+def edge_knots(grid, lats, lons, line):
+    """Surface current in knots at each point of a sea height contour, from how steep the sea surface is there
+    (geostrophic balance: speed = g / f x slope). None where there's no slope to read."""
+    out = []
+    for la, lo in line:
+        i = min(range(len(lats)), key=lambda k: abs(lats[k] - la))
+        j = min(range(len(lons)), key=lambda k: abs(lons[k] - lo))
+        gr = gradient(grid, lats, lons, i, j)                       # metres of height per mile
+        f = 2 * 7.2921e-5 * math.sin(math.radians(la))
+        out.append(None if gr is None else round(9.81 / f * gr / 1609.34 * 1.9438, 1))
+    return out
+
+def eddy_centres(lines):
+    """[[lat, lon, miles across]] of the closed contours at least 30 miles across."""
+    out = []
+    for ln in lines:
+        if ln[0] != ln[-1]:
+            continue
+        la0, lo0 = ln[0]
+        kx = 69.1 * math.cos(math.radians(la0))
+        p = [((lo - lo0) * kx, (la - la0) * 69.1) for la, lo in ln]
+        q = [(a[0] * b[1] - b[0] * a[1], a[0] + b[0], a[1] + b[1]) for a, b in zip(p, p[1:])]
+        area = sum(c for c, _, _ in q) / 2
+        across = 2 * math.sqrt(abs(area) / math.pi)
+        if across >= 30:
+            out.append([round(la0 + sum(c * y for c, _, y in q) / (6 * area) / 69.1, 2),
+                        round(lo0 + sum(c * x for c, x, _ in q) / (6 * area) / kx, 2), round(across)])
+    return out
+
+def sea_height_lines(g):
+    """(height above the Gulf average, {"warm": contours, "cold": contours}) from a sea height grid, or None.
+    17 cm above the average is the Loop Current and warm eddy edge (Leben's method)."""
+    _, la, lo, gr = g
+    gulf = [v for i, row in enumerate(gr) if la[i] >= 22 for v in row if v is not None]
+    if not gulf:
+        return None
+    mean = sum(gulf) / len(gulf)
+    rel = [[None if v is None else v - mean for v in row] for row in gr]
+    return rel, {"warm": join_segments(contour(rel, la, lo, 0.17)), "cold": join_segments(contour(rel, la, lo, -0.10))}
+
+def eddies_week_before(t):
+    """{"time", "warm", "cold"}: eddy centres a week before t, for how far they've moved, or None."""
+    try:
+        day = (parse_iso(t) - timedelta(days=7)).strftime("%Y-%m-%dT00:00:00Z")
+        g = griddap_box("https://gcoos5.geos.tamu.edu/erddap", f"SSH_GoA_{day[:4]}", "adt", 18.0, 31.0, -98.0, -80.0,
+                        stride=2, extra="", when=day)          # every other cell: a quarter of the download
+        res = g and g[1] and sea_height_lines(g)
+        return res and {"time": g[0], **{k: eddy_centres(v) for k, v in res[1].items()}} or None
+    except Exception:                                          # noqa: BLE001 - a nice-to-have
+        log.exception("sea height a week ago failed")
+        return None
+
 def ocean_features(now):
     lat0, lat1, lon0, lon1 = BOX
     out = {"generated": now.isoformat()}
@@ -158,13 +211,13 @@ def ocean_features(now):
             age = 99
         if age > 10:
             continue
-        gulf = [v for i, row in enumerate(gr) if la[i] >= 22 for v in row if v is not None]
-        if not gulf:
+        res = sea_height_lines(g)
+        if not res:
             continue
-        mean = sum(gulf) / len(gulf)
-        rel = [[None if v is None else v - mean for v in row] for row in gr]
-        out["ssh"] = {"time": t, "warm": join_segments(contour(rel, la, lo, 0.17)),
-                      "cold": join_segments(contour(rel, la, lo, -0.10))}
+        out["ssh"] = {"time": t, **res[1], **{k + "_kt": [edge_knots(res[0], la, lo, ln) for ln in v] for k, v in res[1].items()}}
+        week = eddies_week_before(t)
+        if week:
+            out["ssh"]["week"] = week
         break
     def rnd(lines):
         return [[[round(a, 3), round(b, 3)] for a, b in ln] for ln in lines]
