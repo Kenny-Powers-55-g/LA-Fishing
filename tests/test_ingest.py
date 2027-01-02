@@ -1221,6 +1221,14 @@ class FullRun(unittest.TestCase):
         ring = [(0, 0), (1, 0), (1, 1), (0.5, 1.0001), (0, 1), (0, 0)]
         self.assertEqual(simplify(ring, 0.01), [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)])
 
+    def test_wrong_depths_dropped(self):
+        from oc_ingest.places import drop_wrong_depths
+        field = [[28.95, -90.02 + i * .01, f"GI 47 {i}", 90, "P", 2000, 0] for i in range(4)] + [[28.95, -90.05, "GI 48 J", 24, "P", 2000, 0]]
+        beach = [[29.3, -89.5 + i * .01, f"WD 1 {i}", 23, "P", 2000, 0] for i in range(4)] + [[29.3, -89.53, "WD 1 J", 8, "P", 2000, 0]]
+        drop_wrong_depths(field + beach)
+        self.assertEqual([p[3] for p in field], [90] * 4 + [None])
+        self.assertEqual([p[3] for p in beach], [23] * 4 + [8])          # close in, the bottom really does change fast
+
     def test_boem_platform_files(self):
         fakes.STATE["boem_files"] = True
         try:
@@ -1822,6 +1830,23 @@ class BoatLaunches(unittest.TestCase):
         self.assertEqual(by[29.2001][2], "Named Ramp")
         self.assertEqual(by[29.6][4:], ["canoe and kayak launch; Electric boats only.", None])
         self.assertEqual(by[29.7][4], "")
+
+    def test_unnamed_ramps_get_their_water(self):
+        import tempfile
+        from oc_ingest import places
+        rows = [[29.4498, -90.4654, "Boat launch", ""], [29.45, -90.465, "Somebody's Landing", "fee"], [29.0, -91.5, "Boat launch", ""]]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "launches.json")
+            with open(path, "w") as f:
+                json.dump({"generated": "2027-01-01T00:00:00+00:00", "launches": rows}, f)
+            for _ in range(2):                                            # the second time there's nothing to do
+                places._name_waters(path)
+                with open(path) as f:
+                    j = json.load(f)
+            self.assertEqual(j["launches"][0], rows[0] + ["", None, "Bayou Pointe au Chien"])
+            self.assertEqual(j["launches"][1:], rows[1:])
+            self.assertEqual(j["generated"], "2027-01-01T00:00:00+00:00")
+            places._name_waters(os.path.join(d, "none.json"))             # no file: nothing happens
 
     def test_nearest_launch_per_inshore_spot(self):
         d = tempfile.mkdtemp()

@@ -31,6 +31,11 @@ for (let z = 4; z <= 18; z++) {
   if (z === 5 && g.length >= l.length) fail("zoomed out, ramps should group");
 }
 
+// A ramp with no name says what water it's by, when the file knows
+const wl = api.launchList({ launches: [[29.45, -90.47, "Boat launch", "", "", null, "Bayou Pointe au Chien"], [29.9, -90.1, "Boat launch", ""]] });
+if (!/Boat launch near Bayou Pointe au Chien/.test(api.launchHTML(wl.find(r => r.w))) || /near undefined/.test(api.launchHTML(wl.find(r => !r.w && !r.extra)))) fail("water by an unnamed ramp");
+if (!/data-gps="29\.45000, -90\.47000"/.test(api.launchHTML(wl.find(r => r.w)))) fail("GPS to copy");
+
 // Tap text
 const t = r => api.launchHTML(r).replace(/\s+/g, " ");
 const plain = t(l.find(r => r.yr === 2018));

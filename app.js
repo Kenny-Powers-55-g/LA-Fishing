@@ -1530,7 +1530,7 @@ async function buildOverlay(k){
  if(k==="grass")return grassOverlay(d);
  if(k==="tropical")return tropOverlay(d);
  if(k==="deadzone")return deadzoneOverlay(d);
- if(k==="rigs")return rigOverlay(d);
+ if(k==="rigs")return rigOverlay(d,await ovData("chartrigs.json"));
 }
 // Color lines: where satellite chlorophyll crosses 0.3 (blue water edge) and 1 mg/m3 (green water edge). With c.clean,
 // each line's points run with the cleaner water on their left and c.ages has a digit per point: days older than c.time.
@@ -1578,7 +1578,8 @@ function colorOverlay(c){
  return{layer:G,note:`${on.map(([k])=>`<span class="legendline colorkey" style="border-color:${OVCOL[COLOR_KINDS[k].col]}${k==="1"?";border-top-style:dashed":""}"></span>${COLOR_KINDS[k].name.toLowerCase()}`).join(" ")}, ${colorWhen(c)}${ticks.length?". Marks point to cleaner water":""}. Tap a line for more`}}
 // Rigs, from rigs.json: [lat, lon, "SS 129 A", depth ft, kind, year put in, 1 = its lease has ended]; files from before
 // January 2027 stop after the name. Kinds: P on legs, C a single well pipe, F floating, T a deepwater tower. Drawn as
-// squares with a dot, as on NOAA's charts, so they don't read as score pins or reefs. Rigs too close to tell apart at
+// Rows from chartrigs.json (scripts/chart_platforms.py) are state water, where BOEM has no list: kind N, or X in ruins, year of
+// the chart's source in place of the year put in, name as charted. All are drawn as squares with a dot, as on NOAA's charts, so they don't read as score pins or reefs. Rigs too close to tell apart at
 // this zoom share one mark, so zoomed out it's a pattern and not a blob. The marks take no taps themselves: the map's
 // tap handler asks rigTap, so they still answer with another layer's canvas on top.
 const RIG_AREA={WC:"West Cameron",EC:"East Cameron",VR:"Vermilion",SM:"South Marsh Island",EI:"Eugene Island",SS:"Ship Shoal",ST:"South Timbalier",PL:"South Pelto",GI:"Grand Isle",WD:"West Delta",SP:"South Pass",MP:"Main Pass",BS:"Breton Sound",BM:"Bay Marchand",CA:"Chandeleur",SX:"Sabine Pass",HI:"High Island",MO:"Mobile",VK:"Viosca Knoll",MC:"Mississippi Canyon",GC:"Green Canyon",GB:"Garden Banks",EW:"Ewing Bank",WR:"Walker Ridge",EB:"East Breaks"};
@@ -1589,39 +1590,43 @@ function rigName(n){n=String(n||"").replace(/\s+/g," ").trim();const m=/^([A-Z]{
  if(!m||!RIG_AREA[m[1]])return{block:n,id:"",nick:""};
  const k=/^(.*?)\s*\(([^)]{3,})(\)?)/.exec(m[3]||""),nick=k?k[3]?k[2]:k[2].replace(/ \S{1,3}$/,""):"";
  return{block:`${RIG_AREA[m[1]]} ${m[2]}`,id:(k?k[1]:m[3]||"").trim(),nick}}
-const rigTitle=r=>{const n=rigName(r[2]);return n.nick?`${n.nick} (${n.block})`:[n.block||"Oil and gas platform",n.id].filter(Boolean).join(" · ")};
+const rigTitle=r=>{if(r[4]==="N")return"Rig in state water";if(r[4]==="X")return"Old rig, in ruins";const n=rigName(r[2]);return n.nick?`${n.nick} (${n.block})`:[n.block||"Oil and gas platform",n.id].filter(Boolean).join(" · ")};
 // Rigs within px of a bigger (or earlier) one at zoom z join its mark: [{r, list}], small ones first so big ones draw on top
 function rigMarks(list,z,px){
- const K=256*2**z,C=new Map(),out=[],rank={F:0,T:0,C:2};
+ const K=256*2**z,C=new Map(),out=[],rank={F:0,T:0,C:2,N:3,X:4};
  for(const r of list.slice().sort((a,b)=>(rank[a[4]]??1)-(rank[b[4]]??1))){
   const y=Math.sin(r[0]*Math.PI/180),X=(r[1]+180)/360*K,Y=(.5-Math.log((1+y)/(1-y))/(4*Math.PI))*K,cx=Math.floor(X/px),cy=Math.floor(Y/px);let hit=null,bd=px;
   for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const m of C.get((cx+i)+","+(cy+j))||[]){const d=Math.hypot(m.X-X,m.Y-Y);if(d<bd){bd=d;hit=m}}
   if(hit){hit.list.push(r);continue}
   const m={r,list:[r],X,Y},k=cx+","+cy;out.push(m);if(C.has(k))C.get(k).push(m);else C.set(k,[m])}
  return out.reverse()}
+const rigFill=k=>({C:"#fff1cc",N:"#fff",X:"#0b2233"})[k]||OVCOL.rig;
 const rigSize=z=>z<8?3:z<10?3.6:z<12?4.8:6;   // half a side, in px
 const RigMark=HAS_L&&L.CircleMarker.extend({_updatePath(){
  const R=this._renderer;if(!R._drawing||this._empty())return;
  const x=R._ctx,o=this.options,p=this._point,s=o.half*(o.kind==="C"?.72:1);x.beginPath();
  if(o.kind==="F"||o.kind==="T"){const d=s*1.55;x.moveTo(p.x,p.y-d);x.lineTo(p.x+d,p.y);x.lineTo(p.x,p.y+d);x.lineTo(p.x-d,p.y);x.closePath()}else x.rect(p.x-s,p.y-s,2*s,2*s);
- x.fillStyle=o.kind==="C"?"#fff1cc":OVCOL.rig;x.fill();x.lineWidth=o.half<4?1:1.4;x.strokeStyle="#0b2233";x.stroke();
- if(o.half>4&&o.kind!=="C"){x.beginPath();x.arc(p.x,p.y,s*.3,0,7);x.fillStyle="#0b2233";x.fill()}}});
+ x.fillStyle=rigFill(o.kind);x.fill();x.lineWidth=o.half<4?1:1.4;x.strokeStyle="#0b2233";x.stroke();
+ if(o.kind==="X"){const q=s*.5;x.beginPath();x.moveTo(p.x-q,p.y-q);x.lineTo(p.x+q,p.y+q);x.moveTo(p.x+q,p.y-q);x.lineTo(p.x-q,p.y+q);x.strokeStyle="#fff";x.stroke()}
+ else if(o.half>4&&o.kind!=="C"){x.beginPath();x.arc(p.x,p.y,s*.3,0,7);x.fillStyle="#0b2233";x.fill()}}});
 let RIGS_ON=null;
-function rigOverlay(d){
- const list=d.rigs||[];if(!list.length)return{layer:null,note:"no locations loaded"};
- const R=L.canvas({padding:.3}),G=L.layerGroup(),on={layer:G,marks:[],as_of:d.as_of||""},tip=L.tooltip({direction:"top",offset:[0,-6]});let zoom=null,over=null;
- const draw=()=>{const z=MAP.getZoom();if(z===zoom)return;zoom=z;hide();const h=rigSize(z);on.marks=rigMarks(list,z,h*2+1.5);G.clearLayers();
+function rigOverlay(d,ch){
+ const fed=d.rigs||[];if(!fed.length)return{layer:null,note:"no locations loaded"};
+ const st=((ch&&ch.rigs)||[]).map(r=>[r[0],r[1],r[4]||"",null,r[2],r[3],0]),list=fed.concat(st);
+ const R=L.canvas({padding:.3}),G=L.layerGroup(),on={layer:G,marks:[],as_of:d.as_of||""},tip=L.tooltip({direction:"top",offset:[0,-6]});let zoom=null,over=null,all=[];
+ // grouped once per zoom; only what's near the screen is drawn
+ const draw=()=>{const z=MAP.getZoom(),h=rigSize(z),b=MAP.getBounds().pad(.3);hide();if(z!==zoom){zoom=z;all=rigMarks(list,z,h*2+1.5)}on.marks=all.filter(m=>b.contains([m.r[0],m.r[1]]));G.clearLayers();structNames();
   for(const m of on.marks)G.addLayer(new RigMark([m.r[0],m.r[1]],{renderer:R,radius:h*1.55,half:h,kind:m.r[4],interactive:false}))};
  const hide=()=>{if(over){over=null;MAP.removeLayer(tip);MAP.getContainer().style.cursor=""}};
  const move=e=>{const m=e.originalEvent.buttons?null:rigNear(e.containerPoint,5);if(m===over)return;hide();if(!m)return;over=m;
-  tip.setLatLng([m.r[0],m.r[1]]).setContent(m.list.length>1?`${m.list.length} rigs near ${esc(rigName(m.r[2]).block)}`:`Rig: ${esc(rigTitle(m.r))}`).addTo(MAP);MAP.getContainer().style.cursor="pointer"};
+  tip.setLatLng([m.r[0],m.r[1]]).setContent(m.list.length>1?`${m.list.length} rigs${/[NX]/.test(m.r[4])?" close together":` near ${esc(rigName(m.r[2]).block)}`}`:`Rig: ${esc(rigTitle(m.r))}`).addTo(MAP);MAP.getContainer().style.cursor="pointer"};
  const mouse=matchMedia("(hover:hover)").matches;
- G.on("add",()=>{RIGS_ON=on;zoom=null;draw();MAP.on("zoomend",draw);if(mouse)MAP.on("mousemove",move).on("mouseout",hide)});
- G.on("remove",()=>{if(RIGS_ON===on)RIGS_ON=null;hide();MAP.off("zoomend",draw);if(mouse)MAP.off("mousemove",move).off("mouseout",hide)});
+ G.on("add",()=>{RIGS_ON=on;zoom=null;draw();MAP.on("moveend",draw);if(mouse)MAP.on("mousemove",move).on("mouseout",hide)});
+ G.on("remove",()=>{if(RIGS_ON===on)RIGS_ON=null;hide();structNames();MAP.off("moveend",draw);if(mouse)MAP.off("mousemove",move).off("mouseout",hide)});
  const key=(k,t)=>{const b=k==="F"?`<path d="M7 .8 13.2 7 7 13.2 .8 7z"`:k==="C"?`<rect x="3.5" y="3.5" width="7" height="7"`:`<rect x="2" y="2" width="10" height="10"`;
-  return`<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style="vertical-align:-2px;margin:0 3px 0 6px">${b} fill="${k==="C"?"#fff1cc":OVCOL.rig}" stroke="#0b2233" stroke-width="1.4"/>${k==="C"?"":`<circle cx="7" cy="7" r="1.6" fill="#0b2233"/>`}</svg>${t}`};
- const kinds=list.some(r=>r[4]),when=d.as_of||d.generated,old=(Date.now()-Date.parse(when))/864e5>120;
- return{layer:G,note:`${key("P",kinds?"platform":"rig")}${kinds?key("C","single well pipe")+key("F","deepwater"):""} · ${list.length.toLocaleString()} still standing, ${d.as_of?"BOEM list of":"checked with BOEM"} ${ovDate(d.as_of?d.as_of+"T18:00:00Z":d.generated)}${old?" (old: some may be gone)":""}. Zoomed out, one mark can be several.`}}
+  return`<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style="vertical-align:-2px;margin:0 3px 0 6px">${b} fill="${rigFill(k)}" stroke="#0b2233" stroke-width="1.4"/>${k==="X"?'<path d="M4.5 4.5l5 5m0-5-5 5" stroke="#fff" stroke-width="1.5"/>':k==="C"?"":`<circle cx="7" cy="7" r="1.6" fill="#0b2233"/>`}</svg>${t}`};
+ const kinds=fed.some(r=>r[4]),when=d.as_of||d.generated,old=(Date.now()-Date.parse(when))/864e5>120;
+ return{layer:G,note:`${key("P",kinds?"platform":"rig")}${kinds?key("C","single well pipe")+key("F","deepwater"):""}${st.length?key("N","state water")+key("X","in ruins"):""} · ${fed.length.toLocaleString()} still standing, ${d.as_of?"BOEM list of":"checked with BOEM"} ${ovDate(d.as_of?d.as_of+"T18:00:00Z":d.generated)}${old?" (old: some may be gone)":""}${st.length?`; ${st.length.toLocaleString()} more in state water from NOAA's charts, some may be gone`:""}. Zoomed out, one mark can be several.`}}
 // The rig mark nearest a point on the screen, within reach px of its edge
 function rigNear(p,reach){if(!RIGS_ON)return null;const h=rigSize(MAP.getZoom());let hit=null,bd=h+reach;
  for(const m of RIGS_ON.marks){const q=MAP.latLngToContainerPoint([m.r[0],m.r[1]]),d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;hit=m}}return hit}
@@ -1631,15 +1636,29 @@ function rigRun(la,lo){
    return`${Math.round(milesJS(la,lo,t.lat,t.lon))} mi ${["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round((b+360)/22.5)%16]} of ${t.n}`},
   ports=TOWNS.filter(t=>RIG_PORTS.includes(t.n)),near=ports.reduce((a,t)=>milesJS(la,lo,t.lat,t.lon)<milesJS(la,lo,a.lat,a.lon)?t:a),h=homeTown();
  return at(near)+(h&&h!==near&&ports.includes(h)?`, ${at(h)}`:"")}
+// The course from the nearest pass, for places out past it: "14 mi from Belle Pass (Fourchon), course 152° true"
+function passRun(la,lo){const p=PASSES.map(p=>({p,mi:milesJS(la,lo,p[1],p[2])})).sort((a,b)=>a.mi-b.mi)[0];
+ return p.mi>=2&&p.p[1]-la>p.mi/230?` ${Math.round(p.mi)} mi from ${p.p[0]}, course ${Math.round(bearingTo([p.p[1],p.p[2]],[la,lo]))}° true.`:""}
+// Filled in after a rig's or reef's card shows: the depth there if its list has none, and the nearest public launch
+async function structMore(ll,ft){
+ const n=DEPTH_TAPN,el=$("smore"),[dp,d]=await Promise.all([ft?null:depthPilotAt(ll).catch(()=>null),ovData(OVF.launches)]);if(n!==DEPTH_TAPN||!el)return;
+ const l=launchList(d).map(r=>({r,mi:milesJS(ll.lat,ll.lng,r.la,r.lo)})).sort((a,b)=>a.mi-b.mi)[0];
+ el.textContent=(dp&&dp.ft!=null?`${depthPilotText(dp,null).head} (${dp.src.k==="survey"?"":"an estimate, "}our depth map). `:"")+(l&&l.mi<=25&&!passRun(ll.lat,ll.lng)?`Nearest public launch: ${launchName(l.r)}, ${l.mi<1?"under 1":Math.round(l.mi)} mi ${dir8(bearingTo([ll.lat,ll.lng],[l.r.la,l.r.lo]))} in a straight line.`:"")}
+const gpsBtn=(la,lo)=>`<button type="button" class="t" data-gps="${(+la).toFixed(5)}, ${(+lo).toFixed(5)}">Copy GPS</button>`;
+if(typeof document!=="undefined"&&document.addEventListener)document.addEventListener("click",async e=>{const b=e.target&&e.target.closest&&e.target.closest("[data-gps]");if(!b)return;
+ try{await navigator.clipboard.writeText(b.dataset.gps);b.textContent="Copied"}catch(x){b.textContent="Couldn't copy: use the numbers above"}},true);   // true: Leaflet's popups keep clicks to themselves
 // What anglers usually fish for at a rig this deep
 const rigFish=(ft,kind)=>kind==="F"?"Tuna, wahoo and marlin country: it floats, so fish around it, not on the bottom.":!ft?"":
  ft<60?"Nearshore rigs hold sheepshead, specks, Spanish mackerel, cobia and bull reds, each in its season.":
  ft<150?"This depth is known for red and mangrove snapper, cobia and king mackerel, each in its season.":
  ft<=600?"This depth is known for snapper, amberjack and blackfin tuna, each in its season.":"Deep rigs draw amberjack and tuna, each in its season.";
 function rigHTML(m){
- const[la,lo,,ft,kind,yr,over]=m.r,n=m.list.length-1,what={C:"Single well pipe or small well guard",F:"Floating deepwater platform",T:"Deepwater tower"}[kind]||(kind?"Platform":"Oil and gas structure");
- return`<b class="dnow">${esc(rigTitle(m.r))}</b><span class="dsrc">${what}${ft>0?` in about ${(+ft).toLocaleString()} ft of water`:""}${yr>0?`, put in ${+yr}`:""}. ${esc(rigRun(la,lo))} in a straight line.${n?` ${n} more structure${n>1?"s":""} close by.`:""}</span>${
-  rigFish(ft,kind)?`<span class="dsrc">${rigFish(ft,kind)}</span>`:""}${over===1?`<span class="dsrc"><b>May be taken out:</b> the lease it stands on has ended.</span>`:""}<span class="dpos">${dm(la,"N","S")}, ${dm(lo,"E","W")} (${la.toFixed(4)}, ${lo.toFixed(4)}) · From BOEM's list; not for navigation.</span>`}
+ const[la,lo,,ft,kind,yr,over]=m.r,n=m.list.length-1,what={C:"Single well pipe or small well guard",F:"Floating deepwater platform",T:"Deepwater tower"}[kind]||(kind?"Platform":"Oil and gas structure"),
+  gps=`<span class="dsrc" id="smore"></span><span class="reefbtns"><span class="dpos">${dm(la,"N","S")}, ${dm(lo,"E","W")} (${la.toFixed(4)}, ${lo.toFixed(4)})</span>${gpsBtn(la,lo)}</span>`,more=n?` ${n} more structure${n>1?"s":""} close by.`:"";
+ if(kind==="N"||kind==="X")return`<b class="dnow">${rigTitle(m.r)}</b><span class="dsrc">${esc(rigRun(la,lo))} in a straight line.${more}</span><span class="dsrc">Rigs this close in hold sheepshead, trout, reds and drum, each in its season.</span>
+  <span class="dsrc"><b>${kind==="X"?"Hazard: what's left may be at or just under the surface.":"It may be gone."}</b> On NOAA's chart${m.r[2]?` as ${esc(m.r[2])}`:""}${yr?`, going by a ${+yr} survey or notice`:""}. Not for navigation.</span>${gps}`;
+ return`<b class="dnow">${esc(rigTitle(m.r))}</b><span class="dsrc">${what}${ft>0?` in about ${(+ft).toLocaleString()} ft of water`:""}${yr>0?`, put in ${+yr}`:""}. ${esc(rigRun(la,lo))} in a straight line.${passRun(la,lo)}${more}</span>${
+  rigFish(ft,kind)?`<span class="dsrc">${rigFish(ft,kind)}</span>`:""}${over===1?`<span class="dsrc"><b>May be taken out:</b> the lease it stands on has ended.</span>`:""}${gps}<span class="dsrc">From BOEM's list. Not for navigation.</span>`}
 // A tap on the map: true if it was on a rig. A mark that stands for rigs further apart zooms in instead
 function rigTap(p){
  const z=MAP.getZoom(),m=rigNear(p,matchMedia("(pointer:coarse)").matches?z<9?8:16:5);if(!m)return false;
@@ -1647,7 +1666,7 @@ function rigTap(p){
  DEPTH_TAPN++;SSTTAP++;   // a slow answer to an earlier tap must not replace this card
  const ll=L.latLng(m.r[0],m.r[1]),el=$("depthinfo"),ft=m.r[3]>0?m.r[3]:null;el.classList.remove("hint");
  if(DEPTHPIN)DEPTHPIN.setLatLng(ll);else DEPTHPIN=L.marker(ll,{icon:L.divIcon({className:"depthpin",iconSize:[12,12]}),interactive:false}).addTo(MAP);
- el.innerHTML=rigHTML(m);saveMySpotForm(ll,ft);$("myspotname").value=rigTitle(m.r).slice(0,40);return true}
+ el.innerHTML=rigHTML(m);saveMySpotForm(ll,ft);$("myspotname").value=rigTitle(m.r).slice(0,40);structMore(ll,ft);return true}
 // Temperature breaks (ocean.json sst_breaks): "lines" run with the warm water on their right; "sides" has, for each point,
 // [cool °F, warm °F, miles between the two readings, compass bearing to the warm side]. Drawn as a red line (warm side)
 // beside a blue one (cool side) on a white edge. Files from before "sides" are plain red lines.
@@ -1684,6 +1703,36 @@ function breakTap(ll){
  const g=OVLAYER.breaks&&OVLAYER.breaks.layer,el=$("depthinfo");if(!g||!g.brk||!DEPTHPIN||!DEPTHPIN.getLatLng().equals(ll))return;
  const h=breakNear(g.brk,MAP.latLngToContainerPoint(ll),matchMedia("(pointer:coarse)").matches?22:12,q=>MAP.latLngToContainerPoint(q)),old=el.querySelector(".brk-tap");
  if(old)old.remove();if(h)el.insertAdjacentHTML("afterbegin",`<span class="brk-tap">${breakText(h,g.brk.time)}</span>`)}
+// ---- Names and depths beside the rigs, reefs and launches, zoomed in. They give way to score pins, to every symbol and to
+// the map's own names, and are laid out again each time the map stops. Plain elements, so the theme colors them (mapui.css).
+let SLAB=null,SLAB_T=0,LAUNCH_ON=null;   // LAUNCH_ON: the ramps drawn now, while that layer is on
+const structNames=()=>{if(!SLAB_T&&MAP)SLAB_T=setTimeout(()=>{SLAB_T=0;structDraw()},40)};
+const boxHit=(b,list)=>list.some(q=>b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1]);
+// How far below a point a badge must hang to clear the score pins over it; 0 if none are
+const pinDrop=(p,w,up,dn,pins)=>{const h=pins.filter(q=>boxHit([p.x-w,p.y-up,p.x+w,p.y+dn],[q]));return h.length?Math.round(Math.min(40,Math.max(8,...pins.filter(q=>boxHit([p.x-w,p.y,p.x+w,p.y+34],[q])).map(q=>q[3]-p.y+4)))):0};
+function pinBoxes(){const o=[];for(const k in MK){const m=MK[k],c=m._icon&&MAP.hasLayer(m)&&m._icon.classList;if(!c)continue;const{x,y}=MAP.latLngToContainerPoint(m.getLatLng());
+  if(/\b(mini|nv-dot|p-far)\b/.test(c))o.push([x-7,y-7,x+7,y+7]);else o.push([x-18,y-36,x+18,y+2],...(c.contains("p-best")?[[x-62,y,x+62,y+26]]:[]))}return o}
+// What to write: [point, gap to the right, left and above or below, name, second line]
+function structItems(z,at,full){
+ const out=[],said=new Set(),sym=(p,r)=>full.push([p.x-r,p.y-r,p.x+r,p.y+r]);
+ if(REEFS)for(const g of REEFS.marks){const p=at(g.la,g.lo),r=g.rs[0],n=g.rs.length,one=g.rs.every(x=>x.site===r.site),ds=g.rs.map(x=>x.depth).filter(Boolean),a=Math.min(...ds),b=Math.max(...ds);sym(p,11);if(n>1)full.push([p.x,p.y-8,p.x+26,p.y+10]);
+  if(z<11||!one)continue;out.push([p,n>1?28:14,14,12,said.has(r.site)?"":r.name,ds.length?a===b?`${a} ft`:`${a}-${b} ft`:""]);said.add(r.site)}
+ for(const l of LAUNCH_ON||[]){const p=at(l.la,l.lo);full.push(l.dn?[p.x-(l.r?16:26),p.y+l.dn-8,p.x+(l.r?16:26),p.y+l.dn+28]:[p.x-16,p.y-36,p.x+16,p.y+2]);if(z>=12&&l.r&&(l.r.n||l.r.w))out.push([L.point(p.x,p.y+(l.dn?l.dn+13:-18)),18,18,18,l.r.n||l.r.w,""])}
+ if(RIGS_ON)for(const m of RIGS_ON.marks){const p=at(m.r[0],m.r[1]),n=rigName(m.r[2]);sym(p,7);if(z>=12&&m.r[4]!=="N"&&m.r[4]!=="X")out.push([p,11,11,9,n.nick||String(m.r[2]||"").replace(/ *\(.*/,""),m.r[3]>0?`${(+m.r[3]).toLocaleString()} ft`:""])}
+ return out}
+function structDraw(){
+ const z=MAP.getZoom(),on=z>=11&&(RIGS_ON||REEFS||LAUNCH_ON);
+ if(!SLAB){if(!on)return;const P=MAP.createPane("structnames");P.style.zIndex=560;P.style.pointerEvents="none";SLAB=L.DomUtil.create("div","slabs",P);SLAB.setAttribute("aria-hidden","true");
+  MAP.on("zoomstart",()=>{SLAB.textContent=""})}
+ if(!on){SLAB.textContent="";return}
+ const S=MAP.getSize(),full=pinBoxes(),fs=document.documentElement.classList.contains("boat")?15:12.5,o=MAP.getContainer().getBoundingClientRect(),c=structDraw.c||(structDraw.c=document.createElement("canvas").getContext("2d"));
+ if(MARSH_LAB){for(const d of MARSH_LAB._pool)if(!d._off){const r=d._s.getBoundingClientRect();full.push([r.left-o.left,r.top-o.top,r.right-o.left,r.bottom-o.top])}if(MARSH_GOT===1)setTimeout(structNames,900)}
+ c.font=`600 ${fs}px ${getComputedStyle(document.documentElement).getPropertyValue("--font-ui")||"sans-serif"}`;let h="";
+ for(const[p,r,l,v,a,b]of structItems(z,(la,lo)=>MAP.latLngToContainerPoint([la,lo]),full)){if(p.x<-60||p.y<-40||p.x>S.x+60||p.y>S.y+40)continue;
+  for(const t of a&&b?[[a,b],[a]]:[[a||b]]){if(!t[0])break;const w=Math.max(...t.map(x=>c.measureText(x).width))+4,H=t.length*(fs+3),
+    q=[[p.x+r,p.y-H/2,""],[p.x-l-w,p.y-H/2,"right"],[p.x-w/2,p.y+v,"center"],[p.x-w/2,p.y-v-H,"center"]].find(q=>!boxHit([q[0],q[1],q[0]+w,q[1]+H],full));
+   if(!q)continue;full.push([q[0],q[1],q[0]+w,q[1]+H]);h+=`<span style="left:${Math.round(q[0])}px;top:${Math.round(q[1])}px;width:${Math.ceil(w)}px;text-align:${q[2]||"left"}">${esc(t[0])}${t[1]?`<i>${t[1]}</i>`:""}</span>`;break}}
+ SLAB.innerHTML=h;L.DomUtil.setPosition(SLAB,MAP.containerPointToLayerPoint([0,0]))}
 // ---- Artificial reefs (reefs.json): a dome, teal for inshore and under 100 ft, navy for 100 ft and deeper. Ones too close
 // to tell apart are drawn as one with a count; a tap on the map asks reefTap first, so other layers' taps still work.
 const REEF_DEEP_FT=100;
@@ -1732,7 +1781,7 @@ const ReefLayer=HAS_L&&L.LayerGroup.extend({
  onAdd(map){L.LayerGroup.prototype.onAdd.call(this,map);this._rr=L.canvas({padding:.3});this._tip=L.tooltip({direction:"top",offset:[0,-8]});
   REEFS={marks:[],lay:this,sel:null};map.on("moveend",this.draw,this);map.on("mousemove",this.hover,this);this.draw()},
  onRemove(map){map.off("moveend",this.draw,this);map.off("mousemove",this.hover,this);this._tip.remove();map.getContainer().style.cursor="";
-  L.LayerGroup.prototype.onRemove.call(this,map);this.clearLayers();this._rr.remove();this._z=null;REEFS=null},
+  L.LayerGroup.prototype.onRemove.call(this,map);this.clearLayers();this._rr.remove();this._z=null;REEFS=null;structNames()},
  // Grouped once per zoom (so a drag doesn't reshuffle them); only what's near the screen is drawn
  draw(){const map=this._map;if(!map)return;const z=map.getZoom(),ls=this.list;
   if(this._z!==z){this._z=z;this._tip.remove();
@@ -1740,7 +1789,7 @@ const ReefLayer=HAS_L&&L.LayerGroup.extend({
     return{rs,la:rs[0].la,lo:rs[0].lo,deep:rs.filter(r=>r.deep).length*2>rs.length}})}
   this.clearLayers();const b=map.getBounds().pad(.3);REEFS.marks=this._gr.filter(g=>b.contains([g.la,g.lo]));
   for(const g of REEFS.marks)this.addLayer(new ReefMark([g.la,g.lo],{renderer:this._rr,radius:36,weight:0,interactive:false,deep:g.deep,sel:g.rs.includes(REEFS.sel),n:g.rs.length,size:g.rs.length>1?1.05:.9}));
-  if(this._rr._container)this._rr._container.style.pointerEvents="none"},      // taps go through to the layers below and the map
+  structNames();if(this._rr._container)this._rr._container.style.pointerEvents="none"},      // taps go through to the layers below and the map
  hover(e){const t=e.originalEvent&&e.originalEvent.target,g=!(t&&t.closest&&t.closest(".leaflet-marker-icon,.leaflet-control"))&&matchMedia("(hover:hover)").matches&&reefAt(e.containerPoint,11);
   if(g===this._hov)return;this._hov=g;this._map.getContainer().style.cursor=g?"pointer":"";
   if(!g){this._tip.remove();return}
@@ -1769,14 +1818,13 @@ function reefTap(pt){
  if(DEPTHPIN){DEPTHPIN.remove();DEPTHPIN=null}REEFS.sel=r;REEFS.lay.draw();
  const line=[r.kind,r.depth!=null?`about ${r.depth} ft of water`:"depth not listed",r.nm?`${r.nm} nautical miles from ${r.where}`:r.where].filter(Boolean).join(" · ");
  el.classList.remove("hint");
- el.innerHTML=`<b class="dnow">${esc(many?reefTitle(g.rs):r.name)}</b><span class="dsrc">${esc(line)}</span>${!many&&r.made?`<span class="dsrc">${esc(r.made)}</span>`:""}
+ el.innerHTML=`<b class="dnow">${esc(many?reefTitle(g.rs):r.name)}</b><span class="dsrc">${esc(line)}</span>${!many&&r.made?`<span class="dsrc">${esc(r.made)}</span>`:""}${r.kind==="Inshore reef"?"":`<span class="dsrc">${esc(rigRun(r.la,r.lo))} in a straight line.${passRun(r.la,r.lo)}</span>`}
   ${fish?`<span class="dsrc">Fish to expect${r.depth!=null?" this deep":""}: ${esc(fish)}. Check what's in season.</span>`:""}
-  <span class="dpos">${many?"The marked one: ":""}${esc(`${dm(r.la,"N","S")}, ${dm(r.lo,"E","W")} (${r.la.toFixed(5)}, ${r.lo.toFixed(5)})`)}</span>
-  <span class="reefbtns"><button type="button" class="t" id="reefcopy">Copy GPS</button>${many&&z<mz?`<button type="button" class="t" id="reefzoom">Zoom in to each</button>`:""}</span>
+  <span class="dsrc" id="smore"></span><span class="reefbtns"><span class="dpos">${many?"The marked one: ":""}${esc(`${dm(r.la,"N","S")}, ${dm(r.lo,"E","W")} (${r.la.toFixed(5)}, ${r.lo.toFixed(5)})`)}</span>
+  ${gpsBtn(r.la,r.lo)}${many&&z<mz?`<button type="button" class="t" id="reefzoom">Zoom in to each</button>`:""}</span>
   <span class="dsrc">From ${r.ldwf?"LDWF's":"NOAA's"} reef list. Reefs can shift or bury, so check your depth finder. Not for navigation.</span>`;
- $("reefcopy").onclick=async e=>{const b=e.currentTarget,t=`${r.la.toFixed(5)}, ${r.lo.toFixed(5)}`;try{await navigator.clipboard.writeText(t);b.textContent="Copied"}catch(x){b.textContent="Couldn't copy: use the numbers above"}};
  if($("reefzoom"))$("reefzoom").onclick=zoomTo;
- saveMySpotForm(ll,r.depth);const nm=$("myspotname");if(nm)nm.value=r.name.slice(0,40);
+ saveMySpotForm(ll,r.depth);const nm=$("myspotname");if(nm)nm.value=r.name.slice(0,40);structMore(ll,r.depth);
  return true}
 // ---- Loop Current and eddies (ocean.json "ssh"): sea height contours. Warm water stands high and turns clockwise, cold
 // water sits low and turns counterclockwise. warm_kt / cold_kt (current along each line, in knots) and week (where the
@@ -1878,11 +1926,12 @@ const LAUNCH_EXTRA=[[29.11503,-90.19116,"Irvin P. Melancon public boat launch","
 const launchNoName=n=>!n||/^(public )?boat (launch|ramps?)$/i.test(n);
 // The file's rows as [{la,lo,n,fee,more,yr,extra}] (files before Jan 2027 have no more or yr): no military or seaplane ramps, our three added unless they've since
 // been mapped, and one marker where the same ramp was mapped twice (within about 160 ft), keeping the one with a name
+const launchName=r=>r.n||(r.w?`Boat launch near ${r.w}`:"Public boat launch");
 function launchList(d){
  const rows=(d&&Array.isArray(d.launches)?d.launches:[]).filter(x=>Array.isArray(x)&&isFinite(x[0])&&isFinite(x[1])&&!LAUNCH_NOT.test(x[2]||""));
  if(!rows.length)return[];
  const near=(a,la,lo,mi)=>Math.abs(a[0]-la)<.01&&milesJS(a[0],a[1],la,lo)<mi;
- const all=rows.map(([la,lo,n,fee,more,yr])=>({la,lo,n:launchNoName(n)?"":String(n),fee:fee||"",more:more||"",yr:+yr||0,extra:false}))
+ const all=rows.map(([la,lo,n,fee,more,yr,w])=>({la,lo,w:w||"",n:launchNoName(n)?"":String(n),fee:fee||"",more:more||"",yr:+yr||0,extra:false}))
   .concat(LAUNCH_EXTRA.filter(e=>!rows.some(r=>near(r,e[0],e[1],.5))).map(([la,lo,n,fee])=>({la,lo,n,fee,more:"",yr:0,extra:true})));
  all.sort((a,b)=>(b.n?1:0)-(a.n?1:0));
  const out=[];
@@ -1905,34 +1954,35 @@ function launchHTML(r){
  const dir=town&&town.mi>=1?["north","northeast","east","southeast","south","southwest","west","northwest"][Math.round(Math.atan2((r.lo-town.t.lon)*Math.cos(r.la*Math.PI/180),r.la-town.t.lat)/Math.PI*4+8)%8]:"";
  const paddle=/\b(kayak|canoe|paddle|blueway)\b/i.test(r.n+" "+r.more);
  const where=!town?"":town.mi<1?`In or near ${town.t.n}`:`${launchMi(town.mi)} ${dir} of ${town.t.n}`;
- return`<b>${esc(r.n||"Public boat launch")}</b>${r.n?"":'<div class="lnote">No name on the map we use</div>'}
+ return`<b>${esc(launchName(r))}</b>${r.n||r.w?"":'<div class="lnote">No name on the map we use</div>'}
  ${where?`<div>${esc(where)}</div>`:""}${home&&(!town||home.k!==town.t.k)&&hm<=150?`<div>${launchMi(hm)} from ${esc(home.n)}, straight line</div>`:""}
  <div>${r.fee==="free"?"<strong>Free</strong> to launch":r.fee==="fee"?"<strong>Charges a fee</strong>":/\bpay\b/i.test(r.more)?"":"Fee not listed"}${r.more?(r.fee||!/\bpay\b/i.test(r.more)?" · ":"")+esc(r.more):""}</div>
  ${paddle?"<div>Looks like a kayak or canoe launch: it may not take a trailer.</div>":""}
- <div class="lbtn"><a class="lgo" href="https://www.google.com/maps/dir/?api=1&destination=${(+r.la).toFixed(5)},${(+r.lo).toFixed(5)}" target="_blank" rel="noopener">Directions</a>${spot?`<button type="button" class="lsp" data-lspot="${esc(spot.t.id)}">Nearest spot: ${esc(spot.t.name)}, ${spot.mi<1?"under 1":Math.round(spot.mi)} mi</button>`:""}</div>
- <div class="lnote">${r.extra?"From a public ramp list, checked Jan 2027.":`Mapped by OpenStreetMap volunteers${r.yr?`, last edited in ${r.yr}`:""}.`} Ramps close and storms damage them: check before you tow.</div>`}
+ <div class="lbtn"><a class="lgo" href="https://www.google.com/maps/dir/?api=1&destination=${(+r.la).toFixed(5)},${(+r.lo).toFixed(5)}" target="_blank" rel="noopener">Directions</a>${spot?`<button type="button" class="lsp" data-lspot="${esc(spot.t.id)}">Nearest spot: ${esc(spot.t.name)}, ${spot.mi<1?"under 1":Math.round(spot.mi)} mi</button>`:""}${gpsBtn(r.la,r.lo)}</div>
+ <div class="lnote">${dm(r.la,"N","S")}, ${dm(r.lo,"E","W")}<br>${r.extra?"From a public ramp list, checked Jan 2027.":`Mapped by OpenStreetMap volunteers${r.yr?`, last edited in ${r.yr}`:""}.`} Ramps close and storms damage them: check before you tow.</div>`}
 function launchOpen(r){
  const el=document.createElement("div");el.className="lpop";el.innerHTML=launchHTML(r);
  const b=el.querySelector("[data-lspot]");if(b)b.onclick=()=>{MAP.closePopup();const m=MK[b.dataset.lspot];if(m)m.fire("click")};
  const phone=matchMedia("(max-width:899px)").matches;
- L.popup({maxWidth:270,offset:[0,-22],...(phone?{autoPanPaddingTopLeft:[12,document.documentElement.classList.contains("boat")?250:200],autoPanPaddingBottomRight:[12,20]}:{autoPanPaddingTopLeft:[440,80],autoPanPaddingBottomRight:[130,20]})}).setLatLng([r.la,r.lo]).setContent(el).openOn(MAP)}
+ L.popup({maxWidth:270,offset:[0,-22],...(phone?{autoPanPaddingTopLeft:[12,document.documentElement.classList.contains("boat")?250:200],autoPanPaddingBottomRight:[12,document.body.classList.contains("mapfull")?100:20]}:{autoPanPaddingTopLeft:[440,80],autoPanPaddingBottomRight:[130,20]})}).setLatLng([r.la,r.lo]).setContent(el).openOn(MAP)}
 function launchOverlay(d){
  const list=launchList(d);
  if(!list.length){delete OVDATA[OVF.launches];return{layer:null,note:"the list didn't load. Check your signal, then turn this layer off and on again."}}   // not kept, so turning it on again tries again
  const day=ovDate(d.generated),old=Date.now()-Date.parse(d.generated)>45*864e5,layer=L.layerGroup(),byZoom={};let on={};
  // Only the ramps on the screen (and a little past it) are drawn, and ones already there stay put
- const draw=()=>{if(!layer._map)return;const z=Math.round(MAP.getZoom()),box=MAP.getBounds().pad(.15),next={};
+ const draw=()=>{if(!layer._map)return;const z=Math.round(MAP.getZoom()),box=MAP.getBounds().pad(.15),next={},pins=pinBoxes();LAUNCH_ON=[];
   for(const g of byZoom[z]||(byZoom[z]=launchGroups(list,z))){if(!box.contains([g.la,g.lo]))continue;
-   const n=g.m.length,id=`${g.la},${g.lo},${n}`;if(on[id]){next[id]=on[id];delete on[id];continue}
+   const n=g.m.length,p=MAP.latLngToContainerPoint([g.la,g.lo]),w=n>1?24:15,dn=pinDrop(p,w,n>1?14:34,n>1?14:2,pins),id=`${g.la},${g.lo},${n},${dn}`;   // dn: a score pin is in the way, so the badge hangs this far below
+   LAUNCH_ON.push({la:g.la,lo:g.lo,r:n>1?null:g.m[0],dn});if(on[id]){next[id]=on[id];delete on[id];continue}
    const r=g.m[0],say=n>1?`${n} boat launches here: tap to zoom in`:`Boat launch${r.n?": "+r.n:""}`;
-   const m=L.marker([g.la,g.lo],{title:say,alt:say,riseOnHover:true,zIndexOffset:-1500,icon:L.divIcon({className:"lpin"+(n>1?" many":""),iconSize:[0,0],html:`<span>${LAUNCH_SVG}${n>1?n:""}</span>`})});
+   const m=L.marker([g.la,g.lo],{title:say,alt:say,riseOnHover:true,zIndexOffset:-1500,icon:L.divIcon({className:"lpin"+(n>1?" many":"")+(dn?" dn":""),iconSize:[0,0],html:`<span${dn?` style="--dn:${dn}px"`:""}>${LAUNCH_SVG}${n>1?n:""}</span>`})});
    m.on("click",()=>{if(n===1)return launchOpen(r);
     const b=L.latLngBounds(g.m.map(x=>[x.la,x.lo]));phone=matchMedia("(max-width:899px)").matches,pad=phone?[[60,100],[60,170]]:[[460,80],[140,80]];
     if(Math.min(14,MAP.getBoundsZoom(b,false,L.point(pad[0]).add(pad[1])))>MAP.getZoom())MAP.fitBounds(b,{paddingTopLeft:pad[0],paddingBottomRight:pad[1],maxZoom:14});
     else MAP.setView(b.getCenter(),MAP.getZoom()+1)});
    next[id]=m;layer.addLayer(m);const e=m.getElement();if(e)e.setAttribute("aria-label",say)}
-  for(const id in on)layer.removeLayer(on[id]);on=next};
- layer.on("add",()=>{MAP.on("moveend",draw);draw()});layer.on("remove",()=>MAP.off("moveend",draw));
+  for(const id in on)layer.removeLayer(on[id]);on=next;structNames()};
+ layer.on("add",()=>{MAP.on("moveend",draw);draw()});layer.on("remove",()=>{MAP.off("moveend",draw);LAUNCH_ON=null;structNames()});
  return{layer,note:`<span class="lkey">${LAUNCH_SVG}</span>public boat launches (${list.length.toLocaleString()} in all; a number means that many close together). Tap one for directions. ${day?`List from ${esc(day)}${old?", so it may be out of date":""}. `:""}© OpenStreetMap contributors`}}
 // Weedlines: the hourly job's weed map (ocean.json sargassum.map, see weed_map in oc_ingest/features.py). Marks are runs of
 // satellite pixels about a mile across: [row, col, length, ...] counted from lat0, lon0. Drawn as tiles, so a phone only paints

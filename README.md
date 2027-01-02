@@ -260,6 +260,10 @@ Tests: `node tests/check_count.js`.
 - **Boat launches** come from OpenStreetMap (ramps tagged `leisure=slipway`, © OpenStreetMap contributors, ODbL),
   downloaded weekly into `launches.json`. Each inshore spot gets its nearest public launch within 15 miles. Missing
   or wrong ramps can be fixed by anyone at openstreetmap.org and show up within a week. The page also shows the three `EXTRA_RAMPS`; `tests/check_launches.js` keeps both lists the same.
+  Ramps with no name get the water they're beside (`launch_waters`, from `marsh/names.json`).
+- **Rigs** (map layer): federal water comes from BOEM's list, weekly, in `rigs.json`. State water has no such list, so those
+  come from NOAA's electronic charts in `chartrigs.json`, built by hand about once a year with
+  `scripts/chart_platforms.py` (instructions inside) and kept in the repository. Some of them are gone, and the map says so.
 - **Artificial reefs** (map layer only): LDWF's reef coordinate lists (`ldwf_reefs.json`, built from LDWF's
   "Material Summary" PDFs by `scripts/ldwf_reefs.py`; instructions inside) come first in `reefs.json`, then NOAA's
   older copy for reefs LDWF doesn't list (Mississippi, Alabama, a few deepwater sites). When LDWF posts new lists,

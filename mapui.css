@@ -504,6 +504,12 @@ html.boat .mlab.shnm span{font-size:16px}
 .eddylab b{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:700 13px/1 var(--font-ui);color:#1b3fc4;background:rgba(255,255,255,.88);border-radius:7px;padding:3px 6px}
 .eddylab b.loop{transform:translate(10px,8px)}   /* beside its line, not on it */
 .eddylab b.warm,.eddylab b.loop{color:#b80b4e}
+/* Names and depths beside rigs, reefs and launches, zoomed in */
+.slabs{position:absolute;left:0;top:0;pointer-events:none}
+.slabs span{position:absolute;padding:0 2px;box-sizing:border-box;white-space:nowrap;font:600 12.5px/15.5px var(--font-ui);color:var(--m-ink);text-shadow:0 0 2px var(--m-water),0 0 3px var(--m-water),0 0 4px var(--m-water)}
+.slabs i{display:block;font-weight:500;font-style:normal}
+html.boat .slabs span{font-size:15px;line-height:18px}
+#map:is(.base-sat,.base-shade,.depth-on) .slabs span,.leaflet-container:has(.chltiles) .slabs span{color:#fff;text-shadow:0 0 2px #04121f,0 0 3px #04121f,0 0 5px #04121f}
 /* Boat launches: a road-sign blue badge with a boat on a ramp; its tip marks the ramp. With a number, that many close together */
 #map{--ln:#1558a8}
 .lpin span{position:absolute;transform:translate(-50%,calc(-100% - 6px));display:flex;align-items:center;justify-content:center;gap:2px;width:26px;height:26px;box-sizing:border-box;border-radius:7px;background:var(--ln);color:#fff;border:2px solid #fff;box-shadow:0 0 0 1px #0b2233,0 2px 5px rgba(4,18,31,.4);font:700 13px/1 var(--font-ui)}
@@ -512,6 +518,7 @@ html.boat .mlab.shnm span{font-size:16px}
 .lpin svg,.lkey svg{width:18px;height:18px;flex:none}
 .lpin.many span{width:auto;min-width:40px;height:24px;padding:0 6px 0 4px;border-radius:12px;transform:translate(-50%,-50%)}
 .lpin.many span::after{display:none}
+.lpin.dn span{transform:translate(-50%,var(--dn))}.lpin.dn span::after{bottom:auto;top:-8px;transform:rotate(180deg)}   /* below the ramp when a score pin is above it */
 .lpin:focus-visible{outline:none}.lpin:focus-visible span{outline:3px solid #ffb400;outline-offset:2px}
 html.boat .lpin span{width:32px;height:32px;font-size:15px}html.boat .lpin.many span{width:auto;height:30px}html.boat .lpin svg{width:22px;height:22px}
 .lkey{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;box-sizing:border-box;border-radius:6px;background:#1558a8;color:#fff;border:1.5px solid #fff;box-shadow:0 0 0 1px #0b2233;vertical-align:middle;margin:0 6px 0 2px}
