@@ -387,6 +387,11 @@ is public, and it holds only what the site already shows: nothing from anyone's 
   scores the last 16 days' passes on six coast tiles for clear and cloudy share (`oc_ingest/photo.py`, standard-library
   PNG reader) and publishes the passes and a stack of up to 6 that covers the coast with the least cloud in
   ocean.json ("photo"). Older passes count for less, and the cloudiest chosen pass is drawn at the bottom.
+- Sea temperature and Water color share one drawer (`satField`, `satPut` in app.js): cells are blended, the colour fades
+  out within about a cell of a gap, and the shore comes from our own marsh map. `‹ ›` in their map key steps through the
+  days (`#satpass` in the Layers panel); "More contrast" gives all the colours to the temperatures on screen (never under
+  3 °F). `mapWords` puts the labels on the map: °F numbers, each break's size, the day each color line was seen and the
+  closest weed mark, none covering a pin, a name or another label.
 - If NOAA doesn't answer for the temp breaks, color lines or eddies, the last ones (up to 10 days old) are kept with
   their own date (`keep_last_lines` in `oc_ingest/features.py`). Map only: it runs after the scores.
 - A gauge that misses a run keeps its last water temperature for up to 6 hours (`WTEMP_HOLD_H`), shown as

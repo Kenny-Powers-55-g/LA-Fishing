@@ -130,7 +130,7 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .depth-on.base-marsh .mlab.ml-w span{color:#fff;text-shadow:0 0 3px #0b2c50,0 0 3px #0b2c50,0 0 5px #0b2c50}   /* readable on every depth colour */
 .dmode button[aria-pressed="true"]{background:var(--ac);color:var(--onac);box-shadow:0 1px 4px rgba(0,0,0,.18)}   /* stands out in dark mode too */
 /* sea temperature: the colour key, and the temperature in a tap's box */
-.sst-key{width:250px;max-width:100%;padding-bottom:2px}.sst-key>span:first-of-type{color:var(--mu);white-space:nowrap}
+.sst-key{width:290px;max-width:100%;padding-bottom:2px}.sst-key>span:first-of-type{color:var(--mu);white-space:nowrap}
 .sst-bar{display:block;height:10px;border-radius:5px;margin:6px 0 3px}
 .sst-tk{display:block;position:relative;height:1.25em}.sst-tk i{position:absolute;transform:translateX(-50%);font-style:normal;font-variant-numeric:tabular-nums}
 .sst-key:not(:last-child){margin-bottom:6px}
@@ -278,7 +278,18 @@ section.card:has(.panel-tabs){background:transparent;border:0}
 /* water color: the legend's color bar, and a tap's line */
 .chlkey{min-width:200px}.chlkey:not(:last-child){margin-bottom:4px}
 .chlbar{height:10px;border-radius:5px;margin-bottom:2px}.chlw{display:flex;justify-content:space-between;font-weight:600;margin-bottom:2px}
-.leaflet-container:has(.chltiles) .mlab.ml-w span{color:#fff;text-shadow:0 0 3px #10243c,0 0 3px #10243c,0 0 5px #10243c}
+.leaflet-container:has(.chltiles,.phototiles) .mlab.ml-w span{color:#fff;text-shadow:0 0 3px #10243c,0 0 3px #10243c,0 0 5px #10243c}
+/* the day steps and the contrast button in the sea temperature and water color keys */
+.satstep{display:flex;align-items:center;gap:6px;margin-top:4px}.satstep span{font-weight:600;white-space:nowrap}
+.satstep button{min-width:44px;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--bd);background:transparent;color:inherit;font:600 14px/1 var(--font-ui);cursor:pointer}
+.satstep button:disabled{opacity:.35;cursor:default}.satstep [data-sday]{font-size:22px}.satstep .satfit{margin-left:auto;white-space:nowrap}.satstep .satfit[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.brief .satstep{display:none}
+@media(max-width:899px){body:not(.mapfull) .satstep{display:none}}
+/* words the water layers put on the map */
+.wlab{pointer-events:none}.wlab b{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:700 12.5px/1 var(--font-ui);padding:3px 6px;border-radius:7px;background:rgba(6,40,58,.9);color:#fff}
+.wlab.wl-t b{padding:0;background:none;font-size:14px;font-variant-numeric:tabular-nums;text-shadow:0 0 2px #06283a,0 0 3px #06283a,0 0 4px #06283a}
+.wlab.wl-u b{color:#9be0ff}.wlab.wl-g b{color:#b8f576}.wlab.wl-w b{color:#ffe34d}
+html.boat .wlab b{font-size:15px}html.boat .wlab.wl-t b{font-size:17px}
 .chltap{display:block;margin-top:4px}.chltap i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid var(--bd)}
 #depthinfo{position:absolute;left:12px;bottom:24px;z-index:1000;max-width:min(360px,calc(100% - 24px));background:var(--glass);
  border-radius:12px;padding:8px 12px!important;font-size:var(--fs-caption);color:var(--tx)}

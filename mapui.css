@@ -503,6 +503,7 @@ html.boat .mlab.shnm span{font-size:16px}
 .eddyarr svg{display:block;transform:translate(-50%,-50%)}
 .eddylab b{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:700 13px/1 var(--font-ui);color:#1b3fc4;background:rgba(255,255,255,.88);border-radius:7px;padding:3px 6px}
 .eddylab b.loop{transform:translate(10px,8px)}   /* beside its line, not on it */
+.eddylab small{display:block;margin-top:3px;font-size:12px;font-weight:600;text-align:center}
 .eddylab b.warm,.eddylab b.loop{color:#b80b4e}
 /* Boat launches: a road-sign blue badge with a boat on a ramp; its tip marks the ramp. With a number, that many close together */
 #map{--ln:#1558a8}

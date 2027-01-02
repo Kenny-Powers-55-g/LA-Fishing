@@ -258,21 +258,6 @@ const GIBS="https://gibs.earthdata.nasa.gov/wmts/epsg3857/best";
 const PROBE=[[6,26,15],[6,26,16]];          // z/y/x tiles over the Louisiana shelf
 let SATLAYER=null,SATREQ=0,SATKEY="";      // SATKEY: the satellite layer's part of the map legend
 const satDate=o=>new Date(Date.now()-o*864e5).toISOString().slice(0,10);
-// Share of a tile that has imagery (0 = error or empty). Falls back to "loaded" if pixels can't be read.
-function probeTile(url){return new Promise(res=>{
- const im=new Image(),t=setTimeout(()=>res(0),9000);im.crossOrigin="anonymous";
- im.onload=()=>{clearTimeout(t);try{const c=document.createElement("canvas");c.width=c.height=32;const g=c.getContext("2d");
-  g.drawImage(im,0,0,32,32);const d=g.getImageData(0,0,32,32).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>8)n++;res(n/1024)}catch(e){res(.5)}};
- im.onerror=()=>{clearTimeout(t);res(0)};im.src=url})}
-async function newestDate(src){
- const key="la-fish-gibs-"+src.id,today=satDate(0);
- try{const c=JSON.parse(localStorage.getItem(key)||"null");if(c&&c.checked===today)return c.date}catch(e){}
- const days=[...Array(12)].map((_,i)=>satDate(i));
- const cov=await Promise.all(days.map(d=>Promise.all(PROBE.map(([z,y,x])=>probeTile(`${GIBS}/${src.id}/default/${d}/${src.tms}/${z}/${y}/${x}.png`))).then(a=>Math.max(...a))));
- const i=cov.findIndex(v=>v>=0.06),date=i<0?null:days[i];
- if(date)try{localStorage.setItem(key,JSON.stringify({checked:today,date}))}catch(e){}   // a miss is retried next time
- return date;
-}
 // Recent photo passes over the Louisiana coast and the stack to draw: chosen by the hourly job (ocean.json "photo"),
 // which scores each pass's clear and cloudy share along the coast, so the page doesn't download tiles to find out.
 async function photoList(){
@@ -396,7 +381,7 @@ const SST_KEY=(()=>{const m=new Map();for(let i=0;i<SST_NASA.length/6;i++)m.set(
 // A pixel's temperature in °F. Some browsers nudge the colours they hand back, so a near miss takes the closest one; anything else is NaN.
 function sstF(r,g,b,memo){const k=r<<16|g<<8|b;let v=SST_KEY.get(k);if(v!==undefined)return v;v=memo&&memo.get(k);if(v!==undefined)return v;
  let bd=13;v=NaN;for(const[c,f]of SST_KEY){const d=(r-(c>>16))**2+(g-(c>>8&255))**2+(b-(c&255))**2;if(d<bd){bd=d;v=f}}if(memo)memo.set(k,v);return v}
-const SST_TILES=new Map(),SST_MEMO=new Map();let SST=null;      // SST: {date, at, scale}
+const SST_TILES=new Map(),SST_MEMO=new Map();let SST=null,SST_TOP=null;      // SST: {date, at, scale, all: the whole coast's scale, fit: "More contrast" is on}, SST_TOP: the newest day
 // NASA's picture steps 0.27 °F at a time, which would draw as rings in calm water: average each cell with the cells around it
 // that are within one step. A real edge jumps further than that, so it stays sharp.
 function sstSmooth(a){const o=new Float32Array(a.length);for(let y=0;y<256;y++)for(let x=0;x<256;x++){const v=a[y*256+x];let t=0,n=0;
@@ -415,9 +400,9 @@ function sstTile(date,z,x,y){const k=`${date}/${SST_TMS}/${z}/${y}/${x}`;let p=S
 const SST_RAMP=["#4f3fa6","#2f66d0","#57aeea","#f6e9ac","#f7b73c","#e66a26","#a81c2c"].map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
 const sstRgb=p=>{const q=Math.max(0,Math.min(1,p))*(SST_RAMP.length-1),i=Math.min(SST_RAMP.length-2,Math.floor(q)),f=q-i;return SST_RAMP[i].map((v,j)=>Math.round(v+(SST_RAMP[i+1][j]-v)*f))};
 // Which colour each temperature gets, from the readings off Louisiana today: half by degrees, half by how much water is that
-// warm, so the small differences offshore still show on a day when the bays are 20 degrees colder. Never stretched over less than 6 °F.
-function sstScale(vals){const a=vals.filter(isFinite).sort((x,y)=>x-y);if(a.length<50)return null;
- let lo=a[Math.floor(a.length*.01)],hi=a[Math.floor(a.length*.99)];if(hi-lo<6){const m=(lo+hi)/2;lo=m-3;hi=m+3}
+// warm, so the small differences offshore still show on a day when the bays are 20 degrees colder. Never stretched over less than min °F.
+function sstScale(vals,min=6){const a=vals.filter(isFinite).sort((x,y)=>x-y);if(a.length<50)return null;
+ let lo=a[Math.floor(a.length*.01)],hi=a[Math.floor(a.length*.99)];if(hi-lo<min){const m=(lo+hi)/2;lo=m-min/2;hi=m+min/2}
  const K=64,w=.5*Math.min(1,(hi-lo)/12),q=[];for(let i=0,j=0;i<=K;i++){const t=lo+(hi-lo)*i/K;while(j<a.length&&a[j]<=t)j++;q.push(j/a.length)}
  const q0=q[0],q1=q[K],rank=q.map(v=>(v-q0)/((q1-q0)||1));
  const pos=f=>{const x=Math.max(0,Math.min(1,(f-lo)/(hi-lo)))*K,i=Math.min(K-1,Math.floor(x));return(1-w)*x/K+w*(rank[i]+(rank[i+1]-rank[i])*(x-i))};
@@ -432,42 +417,69 @@ async function sstNewest(){
    for(let x=0;x<256;x+=2){const lo=((15+i)*256+x)/n*360-180;if(lo>=-94.5&&lo<=-88)vals.push(d[y*256+x])}}});
   const scale=sstScale(vals);if(scale)return{date,at:Date.now(),scale}}
  return null}
-// The layer. Past NASA's closest zoom it blends between cells. On the marsh map it colours only the water, so marsh and land stay as they are.
+// Draws a square of a satellite field (128 px is plenty once a cell is 4 px or wider). at(a,b): the cell's value, NaN for none, undefined where it isn't known (the next
+// tile). Past NASA's closest zoom it blends between cells. Where cells are missing (cloud, shore) the colour fades out within
+// about a cell, so the gap has no stairs. rgb: colours by value x mul. solid: no fading, for painting over the same shape.
+function satField(at,X0,Y0,k,rgb,mul,solid){
+ const N=k>=4?128:256,cv=document.createElement("canvas");k*=N/256;cv.width=cv.height=N;const g=cv.getContext("2d"),im=g.createImageData(N,N),o=im.data,top=rgb.length/3-1;
+ for(let j=0,z=0;j<N;j++){const sy=Y0+(j+.5)/k-.5,b=Math.floor(sy),ty=sy-b;
+  for(let i=0;i<N;i++,z+=4){const sx=X0+(i+.5)/k-.5,a=Math.floor(sx),tx=sx-a;let w=0,t=0,al=255;
+   for(let q=0;q<4;q++){const r=((q&1)?tx:1-tx)*((q>>1)?ty:1-ty);if(r){const v=at(a+(q&1),b+(q>>1));if(v>0){w+=r;t+=r*v}}}
+   if(w<.999){let n=0,m=0,u=0;
+    for(let q=-1;q<3;q++)for(let p=-1;p<3;p++){const d=1-((p-tx)**2+(q-ty)**2)/4;if(d<=0)continue;const v=at(a+p,b+q);if(v===undefined)continue;m+=d*d;if(v>0){n+=d*d;u+=d*d*v}}
+    if(n<=.12*m)continue;t+=(1-w)*u/n;al=solid?255:Math.min(255,(n/m-.12)*850)}
+   const c=Math.max(0,Math.min(top,Math.round(t*mul)))*3;o[z]=rgb[c];o[z+1]=rgb[c+1];o[z+2]=rgb[c+2];o[z+3]=al}}
+ g.putImageData(im,0,0);return cv}
+// Puts it on a map tile, cut to the water by our own map's shore (land: marshMask's answer, or null), as sharp as the map's own
+const satN=()=>(window.devicePixelRatio||1)>1.4?512:256;let SATCUT=null;
+function satPut(el,f,land,c){const g=el.getContext("2d"),W=el.width,N=256;g.clearRect(0,0,W,W);g.drawImage(f,0,0,W,W);if(!land)return;
+ const m=SATCUT||(SATCUT=document.createElement("canvas")),wet=new Uint8Array(N*N);m.width=m.height=N;MarshLayer.prototype.paint(m,land.s,land.d,c,N,{wet});
+ const h=m.getContext("2d"),im=h.createImageData(N,N),o=new Uint32Array(im.data.buffer);for(let i=0;i<o.length;i++)o[i]=wet[i]<<24;h.putImageData(im,0,0);
+ g.globalCompositeOperation="destination-in";g.drawImage(m,0,0,W,W);g.globalCompositeOperation="source-over"}
+// The layer. On the marsh map it colours only the water, so marsh and land stay as they are.
 let SstLayer=null;
-const sstLayerClass=()=>SstLayer||(SstLayer=L.GridLayer.extend({createTile(c,done){const t=document.createElement("canvas");t.width=t.height=256;
+const sstOn=()=>SST&&SATLAYER&&SstLayer&&SATLAYER instanceof SstLayer?SST:null;
+const sstLayerClass=()=>SstLayer||(SstLayer=L.GridLayer.extend({createTile(c,done){const t=document.createElement("canvas");t.width=t.height=satN();
  drawSst(t,c,SST).then(()=>done(null,t),e=>done(e,t));return t}}));
-async function drawSst(cv,{x,y,z},S){if(!S)return;
- const zz=Math.min(z,SST_Z),k=2**(z-zz),n=2**zz,wrap=v=>((v%n)+n)%n,X0=x*256/k,Y0=y*256/k,span=256/k,get={};
- const tx0=Math.floor((X0-1)/256),tx1=Math.floor((X0+span)/256),ty0=Math.floor((Y0-1)/256),ty1=Math.floor((Y0+span)/256),xs=k>1?[tx0,tx1]:[x],ys=k>1?[ty0,ty1]:[y],jobs=[];
- for(const b of new Set(ys))for(const a of new Set(xs))if(b>=0&&b<n)jobs.push(sstTile(S.date,zz,wrap(a),b).then(d=>{get[a+"/"+b]=d}));
- const mask=MAP.getContainer().classList.contains("base-marsh")?marshMask({x,y,z},false):null;
- await Promise.all(jobs);const M=await mask,at=(a,b)=>{const d=get[(a>>8)+"/"+(b>>8)];return d?d[(b&255)*256+(a&255)]:NaN};
- const g=cv.getContext("2d"),im=g.createImageData(256,256),o=im.data,lut=S.scale.lut;
- let mR,mx,my;if(M){mR=512/M.s.k;mx=(x-M.s.x*M.s.k)*mR;my=(y-M.s.y*M.s.k)*mR}
- const wet=(u,v)=>{const a=u<0?0:u>511?511:u,b=v<0?0:v>511?511:v;return M.d[b*512+a]===0?1:0};
- for(let j=0;j<256;j++){const sy=Y0+(j+.5)/k-.5,b=Math.floor(sy),ty=sy-b;
-  for(let i=0;i<256;i++){let f,al=255;
-   if(M){const u=mx+(i+.5)*mR/256-.5,v=my+(j+.5)*mR/256-.5,u0=Math.floor(u),v0=Math.floor(v),p=u-u0,r=v-v0;
-    const h=wet(u0,v0)*(1-p)*(1-r)+wet(u0+1,v0)*p*(1-r)+wet(u0,v0+1)*(1-p)*r+wet(u0+1,v0+1)*p*r;al=Math.max(0,Math.min(1,(h-.5)*3+.5))*255;if(!al)continue}
-   if(k===1)f=at(X0+i,Y0+j);else{const sx=X0+(i+.5)/k-.5,a=Math.floor(sx),tx=sx-a;let w=0,t=0;
-    for(let q=0;q<4;q++){const v=at(a+(q&1),b+(q>>1));if(v===v){const ww=((q&1)?tx:1-tx)*((q>>1)?ty:1-ty);w+=ww;t+=ww*v}}
-    f=w>(M?.02:.5)?t/w:NaN;
-    if(M&&f!==f){const a0=Math.round(sx),b0=Math.round(sy);let bd=9;     // the marsh map has the real shore: carry the nearest cell (under a mile) up to it
-     for(let q=-1;q<2;q++)for(let p=-1;p<2;p++){const v=at(a0+p,b0+q),dd=(a0+p-sx)**2+(b0+q-sy)**2;if(v===v&&dd<bd){bd=dd;f=v}}}}
-   if(f!==f)continue;
-   const c=Math.max(0,Math.min(999,Math.round(f*10)))*3,q=(j*256+i)*4;o[q]=lut[c];o[q+1]=lut[c+1];o[q+2]=lut[c+2];o[q+3]=al}}
- g.putImageData(im,0,0)}
+// again: the colours changed, so recolour what's drawn and keep its shape
+async function drawSst(cv,c,S,again){if(!S)return;
+ const{x,y,z}=c,zz=Math.min(z,SST_Z),k=2**(z-zz),n=2**zz,X0=x*256/k,Y0=y*256/k,m=k>1?2:0,get={},jobs=[];
+ for(let b=Math.floor((Y0-m)/256);b<=Math.floor((Y0+256/k+m-1e-6)/256);b++)for(let a=Math.floor((X0-m)/256);a<=Math.floor((X0+256/k+m-1e-6)/256);a++)if(b>=0&&b<n)jobs.push(sstTile(S.date,zz,((a%n)+n)%n,b).then(d=>{get[a+"/"+b]=d}));
+ const land=!again&&MAP.getContainer().classList.contains("base-marsh")?marshMask(c,false):null;
+ await Promise.all(jobs);const M=await land,f=satField((a,b)=>{const d=get[(a>>8)+"/"+(b>>8)];return d?d[(b&255)*256+(a&255)]:d===null?NaN:undefined},X0,Y0,k,S.scale.lut,10,again);
+ if(!again)return satPut(cv,f,M,c);
+ const g=cv.getContext("2d");g.globalCompositeOperation="source-atop";g.drawImage(f,0,0,cv.width,cv.width);g.globalCompositeOperation="source-over"}
+// The temperature at a place, off the same tiles the layer draws
+async function sstCell(ll,S){const z=Math.min(SST_Z,Math.round(MAP.getZoom())),p=MAP.project(ll,z),x=Math.floor(p.x),y=Math.floor(p.y),d=await sstTile(S.date,z,x>>8,y>>8).catch(()=>null);return d?d[(y&255)*256+(x&255)]:NaN}
+// Numbers on the water, one about every 105 px, on spots that stay put as the map moves
+async function sstNumbers(){const S=sstOn();if(!S)return[];const b=MAP.getPixelBounds(),G=105,ps=[];
+ for(let r=Math.ceil(b.min.y/G);r*G<b.max.y;r++)for(let q=Math.ceil(b.min.x/G-(r&1)/2);(q+(r&1)/2)*G<b.max.x;q++)ps.push(L.point((q+(r&1)/2)*G,r*G));
+ const v=await Promise.all(ps.map(p=>sstCell(MAP.unproject(p),S)));
+ return ps.map((p,i)=>({f:v[i],p})).filter(o=>o.f>0).map(o=>({at:[{x:o.p.x-b.min.x,y:o.p.y-b.min.y}],t:Math.round(o.f)+"°",c:"wl-t",w:30}))}
+// "More contrast": all the colours go to the temperatures on screen, never fewer than 3 °F apart, and follow the map
+async function sstFit(){const S=sstOn();if(!S)return;
+ let n=S.all;if(S.fit){const b=MAP.getBounds(),v=[];for(let i=0;i<24;i++)for(let j=0;j<24;j++)v.push(sstCell(L.latLng(b.getSouth()+(i+.5)/24*(b.getNorth()-b.getSouth()),b.getWest()+(j+.5)/24*(b.getEast()-b.getWest())),S));
+  n=sstScale(await Promise.all(v),3)||S.scale;if(S!==sstOn()||!S.fit)return;
+  if(Math.abs(n.lo-S.scale.lo)+Math.abs(n.hi-S.scale.hi)<.4)return}
+ if(n===S.scale)return;S.scale=n;satKey(sstKeyHTML(S));for(const t of Object.values(SATLAYER._tiles))drawSst(t.el,t.coords,S,true).catch(()=>{})}
 const sstDay=S=>{const d=Math.floor((Date.now()-Date.parse(S.date+"T09:00:00Z"))/864e5);return ovDate(S.date+"T12:00:00Z")+(d>1?` (${d} days old)`:"")};
-const sstKeyHTML=S=>`<div class="sst-key"><b>Water temp, °F</b> <span>satellite, ${sstDay(S)}</span><i class="sst-bar" style="background:linear-gradient(90deg,${SST_RAMP.map(c=>`rgb(${c})`).join()})"></i><span class="sst-tk">${S.scale.ticks.map(([f,p])=>`<i style="left:${(p*100).toFixed(1)}%">${f}</i>`).join("")}</span></div>`;
-const satKey=h=>{SATKEY=h;renderOvNote()};
+const sstKeyHTML=S=>`<div class="sst-key"><b>Water temp, °F</b> <span>satellite, ${sstDay(S)}</span><i class="sst-bar" style="background:linear-gradient(90deg,${SST_RAMP.map(c=>`rgb(${c})`).join()})"></i><span class="sst-tk">${S.scale.ticks.map(([f,p])=>`<i style="left:${(p*100).toFixed(1)}%">${f}</i>`).join("")}</span>${satStep(ovDate(S.date+"T12:00:00Z"),`<button type="button" class="t satfit" aria-pressed="${!!S.fit}">${S.fit?"Whole coast":"More contrast"}</button>`)}</div>`;
+// ‹ day › in the map key: steps through the day picker (#satpass, newest first) in the Layers panel
+const satStep=(t,more="")=>{const s=typeof $==="function"&&$("satpass"),b=(d,n,w)=>`<button type="button" class="t" data-sday="${d}" aria-label="${w}"${!s||s.selectedIndex+d<0||s.selectedIndex+d>=s.length?" disabled":""}>${n}</button>`;return`<div class="satstep">${b(1,"‹","Earlier picture")}<span>${t}</span>${b(-1,"›","Later picture")}${more}</div>`};
+function satKeyTap(e){const b=e.target.closest(".satstep button");if(!b)return;b.focus();const s=$("satpass");
+ if(b.dataset.sday){s.selectedIndex+=+b.dataset.sday;s.onchange()}else if(SST){SST.fit=!SST.fit;satKey(sstKeyHTML(SST));sstFit()}}
+const satKey=h=>{const b=document.activeElement,q=b&&b.closest&&b.closest(".satstep")?b.dataset.sday?`[data-sday="${b.dataset.sday}"]`:".satfit":"",box=$("ovnote");   // the button just used keeps the focus
+ SATKEY=h;renderOvNote();box.onclick=satKeyTap;const n=q&&box.querySelector(q);if(n)n.focus()};
 async function setSst(req){const note=$("satnote");satKey("Sea temperature: loading…");let S=null,err=false;
- try{S=SST&&Date.now()-SST.at<108e5?SST:await sstNewest()}catch(e){err=true}
+ try{S=SST_TOP&&Date.now()-SST_TOP.at<108e5?SST_TOP:await sstNewest()}catch(e){err=true}
  if(req!==SATREQ)return;
  if(!S){note.textContent=err?"Sea temperature couldn't load. Check your signal, then turn it off and on again.":"NASA has no sea temperature map for the last 12 days. Try again later.";
   satKey(err?"Sea temperature: couldn't load. Check your signal.":"Sea temperature: no recent map.");return}
- SST=S;satKey(sstKeyHTML(S));
- note.textContent=`Sea temperature from NASA's daily MUR satellite map, ${sstDay(S)}. Colors are spread over the temperatures off Louisiana that day, so they change from day to day: read the key. Under clouds it's filled in from recent days and coarser satellites. It's rough in bays and lakes, so trust a gauge there. Tap the water for its temperature.`;
- SATLAYER=new(sstLayerClass())({opacity:.85,maxZoom:17,attribution:"Sea temperature: NASA/JPL MUR via GIBS"}).addTo(MAP)}
+ SST_TOP=S;const days=[...Array(7)].map((_,i)=>new Date(Date.parse(S.date)-i*864e5).toISOString().slice(0,10)),day=d=>ovDate(d+"T12:00:00Z");
+ note.innerHTML=`Sea temperature from NASA's daily MUR satellite map. Day: <select id="satpass" aria-label="Which day's sea temperature">${days.map(d=>`<option value="${d}">${day(d)}</option>`).join("")}</select> Colors are spread over the temperatures off Louisiana on ${day(S.date)} and stay the same when you change the day, so you can see water move. Under clouds it's filled in from recent days and coarser satellites. It's rough in bays and lakes, so trust a gauge there. Tap the water for its temperature.`;
+ const show=()=>{SST={...S,date:$("satpass").value,all:S.scale,fit:SST&&SATLAYER?SST.fit:false,scale:SST&&SATLAYER?SST.scale:S.scale};if(SATLAYER)MAP.removeLayer(SATLAYER);
+  SATLAYER=new(sstLayerClass())({opacity:.85,maxZoom:17,className:"chltiles",attribution:"Sea temperature: NASA/JPL MUR via GIBS"}).addTo(MAP);satKey(sstKeyHTML(SST));MAP.off("moveend",sstFit).on("moveend",sstFit);mapWords("sst",sstNumbers)};
+ $("satpass").onchange=show;show()}
 // What the map reads at a point, and the coolest and warmest water within 10 miles (only if they differ by 2 °F or more)
 async function sstAt(ll,S){const n=2**SST_Z*256,r=ll.lat*Math.PI/180,px=(ll.lng+180)/360*n,py=(1-Math.asinh(Math.tan(r))/Math.PI)/2*n,mi=24901.5*Math.cos(r)/n,R=Math.ceil(10/mi),
   X=Math.floor(px),Y=Math.floor(py),T={},jobs=[];
@@ -531,7 +543,7 @@ function chlTile(id,date,z,x,y){const url=`${GIBS}/${id}/default/${date}/GoogleM
  return chlKeep(url,()=>new Promise(res=>{const im=new Image(),end=(v,bad)=>{clearTimeout(t);if(bad)CHL_C.delete(url);res(v)},t=setTimeout(()=>end(null,1),12000);im.crossOrigin="anonymous";
   im.onload=()=>{try{const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0);end(chlClean(g.getImageData(0,0,256,256).data,256))}catch(e){end(null,1)}};
   im.onerror=()=>end(null,1);im.src=url}))}
-const chlMix=(ps,z,x,y)=>chlKeep([ps[0].date,z,x,y].join("/"),()=>Promise.all(ps.map(p=>chlTile(p.id,p.date,z,x,y))).then(l=>{if(l.every(t=>!t))CHL_C.delete([ps[0].date,z,x,y].join("/"));return chlMerge(l,256)}));
+const chlMix=(ps,z,x,y)=>{const key=[...ps.map(p=>p.id+p.date),z,x,y].join("/");return chlKeep(key,()=>Promise.all(ps.map(p=>chlTile(p.id,p.date,z,x,y))).then(l=>{if(l.every(t=>!t))CHL_C.delete(key);return chlMerge(l,256)}))};
 // The pictures to combine: two satellites that have seen the Louisiana shelf lately, newest day first
 async function chlPasses(){
  const key="oc-chl-passes";try{const c=JSON.parse(localStorage.getItem(key)||"null");if(c&&Date.now()-c.at<2*36e5&&Date.now()>=c.at&&Array.isArray(c.ps)&&c.ps.length)return c.ps}catch(e){}
@@ -549,40 +561,30 @@ function chlUseful(list){const had=new Set();
 function chlPick(all){                          // same day: the satellite listed first in SATL goes on top
  const ord=p=>SATL.chl.src.findIndex(s=>s.id===p.id),l=all.slice().sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:ord(a)-ord(b));
  return l.filter(p=>Date.parse(l[0].date)-Date.parse(p.date)<CHL_SPAN*864e5).slice(0,CHL_MAX)}
-// The pixels behind one map tile. Zoomed in past NASA's last level, a pixel more on each side, so tiles meet without a seam
+// The cells behind one map tile. Zoomed in past NASA's last level, two more on each side, so tiles meet without a seam
 async function chlPatch(ps,c){
  const z=Math.min(7,c.z),k=2**(c.z-z);if(k===1)return{a:(await chlMix(ps,z,c.x,c.y)).a,n:256,f:1,ox:0,oy:0};
- const w=256/k,x0=Math.floor(c.x*w)-1,y0=Math.floor(c.y*w)-1,n=Math.ceil(w)+3,a=new Uint8Array(n*n),T={};
+ const w=256/k,x0=Math.floor(c.x*w)-2,y0=Math.floor(c.y*w)-2,n=Math.ceil(w)+5,a=new Uint8Array(n*n),T={};
  for(const X of new Set([x0>>8,(x0+n-1)>>8]))for(const Y of new Set([y0>>8,(y0+n-1)>>8]))T[X+"/"+Y]=chlMix(ps,z,X,Y);
  for(const q in T)T[q]=(await T[q]).a;
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const X=x0+x,Y=y0+y;a[y*n+x]=T[(X>>8)+"/"+(Y>>8)][(Y&255)*256+(X&255)]}
  return{a,n,f:w/256,ox:c.x*w-x0,oy:c.y*w-y0}}
+// Smooth between the satellite's mile-wide cells, and only on water: our own map says what's marsh and land
 const ChlLayer=typeof L!=="undefined"&&L.GridLayer.extend({
- createTile(c,done){const el=document.createElement("canvas");el.width=el.height=256;
+ createTile(c,done){const el=document.createElement("canvas");el.width=el.height=satN();
   Promise.all([chlPatch(this.options.passes,c),marshMask(c,false)])
-   .then(([t,land])=>{this.paint(el,t,c,land);done(null,el)},e=>done(e,el));return el},
- // smooth between the satellite's mile-wide pixels, and only on water: our own map says what's marsh and land
- paint(el,t,c,land){const g=el.getContext("2d"),im=g.createImageData(256,256),o=im.data,{a,n,f,ox,oy}=t;
-  const R=land?512/land.s.k/256:0,lx=land?(c.x-land.s.x*land.s.k)*R*256:0,ly=land?(c.y-land.s.y*land.s.k)*R*256:0,c5=v=>v<0?0:v>511?511:v,d=land&&land.d;
-  const wet=(x,y)=>{if(!d)return true;if(R>=1)return!d[(ly+Math.floor(y*R))*512+lx+Math.floor(x*R)];
-   const X=lx+(x+.5)*R-.5,Y=ly+(y+.5)*R-.5,x0=Math.floor(X),y0=Math.floor(Y),u=X-x0,v=Y-y0,l=c5(x0),r=c5(x0+1),p=c5(y0)*512,q=c5(y0+1)*512;
-   return(d[p+l]?0:(1-u)*(1-v))+(d[p+r]?0:u*(1-v))+(d[q+l]?0:(1-u)*v)+(d[q+r]?0:u*v)>=.5};
-  for(let y=0,i=0;y<256;y++){const sy=oy+(y+.5)*f-.5,y0=Math.floor(sy),ty=sy-y0,r0=y0*n,r1=Math.min(n-1,y0+1)*n;
-   for(let x=0;x<256;x++,i+=4){const sx=ox+(x+.5)*f-.5,l=Math.floor(sx),tx=sx-l,r=Math.min(n-1,l+1),A=a[r0+l],B=a[r0+r],C=a[r1+l],D=a[r1+r];
-    if(!(A|B|C|D))continue;const wa=A?(1-tx)*(1-ty):0,wb=B?tx*(1-ty):0,wc=C?(1-tx)*ty:0,wd=D?tx*ty:0,w=wa+wb+wc+wd;if(w<.5||!wet(x,y))continue;
-    const s=Math.round((A*wa+B*wb+C*wc+D*wd)/w)*3;o[i]=CHL_RGB[s];o[i+1]=CHL_RGB[s+1];o[i+2]=CHL_RGB[s+2];o[i+3]=255}}
-  g.putImageData(im,0,0)}});
+   .then(([{a,n,f,ox,oy},land])=>{satPut(el,satField((x,y)=>x<0||y<0||x>=n||y>=n?undefined:a[y*n+x]||NaN,ox,oy,1/f,CHL_RGB,1),land,c);done(null,el)},e=>done(e,el));return el}});
 const chlDay=d=>new Date(d+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"});
 async function setChl(S,req){
  const note=$("satnote"),say=(h,t)=>{SATKEY=h;renderOvNote();note.textContent=t};
  say("Water color: finding the newest clear pictures…","Finding the newest clear water color pictures…");
  const ps=await chlPasses().catch(()=>[]);if(req!==SATREQ)return;
  if(!ps.length){const m=`no clear satellite picture of the coast in the last ${CHL_DAYS} days, or NASA's pictures aren't loading. Try again later.`;say("Water color: "+m,"Water color: "+m);return}
- SATLAYER=new ChlLayer({passes:ps,opacity:.8,maxZoom:17,className:"chltiles",attribution:"Imagery: NASA GIBS"}).addTo(MAP);
- const a=chlDay(ps[ps.length-1].date),b=chlDay(ps[0].date),age=Math.round((Date.parse(satDate(0))-Date.parse(ps[0].date))/864e5),old=age>2?` (newest is ${age} days old)`:"";
- say(`<div class="chlkey"><div class="chlbar" style="background:linear-gradient(90deg,${CHL_STOPS.map(x=>x[1]).join()})"></div><div class="chlw"><span>Blue, clear</span><span>Green</span><span>Muddy</span></div>Water color, ${a===b?b:`${a} to ${b}`}${old}<span class="chlmore">. Blank = cloud, land or no clear look</span></div>`,
-  `Water color by satellite (${[...new Set(ps.map(p=>p.who))].join(" and ")}), ${a===b?b:`${a} to ${b}`}${old}. Each place shows its newest clear day, so a straight edge can be two days meeting, not a real color change. Near shore, mud and plankton look the same to it. Detail is about a mile. Tap the water for its color and date.`);
-}
+ const days=[...new Set(ps.map(p=>p.date))],a=chlDay(days[days.length-1]),b=chlDay(days[0]),all=a===b?b:`${a} to ${b}`,age=Math.round((Date.parse(satDate(0))-Date.parse(days[0]))/864e5),old=age>2?` (newest is ${age} days old)`:"";
+ note.innerHTML=`Water color by satellite (${[...new Set(ps.map(p=>p.who))].join(" and ")}). <select id="satpass" aria-label="Which day's water color"><option value="">Newest clear look, ${all}</option>${days.length>1?days.map(d=>`<option value="${d}">${chlDay(d)} only</option>`).join(""):""}</select>${old} The newest clear look fills clouds from earlier days, so a straight edge can be two days meeting, not a real color change; one day alone shows its cloud gaps. Near shore, mud and plankton look the same to it. Detail is about a mile. Tap the water for its color and date.`;
+ const show=()=>{const d=$("satpass").value;if(SATLAYER)MAP.removeLayer(SATLAYER);SATLAYER=new ChlLayer({passes:d?ps.filter(p=>p.date===d):ps,opacity:.8,maxZoom:17,className:"chltiles",attribution:"Imagery: NASA GIBS"}).addTo(MAP);
+  satKey(`<div class="chlkey"><div class="chlbar" style="background:linear-gradient(90deg,${CHL_STOPS.map(x=>x[1]).join()})"></div><div class="chlw"><span>Blue, clear</span><span>Green</span><span>Muddy</span></div>Water color${d?"":`, newest clear look${old}`}<span class="chlmore">. Blank = ${d?"cloud that day":"cloud"}, land or no clear look</span>${satStep(d?chlDay(d)+" only":all)}</div>`)};
+ $("satpass").onchange=show;show()}
 // A tap's water color line, added under the depth
 async function chlTap(ll){
  const lay=SATLAYER;if(!ChlLayer||!(lay instanceof ChlLayer))return;
@@ -595,21 +597,11 @@ async function chlTap(ll){
 async function setSat(k){
  if(!MAP)return;const req=++SATREQ;if(SATLAYER){MAP.removeLayer(SATLAYER);SATLAYER=null}photoLegend();
  if(SATKEY){SATKEY="";renderOvNote()}
- const S=SATL[k],note=$("satnote");if(!S){note.textContent="";return}
+ const S=SATL[k],note=$("satnote");mapWords("sst");if(!S){note.textContent="";return}
  if(k==="sst")return setSst(req);
  note.textContent=`Finding the newest ${S.n.toLowerCase()} image…`;
  if(S.photo)return setPhoto(S,req);
- if(S.chl)return setChl(S,req);
- for(const src of S.src){
-  const date=await newestDate(src);if(req!==SATREQ)return;      // user picked something else meanwhile
-  if(!date)continue;
-  SATLAYER=L.tileLayer(`${GIBS}/${src.id}/default/${date}/${src.tms}/{z}/{y}/{x}.png`,{opacity:.75,maxNativeZoom:7,maxZoom:16,attribution:"Imagery: NASA GIBS"}).addTo(MAP);
-  const age=Math.round((Date.parse(satDate(0))-Date.parse(date))/864e5);
-  note.textContent=`${S.n} from ${src.who}, ${new Date(date+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",day:"numeric"})}${age>1?` (${age} days old)`:""}. ${S.tips}`;
-  return;
- }
- note.textContent=`No recent ${S.n.toLowerCase()} image covers the Louisiana coast right now (clouds or a satellite delay). Try again later.`;
-}
+ return setChl(S,req)}
 // The NOAA chart comes from two NOAA services. The ready-made tiles (getTileUrl, also the ones saved for offline) are
 // quick but blurry on a phone, and at some zooms lack soundings, buoys, even the Calcasieu ship channel. So each tile
 // shows that first, then is swapped for one drawn from the current charts at the screen's own sharpness.
@@ -1534,8 +1526,8 @@ async function buildOverlay(k){
 }
 // Color lines: where satellite chlorophyll crosses 0.3 (blue water edge) and 1 mg/m3 (green water edge). With c.clean,
 // each line's points run with the cleaner water on their left and c.ages has a digit per point: days older than c.time.
-const COLOR_MAX_D=10,COLOR_KINDS={"0.3":{name:"Blue water edge",col:"color03",tip:"Blue water meets green here. Bait gathers on the edge, and tuna, wahoo and mahi hunt it."},
- "1":{name:"Green water edge",col:"color1",tip:"Murky green water meets cleaner water here. Bait gathers on the edge, and kingfish and cobia hunt it."}};
+const COLOR_MAX_D=10,COLOR_KINDS={"0.3":{name:"Blue water edge",short:"Blue",col:"color03",tip:"Blue water meets green here. Bait gathers on the edge, and tuna, wahoo and mahi hunt it."},
+ "1":{name:"Green water edge",short:"Green",col:"color1",tip:"Murky green water meets cleaner water here. Bait gathers on the edge, and kingfish and cobia hunt it."}};
 // corners cut twice: the picture's squares are about 2.5 miles wide, so its sharp bends aren't real
 function colorSmooth(pts){for(let n=0;n<2;n++){const o=[pts[0]];for(let i=1;i<pts.length;i++){const[a,b]=pts[i-1],[c,d]=pts[i];o.push([a*.75+c*.25,b*.75+d*.25],[a*.25+c*.75,b*.25+d*.75])}o.push(pts[pts.length-1]);pts=o}return pts}
 const colorMiles=l=>l.reduce((t,p,i)=>i?t+milesJS(l[i-1][0],l[i-1][1],p[0],p[1]):0,0);
@@ -1544,37 +1536,46 @@ function colorAges(c){const n={};for(const k in c.ages||{})for(const s of c.ages
 const colorDay=(c,d)=>ovDate(new Date(c.time).getTime()-d*864e5);
 function colorWhen(c){const a=colorAges(c);if(!a.length)return`newest picture ${ovDate(c.time)}, older where it was cloudy`;
  const old=Math.max(...a.map(x=>x[0]));return old>a[0][0]?`mostly ${colorDay(c,a[0][0])}, oldest ${colorDay(c,old)}`:`${a.length>1?"mostly ":""}${colorDay(c,a[0][0])}`}
-const bearingTo=(a,b)=>(Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI+360)%360;
+const bearingTo=([a,b],[c,d])=>{const r=Math.PI/180,y=Math.sin((d-b)*r)*Math.cos(c*r),x=Math.cos(a*r)*Math.sin(c*r)-Math.sin(a*r)*Math.cos(c*r)*Math.cos((d-b)*r);return(Math.atan2(y,x)/r+360)%360};
 const WIND8={N:"north",NE:"northeast",E:"east",SE:"southeast",S:"south",SW:"southwest",W:"west",NW:"northwest"},dir8=b=>WIND8[Object.keys(WIND8)[Math.round(b/45)%8]];
+const PASSES=[["Sabine Pass",29.65,-93.83],["Calcasieu Pass",29.76,-93.345],["Freshwater Bayou",29.535,-92.31],["Southwest Pass at Marsh Island",29.58,-92.04],
+ ["Cat Island Pass",29.08,-90.575],["Belle Pass",29.085,-90.225],["Barataria Pass",29.27,-89.95],["Southwest Pass",28.906,-89.429],
+ ["South Pass",28.99,-89.14],["Pass a Loutre",29.19,-89.03]];
+// The pass nearest a place, how far, and the compass heading there from it
+function passNear(la,lo){const p=PASSES.map(x=>({n:x[0],la:x[1],lo:x[2],d:milesJS(x[1],x[2],la,lo)})).sort((a,b)=>a.d-b.d)[0];p.b=bearingTo([p.la,p.lo],[la,lo]);return p}
+const passSay=(la,lo)=>{const p=passNear(la,lo);return p.d<3?`Right off ${p.n}.`:`${Math.round(p.d)} miles ${dir8(p.b)} of ${p.n} (heading ${Math.round(p.b)}° true).`};
 // What a tap on a line says. la, lo: the tapped point on it
 function colorTipHTML(c,k,la,lo){
  let best=null;(c.levels[k]||[]).forEach((l,i)=>l.forEach((p,j)=>{const m=milesJS(la,lo,p[0],p[1]);if(!best||m<best.m)best={m,i,j}}));if(!best)return"";
  const l=c.levels[k][best.i],age=((c.ages||{})[k]||[])[best.i],a=l[Math.max(0,best.j-2)],b=l[Math.min(l.length-1,best.j+2)],K=COLOR_KINDS[k];
  const clean=c.clean==="left"&&(a[0]!==b[0]||a[1]!==b[1])?dir8((bearingTo(a,b)+270)%360):"";
- const near=((DATA&&DATA.spots)||[]).filter(s=>!s.user&&s.lat!=null&&s.zone!=="offshore").map(s=>({s,mi:milesJS(la,lo,s.lat,s.lon)})).sort((x,y)=>x.mi-y.mi)[0];
  const t=age?new Date(c.time).getTime()-age[best.j]*864e5:null,days=t&&Math.max(0,Math.round((Date.now()-t)/864e5));
- return`<b>${K.name}</b><p>${K.tip}</p><p>${clean?`<b>Cleaner water: ${clean} side.</b> `:""}${near?`About ${Math.round(near.mi)} mi ${dir8(bearingTo([near.s.lat,near.s.lon],[la,lo]))} of ${esc(near.s.name)}.`:""}</p><p class="note">${t?`Satellite saw it ${ovDate(t)}${days>1?`, ${days} days ago`:""}.`:`Newest satellite picture ${ovDate(c.time)}; this part may be older.`} Lines drift, so look a few miles either way.</p>`}
+ return`<b>${K.name}</b><p>${K.tip}</p><p>${clean?`<b>Cleaner water: ${clean} side.</b> `:""}${passSay(la,lo)}</p><p class="note">${t?`Satellite saw it ${ovDate(t)}${days>1?`, ${days} days ago`:""}.`:`Newest satellite picture ${ovDate(c.time)}; this part may be older.`} Lines drift, so look a few miles either way.</p>`}
 function colorOverlay(c){
  if(!c||!c.levels)return{layer:null,note:"no satellite picture from the last 10 days (clouds, or the satellite feed is down)"};
  const days=(Date.now()-new Date(c.time))/864e5;if(!(days<=COLOR_MAX_D+1))return{layer:null,note:`the last satellite picture is from ${ovDate(c.time)||"an unknown day"}, too old to show`};
- const R=L.canvas({padding:.3}),G=L.layerGroup(),on=[],ticks=[];
+ const R=L.canvas({padding:.3}),G=L.layerGroup(),on=[],ticks=[],sets=[];let near=null;
  for(const k of["0.3","1"]){const ls=(c.levels[k]||[]).filter(l=>colorMiles(l)>=8).map(colorSmooth);if(!ls.length)continue;   // shorter bits are a stray pixel or two
+  const ring=l=>l[0][0]===l[l.length-1][0]&&l[0][1]===l[l.length-1][1]&&colorMiles(l)<35,far=ls.filter(l=>!ring(l));   // patches under about 10 miles across only show from zoom 9
   const o={renderer:R,interactive:false,lineJoin:"round",smoothFactor:1},dash=k==="0.3"?null:"9 7";
   const tk=c.clean==="left"?[L.polyline([],{...o,color:"#06283a",weight:4.5}),L.polyline([],{...o,color:OVCOL[COLOR_KINDS[k].col],weight:2})]:[];
-  tk.forEach(x=>G.addLayer(x));if(tk.length)ticks.push([ls,tk]);
-  G.addLayer(L.polyline(ls,{...o,color:"#06283a",weight:5}));const pl=L.polyline(ls,{...o,color:OVCOL[COLOR_KINDS[k].col],weight:2.8,dashArray:dash});G.addLayer(pl);on.push([k,pl])}
+  tk.forEach(x=>G.addLayer(x));if(tk.length)ticks.push([ls,tk,far]);
+  const under=L.polyline(ls,{...o,color:"#06283a",weight:5});G.addLayer(under);const pl=L.polyline(ls,{...o,color:OVCOL[COLOR_KINDS[k].col],weight:2.8,dashArray:dash});G.addLayer(pl);on.push([k,pl]);sets.push([ls,far,[under,pl]])}
  if(!on.length)return{layer:null,note:`no clear color line in the ${ovDate(c.time)} satellite picture`};
  // short marks on the cleaner side, every 44 px of the lines in view
- const marks=()=>{if(!MAP)return;const B=MAP.getBounds().pad(.3),z=MAP.getZoom();for(const[ls,tk]of ticks){const out=[];
-  if(z>6)for(const l of ls){let left=22;for(let i=1;i<l.length;i++){if(!B.intersects([l[i-1],l[i]]))continue;const a=MAP.project(l[i-1],z),b=MAP.project(l[i],z),n=a.distanceTo(b);if(!n)continue;
+ const marks=()=>{if(!MAP)return;const B=MAP.getBounds().pad(.3),z=MAP.getZoom();if(near!==(near=z>=9))for(const[ls,far,pl]of sets)pl.forEach(x=>x.setLatLngs(near?ls:far));
+ for(const[ls,tk,far]of ticks){const out=[];
+  if(z>6)for(const l of near?ls:far){let left=22;for(let i=1;i<l.length;i++){if(!B.intersects([l[i-1],l[i]]))continue;const a=MAP.project(l[i-1],z),b=MAP.project(l[i],z),n=a.distanceTo(b);if(!n)continue;
    const ux=(b.x-a.x)/n,uy=(b.y-a.y)/n;let d=left;for(;d<=n;d+=44){const p=L.point(a.x+ux*d,a.y+uy*d);out.push([MAP.unproject(p,z),MAP.unproject(p.add([uy*9,-ux*9]),z)])}left=d-n}}
   tk.forEach(x=>x.setLatLngs(out))}};
  // the map's own tap, so it works under other layers too, and the depth there still shows
  const tap=e=>{if(pinNear(e.containerPoint))return;let hit=null;for(const[k,pl]of on){const q=pl.closestLayerPoint(e.layerPoint);if(q&&q.distance<=(matchMedia("(pointer:coarse)").matches?18:10)&&(!hit||q.distance<hit.q.distance))hit={k,q}}
   if(!hit)return;const ll=MAP.layerPointToLatLng(hit.q),ph=isPhoneLayout();
   L.popup({maxWidth:ph?250:290,className:"colorpop",autoPanPaddingTopLeft:ph?[60,12]:[440,80],autoPanPaddingBottomRight:ph?[110,20]:[130,20]}).setLatLng(ll).setContent(colorTipHTML(c,hit.k,ll.lat,ll.lng)).openOn(MAP)};
- G.on("add",()=>{marks();MAP.on("moveend",marks);MAP.on("click",tap)});
- G.on("remove",()=>{MAP.off("moveend",marks);MAP.off("click",tap);document.querySelectorAll(".colorpop .leaflet-popup-close-button").forEach(b=>b.click())});
+ // the day each stretch was seen, on the line itself
+ const words=()=>on.flatMap(([k])=>(c.levels[k]||[]).flatMap((l,n)=>colorMiles(l)<50?[]:lineSpots(l,420).map(at=>({at,t:p=>{const a=((c.ages||{})[k]||[])[n];return`${COLOR_KINDS[k].short} edge${a?" · "+colorDay(c,+a[p.i]):""}`},c:"wl-"+(k==="1"?"g":"u"),w:130}))));
+ G.on("add",()=>{marks();MAP.on("moveend",marks);MAP.on("click",tap);mapWords("color",words)});
+ G.on("remove",()=>{mapWords("color");MAP.off("moveend",marks);MAP.off("click",tap);document.querySelectorAll(".colorpop .leaflet-popup-close-button").forEach(b=>b.click())});
  return{layer:G,note:`${on.map(([k])=>`<span class="legendline colorkey" style="border-color:${OVCOL[COLOR_KINDS[k].col]}${k==="1"?";border-top-style:dashed":""}"></span>${COLOR_KINDS[k].name.toLowerCase()}`).join(" ")}, ${colorWhen(c)}${ticks.length?". Marks point to cleaner water":""}. Tap a line for more`}}
 // Rigs, from rigs.json: [lat, lon, "SS 129 A", depth ft, kind, year put in, 1 = its lease has ended]; files from before
 // January 2027 stop after the name. Kinds: P on legs, C a single well pipe, F floating, T a deepwater tower. Drawn as
@@ -1651,20 +1652,38 @@ function rigTap(p){
 // Temperature breaks (ocean.json sst_breaks): "lines" run with the warm water on their right; "sides" has, for each point,
 // [cool °F, warm °F, miles between the two readings, compass bearing to the warm side]. Drawn as a red line (warm side)
 // beside a blue one (cool side) on a white edge. Files from before "sides" are plain red lines.
-const PASSES=[["Sabine Pass",29.65,-93.83],["Calcasieu Pass",29.76,-93.345],["Freshwater Bayou",29.535,-92.31],["Southwest Pass at Marsh Island",29.58,-92.04],
- ["Cat Island Pass",29.08,-90.575],["Belle Pass (Fourchon)",29.085,-90.225],["Barataria Pass (Grand Isle)",29.27,-89.95],["Southwest Pass",28.906,-89.429],
- ["South Pass",28.99,-89.14],["Pass a Loutre",29.19,-89.03]];
 const breakAge=t=>{const n=Math.floor((Date.now()-new Date(t))/864e5);return ovDate(t)+(n>=1?` (${n} day${n>1?"s":""} old)`:"")};
+// ---- Words on the map for the water layers: how strong a break is, which day a color line was seen, temperatures. Each layer
+// gives a function that lists its labels, most important first: {at: places it could go (screen px, best first), t: text or a function of
+// the place, c: class, w: width}. None covers a pin, a name, the buttons or another label. ----
+const WORDS={};let WORDS_G=null,wordsT=0,wordsN=0;
+const wordsSoon=()=>{clearTimeout(wordsT);wordsT=setTimeout(wordsDraw,220)};
+function mapWords(k,f){if(f)WORDS[k]=f;else delete WORDS[k];if(!WORDS_G){WORDS_G=L.layerGroup().addTo(MAP);MAP.on("moveend",wordsSoon)}wordsSoon()}
+async function wordsDraw(){const me=++wordsN,all=[];for(const k of["breaks","color","weeds","sst"])if(WORDS[k])all.push(...await WORDS[k]());
+ if(me!==wordsN)return;WORDS_G.clearLayers();if(!all.length)return;const big=document.documentElement.classList.contains("boat")?1.2:1,o=MAP.getContainer().getBoundingClientRect(),
+  used=[...document.querySelectorAll("#map .pin span,#map .nv-lab,#map .mlab span,#map .eddylab b,#mapcard .leaflet-bar,#mapcard .fab,#ovnote,#depthinfo,#main")].map(e=>{const r=e.getBoundingClientRect();return[r.left-o.left,r.top-o.top,r.right-o.left,r.bottom-o.top]}).filter(r=>r[2]>r[0]&&r[3]>r[1]),lines=[];   // temperatures keep off the lines too
+ for(const l of all){const w=l.w*big/2+3,h=12*big,tmp=l.c==="wl-t";if(!tmp&&l.at.length>2)lines.push(...l.at);
+  const p=l.at.find(p=>p.x>w&&p.y>h&&p.x<o.width-w&&p.y<o.height-h&&!used.some(r=>p.x+w>r[0]&&p.x-w<r[2]&&p.y+h>r[1]&&p.y-h<r[3])&&!(tmp&&lines.some(q=>Math.abs(q.x-p.x)<w+4&&Math.abs(q.y-p.y)<h)));if(!p)continue;
+  used.push([p.x-w,p.y-h,p.x+w,p.y+h]);
+  WORDS_G.addLayer(L.marker(MAP.containerPointToLatLng([p.x,p.y]),{interactive:false,keyboard:false,zIndexOffset:-2000,icon:L.divIcon({className:"wlab "+l.c,iconSize:[0,0],html:`<b>${typeof l.t==="function"?l.t(p):l.t}</b>`})}))}}
+// Places along a line for its labels: a list for every "gap" pixels of it on screen, middle first. i: the line's nearest point
+function lineSpots(l,gap){const out=[],s=MAP.getSize();let cur=[],len=0,a=null;
+ l.forEach((p,i)=>{const b=MAP.latLngToContainerPoint(p);if(a){const d=a.distanceTo(b),n=Math.max(1,Math.ceil(d/14));
+   for(let j=1;j<=n;j++){const x=a.x+(b.x-a.x)*j/n,y=a.y+(b.y-a.y)*j/n;if(x<0||y<0||x>s.x||y>s.y)continue;cur.push({x,y,i:j/n<.5?i-1:i});len+=d/n;if(len>=gap){out.push(cur);cur=[];len=0}}}a=b});
+ if(len>gap/2||(!out.length&&len>46))out.push(cur);
+ return out.map(c=>c.map((q,j)=>[Math.abs(j-c.length/2),q]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]))}
 let BreakLine=null;
 function breakOverlay(d){
  const b=d.sst_breaks;if(!b)return{layer:null,note:"no satellite sea temperature from the last 10 days, so none are drawn"};
  const ls=(b.lines||[]).filter(l=>l.length>1);if(!ls.length)return{layer:null,note:`none strong enough to draw on ${ovDate(b.time)}. The water is about the same temperature all over`};
- const R=L.canvas({padding:.5}),sides=(b.sides||[]).length===b.lines.length?b.sides:null,mk=(w,c,off,op)=>new BreakLine(ls,{renderer:R,color:c,weight:w,opacity:op,off,interactive:false});
+ const R=L.canvas({padding:.5}),sides=(b.sides||[]).length===b.lines.length?b.sides:null,mk=(w,c,off,op)=>new BreakLine(ls.map(colorSmooth),{renderer:R,color:c,weight:w,opacity:op,off,interactive:false});
  // a line shifted sideways by "off" screen pixels (+ is right of its direction), whatever the zoom
  BreakLine=BreakLine||L.Polyline.extend({_simplifyPoints(){L.Polyline.prototype._simplifyPoints.call(this);const o=this.options.off;if(!o)return;
   this._parts=this._parts.map(p=>p.map((q,i)=>{const a=p[Math.max(0,i-1)],z=p[Math.min(p.length-1,i+1)],x=z.x-a.x,y=z.y-a.y,n=Math.hypot(x,y)||1;return L.point(q.x-y/n*o,q.y+x/n*o)}))}});
  const g=L.layerGroup(sides?[mk(9,"#fff",0,.9),mk(3,OVCOL.breakcool,-1.5,1),mk(3,OVCOL.breaks,1.5,1)]:[mk(4.5,"#fff",0,.7),mk(2.5,OVCOL.breaks,0,1)]);
  g.brk={time:b.time,lines:b.lines,sides};
+ if(sides){const say=s=>{const d=Math.round(s[1]-s[0]);return`${d<1?"Under 1":d}° break`};
+  g.on("add",()=>mapWords("breaks",()=>b.lines.flatMap((l,n)=>lineSpots(l,330).map(at=>({at,t:p=>say(sides[n][p.i]),c:"wl-b",w:66})))));g.on("remove",()=>mapWords("breaks"))}
  const key=(c,t)=>`<span class="legendline" style="border-color:${c}"></span>${t}`,df=sides?sides.flatMap(s=>s.map(x=>x[1]-x[0])):[],
   lo=Math.max(1,Math.round(Math.min(...df))),hi=Math.max(1,Math.round(Math.max(...df)));
  return{layer:g,note:`${sides?`Temperature breaks: ${key(OVCOL.breaks,"warm side")} ${key(OVCOL.breakcool,"cool side")}, about ${lo<hi?`${lo} to ${hi}`:hi} °F apart`:key(OVCOL.breaks,"temperature breaks")}, ${breakAge(b.time)}. Tap a line for details`};
@@ -1675,10 +1694,8 @@ function breakNear(brk,p,px,toPx){
    d=Math.hypot(a.x+t*x-p.x,a.y+t*y-p.y);if(d<=px&&(!best||d<best.d))best={d,la:l[j-1][0]+t*(l[j][0]-l[j-1][0]),lo:l[j-1][1]+t*(l[j][1]-l[j-1][1]),s:brk.sides&&brk.sides[i][t<.5?j-1:j]};a=z}});
  return best}
 function breakText(h,time){
- const s=h.s,n=PASSES.map(([nm,la,lo])=>({nm,la,lo,d:milesJS(h.la,h.lo,la,lo)})).sort((a,b)=>a.d-b.d)[0],r=Math.PI/180,
-  brg=(Math.atan2((h.lo-n.lo)*Math.cos(h.la*r),h.la-n.la)/r+360)%360,df=s?Math.round(s[1]-s[0]):0;
- return`<b>Temperature break${s?`: ${df<1?"under 1":"about "+df} °F`:""}</b>${s?` Warm side is ${dir8(s[3])}, near ${Math.round(s[1])} °F. Cool side is near ${Math.round(s[0])} °F, ${s[2]} miles across.`:""} ${
-  n.d<3?`Right off ${n.nm}.`:`${Math.round(n.d)} miles ${dir8(brg)} of ${n.nm}.`} Bait gathers along an edge like this and bigger fish hunt it. The line can be a few miles off, so watch your temperature gauge as you cross and look for a color change, a rip or floating weed. Satellite, ${breakAge(time)}.`}
+ const s=h.s,df=s?Math.round(s[1]-s[0]):0;
+ return`<b>Temperature break${s?`: ${df<1?"under 1":"about "+df} °F`:""}</b>${s?` Warm side is ${dir8(s[3])}, near ${Math.round(s[1])} °F. Cool side is near ${Math.round(s[0])} °F, ${s[2]} miles across.`:""} ${passSay(h.la,h.lo)} Bait gathers along an edge like this and bigger fish hunt it. The line can be a few miles off, so watch your temperature gauge as you cross and look for a color change, a rip or floating weed. Satellite, ${breakAge(time)}.`}
 // Adds the break under a tap to the tap's box
 function breakTap(ll){
  const g=OVLAYER.breaks&&OVLAYER.breaks.layer,el=$("depthinfo");if(!g||!g.brk||!DEPTHPIN||!DEPTHPIN.getLatLng().equals(ll))return;
@@ -1868,8 +1885,8 @@ function sshMarks(shapes,marks){
      const kt=s.kt&&s.kt[i],z=Math.round(kt==null?15:Math.max(11,Math.min(22,10+kt*5)));
      add(p,`<svg width="${z}" height="${z}" viewBox="-8 -8 16 16" aria-hidden="true"><path transform="rotate(${Math.round(Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI)})" d="M7 0L-5 -6L-2 0L-5 6Z" fill="${col}" stroke="#fff" stroke-width="1.6"/></svg>`,"eddyarr")}
     at+=d}}
-  const w=s.c?s.mi*MAP.project([s.c[0]+1/69.1,s.c[1]]).distanceTo(px(s.c)):0,at=s.c||s.line[s.line.length>>1];
-  if((s.c?w>=44:s.t==="loop"&&len>=200)&&view.contains(at))add(at,`<b class="${s.t}">${s.t==="loop"?"Loop Current":w>=84?s.t==="warm"?"Warm eddy ↻":"Cold eddy ↺":s.t==="warm"?"Warm":"Cold"}</b>`,"eddylab")}}
+  const w=s.c?s.mi*MAP.project([s.c[0]+1/69.1,s.c[1]]).distanceTo(px(s.c)):0,seen=s.line.filter(p=>MAP.getBounds().pad(-.12).contains(p)),at=s.c||seen[seen.length>>1]||s.line[s.line.length>>1],kt=s.kt?Math.max(...s.kt):0;
+  if((s.c?w>=44:s.t==="loop"&&len>=200)&&view.contains(at))add(at,`<b class="${s.t}">${s.t==="loop"?"Loop Current":w>=84?s.t==="warm"?"Warm eddy ↻":"Cold eddy ↺":s.t==="warm"?"Warm":"Cold"}${kt&&(w>=84||s.t==="loop")?`<small>up to ${kt.toFixed(1)} kt</small>`:""}</b>`,"eddylab")}}
 // The same words for a tap on the map, when the layer is on
 const sshAt=ll=>OVLAYER.ssh&&OVLAYER.ssh.shapes?sshTap(OVLAYER.ssh.shapes,ll.lat,ll.lng):"";
 // ---- Boat launches: OpenStreetMap's public ramps (launches.json) plus the three it lacks ----
@@ -1938,19 +1955,17 @@ function launchOverlay(d){
 // satellite pixels about a mile across: [row, col, length, ...] counted from lat0, lon0. Drawn as tiles, so a phone only paints
 // what's on screen and taps go through to the map, where weedTap adds a line about the nearest mark.
 const WEED_MAX_D=10,WEED_CLEAR=8;   // days an image is worth using; pixels that make a clear mark (fewer: faint)
-// Where boats come out: the measuring points for "24 mi S of Southwest Pass"
-const WEED_PASSES=[["Calcasieu Pass",29.76,-93.34],["Freshwater Bayou",29.53,-92.31],["Cat Island Pass",29.09,-90.58],["Belle Pass",29.09,-90.23],["Barataria Pass",29.27,-89.95],["Southwest Pass",28.91,-89.43],["South Pass",28.99,-89.14]];
 let WEEDMAP=null,WeedLayer=null;
 const weedAge=m=>Math.max(0,Math.floor((Date.now()-new Date(m.time))/864e5));
 function weedRead(m){const[sa,so]=m.step;
  return{...m,list:m.marks.map(r=>{let n=0,s=90,w=180,N=-90,E=-180;const runs=[];
   for(let i=0;i<r.length;i+=3){const la=m.lat0+r[i]*sa,a=m.lon0+(r[i+1]-.5)*so,b=a+r[i+2]*so;n+=r[i+2];runs.push([la,a,b]);s=Math.min(s,la);N=Math.max(N,la);w=Math.min(w,a);E=Math.max(E,b)}
   return{n,clear:n>=WEED_CLEAR,runs,box:[s-sa/2,w,N+sa/2,E],mi:Math.max(1,Math.round(milesJS(s-sa/2,w,N+sa/2,E)))}})}}
-function weedBearing(a,b,c,d){const r=Math.PI/180,y=Math.sin((d-b)*r)*Math.cos(c*r),x=Math.cos(a*r)*Math.sin(c*r)-Math.sin(a*r)*Math.cos(c*r)*Math.cos((d-b)*r);return(Math.atan2(y,x)/r+360)%360}
 const weedDir=g=>["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(g/22.5)%16];
+const weedBearing=(a,b,c,d)=>bearingTo([a,b],[c,d]);
 // The nearest point of any mark (list) to a place, {k, la, lo, d miles}, or null
 function weedNearest(list,la,lo){let o=null;for(const k of list)for(const[a,w,e]of k.runs){const x=Math.max(w,Math.min(e,lo)),d=milesJS(la,lo,a,x);if(!o||d<o.d)o={k,la:a,lo:x,d}}return o}
-function weedFromPass(la,lo){const p=WEED_PASSES.map(x=>({n:x[0],la:x[1],lo:x[2],d:milesJS(x[1],x[2],la,lo)})).sort((a,b)=>a.d-b.d)[0],g=weedBearing(p.la,p.lo,la,lo);
+function weedFromPass(la,lo){const p=passNear(la,lo),g=p.b;
  return{d:p.d,txt:`${Math.round(p.d)} mi ${weedDir(g)} of ${p.n}`,head:`heading ${Math.round(g)}° true`}}
 const weedSeen=(m,la,lo)=>{const r=m.mask[Math.floor(Math.round((la-m.lat0)/m.step[0])/m.mask_n)],c=Math.floor(Math.round((lo-m.lon0)/m.step[1])/m.mask_n);return!!r&&r[c]==="1"};
 const weedWinter=m=>{const k=new Date(m.time).getUTCMonth();return k>9||k<2};
@@ -1960,13 +1975,15 @@ function weedOverlay(g){WEEDMAP=null;
  const m=weedRead(g.map),age=weedAge(m),when=`the 7 days to ${ovDate(m.time)}`;
  if(age>WEED_MAX_D)return{layer:null,note:`the newest satellite image is ${age} days old. Weed has drifted too far since to run to.`};
  WEEDMAP=m;const clear=m.list.filter(k=>k.clear),faint=m.list.length-clear.length;
- const first=clear.flatMap(k=>k.runs.map(([a,w,e])=>weedFromPass(a,(w+e)/2))).sort((a,b)=>a.d-b.d)[0];
+ const first=clear.flatMap(k=>k.runs.map(([a,w,e])=>({...weedFromPass(a,(w+e)/2),la:a,lo:(w+e)/2}))).sort((a,b)=>a.d-b.d)[0];
  const sw=(c,t)=>`<span class="weedkey${c}"></span>${t}`;
  const old=age<1?"":`, ${age} day${age===1?"":"s"} old`;
  const say=!m.list.length?`No weed found in ${when}${old}.`
-  :`${[clear.length&&sw("","weed"),faint&&sw(" faint","faint, may not be weed")].filter(Boolean).join(" ")}. Seen in ${when}${old}. ${first?`Closest clear mark to a pass: ${first.txt}.`:"No clear weedlines, only faint marks."}`;
- return{layer:L.layerGroup([weedTiles(m),L.polyline(m.seen,{color:"#12263a",weight:3,opacity:.5,interactive:false}),L.polyline(m.seen,{color:"#fff",weight:1.4,opacity:.95,dashArray:"4 7",interactive:false})]),
-  note:`${say}${clear.length<5&&weedWinter(m)?" Weed is scarce off Louisiana in winter; most comes April to August.":""} <span class="legendline weedlim"></span>limit of the satellite's look: it can't check muddy water near the coast, or west of ${Math.abs(m.west).toFixed(0)}° W.${m.clear<.5?" Clouds hid much of the Gulf.":""}`}}
+  :`${[clear.length&&sw("","weed"),faint&&sw(" faint","faint, may not be weed")].filter(Boolean).join(" ")}. Seen in ${when}${old}. ${first?`Closest clear mark: ${first.txt}.`:"No clear weedlines, only faint marks."}`;
+ // the closest clear mark carries its distance
+ const words=()=>{if(!first)return[];const q=MAP.latLngToContainerPoint([first.la,first.lo]);return[{at:[{x:q.x,y:q.y-19},{x:q.x,y:q.y+19}],t:first.txt,c:"wl-w",w:first.txt.length*6.6+10}]};
+ return{layer:L.layerGroup([weedTiles(m),L.polyline(m.seen,{color:"#12263a",weight:3,opacity:.5,interactive:false}),L.polyline(m.seen,{color:"#fff",weight:1.4,opacity:.95,dashArray:"4 7",interactive:false})]).on("add",()=>mapWords("weeds",words)).on("remove",()=>mapWords("weeds")),
+  note:`${say}${clear.length<5&&weedWinter(m)?" Scarce in winter; most comes April to August.":""} <span class="legendline weedlim"></span>not checked past here: muddy water near shore, and west of ${Math.abs(m.west).toFixed(0)}° W.${m.clear<.5?" Clouds hid much of the Gulf.":""}`}}
 function weedTiles(m){if(!WeedLayer)WeedLayer=L.GridLayer.extend({createTile(c){
   const N=(window.devicePixelRatio||1)>1.4?512:256,el=document.createElement("canvas");el.width=el.height=N;
   const g=el.getContext("2d"),S=256*2**c.z,X=lo=>(lo+180)/360*S-c.x*256,Y=la=>(1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2*S-c.y*256,m=this.options.map,sa=m.step[0]/2;g.scale(N/256,N/256);
