@@ -1,5 +1,5 @@
 {
- "_": "Hand settings for scripts/marsh_names.py, by USGS GNIS number. earlier: the zoom a well-known water starts at. show_as: the name to write. move: a better place than GNIS gives. drop: left out. add: names missing from GNIS, checked on USGS topo maps. cut: a lake without an outline, as lat, lon, radius in m, that rivers aren't named across. extend: where a river runs on past its NHD line. also: places along a very long lake. keep: names the owner asked for (January 2027) that the size and water rules would leave out. stay: a bayou at a lake's edge, printed there on the USGS topo map.",
+ "_": "Hand settings for scripts/marsh_names.py, by USGS GNIS number. earlier: the zoom a well-known water starts at. show_as: the name to write. move: a better place than GNIS gives. drop: left out. add: names missing from GNIS, checked on USGS topo maps. cut: a lake without an outline, as lat, lon, radius in m, that rivers aren't named across. extend: where a river runs on past its NHD line. also: places along a very long lake. keep: names the owner asked for (January 2027) that the size and water rules would leave out. stay: a bayou at a lake's edge, printed there on the USGS topo map. line: channels drawn along the US Army Corps of Engineers' centre lines (National Channel Framework, November 2026), as lat and lon x 5000 in Google's polyline letters.",
  "earlier": {
   "1627974": 7,
   "560269": 7,
@@ -83,7 +83,7 @@
   "559680": 10,
   "535348": 10,
   "539940": 10,
-  "558242": 10,
+  "558242": 10.5,
   "1628450": 10,
   "539930": 10,
   "532309": 10,
@@ -155,15 +155,76 @@
   "559655": 12.5,
   "553796": 11,
   "556326": 10.8,
-  "553373": 9.8
+  "553373": 9.8,
+  "559311": 10.5,
+  "691567": 11,
+  "691612": 11.5,
+  "1627332": 12,
+  "559654": 11.3,
+  "556228": 10.5,
+  "533262": 11,
+  "556884": 11.5,
+  "556070": 12.5,
+  "554036": 13,
+  "555741": 11,
+  "1627969": 11.5,
+  "2805336": 11.2,
+  "532380": 11,
+  "535178": 11,
+  "553261": 11,
+  "532365": 11,
+  "532366": 11,
+  "539453": 11,
+  "540042": 11.5,
+  "546886": 11.2,
+  "557095": 10.5,
+  "546403": 12,
+  "546402": 12,
+  "534503": 10.5,
+  "532263": 12.5,
+  "536088": 11,
+  "560193": 11,
+  "1627543": 11.5,
+  "532534": 11,
+  "536300": 11.5,
+  "1627308": 12.5,
+  "1627330": 12.5,
+  "560741": 12.5,
+  "539525": 12,
+  "560416": 12.5,
+  "560225": 12.5,
+  "1628332": 12.5,
+  "532912": 12,
+  "534521": 12,
+  "536881": 12,
+  "536122": 11.5,
+  "558239": 13,
+  "536790": 12.5,
+  "546377": 10.5,
+  "560971": 14.5,
+  "533252": 14.5,
+  "533682": 14.5,
+  "1629545": 10,
+  "558143": 11,
+  "535936": 8.7,
+  "542204": 11,
+  "1627951": 12,
+  "1627612": 13,
+  "546396": 13
  },
  "show_as": {
   "553853": "Sister Lake (Caillou Lake)",
   "559665": "Calcasieu Lake (Big Lake)",
-  "1627674": "MRGO (Mississippi River-Gulf Outlet)",
+  "1627674": "MRGO (Gulf Outlet)",
   "538282": "Point au Fer",
   "558729": "Toledo Bend",
-  "560194": "Henderson Lake (Lake Bigeux)"
+  "560194": "Henderson Lake (Lake Bigeux)",
+  "555741": "Cheniere Lake (Pucketts Lake)",
+  "1627969": "Lake Martin (Lake la Pointe)",
+  "2805336": "Grand Bayou Reservoir",
+  "1627419": "Bayou Lacombe",
+  "1627480": "Bayou Liberty",
+  "558177": "Breton Island"
  },
  "move": {
   "559799": [
@@ -177,13 +238,48 @@
   "559655": [
    30.002,
    -90.085
+  ],
+  "560397": [
+   29.91,
+   -88.828
+  ],
+  "558177": [
+   29.488,
+   -89.172
+  ],
+  "558242": [
+   29.056,
+   -90.711
+  ],
+  "542204": [
+   29.05,
+   -90.825
+  ],
+  "1627951": [
+   29.532,
+   -91.532
+  ],
+  "1627612": [
+   29.638,
+   -91.634
   ]
  },
  "drop": {
   "558730": "Gulf: the page writes its own",
   "553864": "Caminada Pass: GNIS puts it at the river's mouth, 45 miles from Grand Isle",
   "559797": "Atchafalaya Basin Main Channel: this is the Atchafalaya River",
-  "553810": "Brushy Lake: the same oxbow as Lake Bruin"
+  "553810": "Brushy Lake: the same oxbow as Lake Bruin",
+  "558131": "Bayou Cutler: NHD gives this name to 20 miles of the Barataria Waterway",
+  "536855": "Main Pass: NHD's second one is Baptiste Collette Bayou",
+  "536345": "Latanier Bayou: its path ran along the Intracoastal Waterway",
+  "535348": "Grand Terre Islands: Isle Grande Terre is the same island",
+  "556724": "Larto Lake: listed twice",
+  "556489": "Yucatan Lake: listed twice",
+  "668416": "Chotard Lake: listed twice",
+  "689108": "Pascagoula Channel: listed twice",
+  "1343641": "Pass Channel: listed twice",
+  "1627616": "Lake Martin: listed 9 miles from the lake, which USGS calls Lake la Pointe",
+  "537999": "Pass La Graisse: listed three times in West Bay"
  },
  "add": [
   {
@@ -220,6 +316,27 @@
    "la": 32.5138,
    "lo": -91.4896,
    "z": 10.8
+  },
+  {
+   "n": "Sibley Lake",
+   "c": "Reservoir",
+   "la": 31.7555,
+   "lo": -93.1265,
+   "z": 11
+  },
+  {
+   "n": "Yellow Cotton Bay",
+   "c": "Bay",
+   "la": 29.287,
+   "lo": -89.419,
+   "z": 11.5
+  },
+  {
+   "n": "Bay Pomme d'Or",
+   "c": "Bay",
+   "la": 29.329,
+   "lo": -89.555,
+   "z": 11.5
   }
  ],
  "cut": [
@@ -227,6 +344,21 @@
    31.2,
    -93.355,
    5500
+  ],
+  [
+   31.757,
+   -93.13,
+   2400
+  ],
+  [
+   32.868,
+   -91.945,
+   1500
+  ],
+  [
+   32.003,
+   -93.25,
+   2600
   ]
  ],
  "extend": {
@@ -278,5 +410,12 @@
  ],
  "stay": [
   535943
- ]
+ ],
+ "line": {
+  "535936": "wg`HfexZWqCHkAKeAR}ASgBHw@l@wAjAeBfDoBpCsAf@g@jB}E|GuRJi@Eg^G]QUcFgCg@yBAqB{@aAQEk@DWCuB}@kD]a@a@Ms@Hm@rAiCl@iC^eCbEuIJqASiFnC}HLk@h@e^fAiNCs@Qa@WYcDmAkTeNg@g@Mi@MoOmBqOOo@m@iAw@}@wUgS??AA??CA??CC??EA??CA??CA??EA??CA??E???A?A???????CAn@ROICA??CA??EA??CA??E???C?????EA]AQEc@[]w@SiAOoFOkAaBwCy@_Ag@Wk@CoBb@_Ad@[BiBc@wAHYA[Ou@s@]K[AwG|AaJ`C {rcHpdnZuFuAi@_@]m@Kq@k@wNq@gG?Q?K?C@C?CFc@d@aAw@~BOq@[gCEIECA?AA??_@?j@@G[eH_Vg@sA{BuFoNo[kJmTMm@Aq@d@kI wndHnfr[Ms@@yA]_AE_@IukA@a\\Om@y@aAoFoEsBqC?]Pa@r@YTQxC}E^e@tD{BXCh@RR?vAo@d@s@`B}DRWh@YtC]`@QxJyKzF}EPUH]?uHMsBhBym@k@mB@eBGo@mKgf@McAG_EnAoGR}BFuC~CyHzHi_@rHq_ARa@rDyDjBm@\\[NaBf@uAbAaK^e@bDwBPWdEiP|@eCv@{CvAyGE]e@cAWaAUuDeOcq@yAqNBwWLk@tAsCPQtCYfDgAnBWZQ~EiLFc@?sHa@oDv@aEFi@Nc[JUv@q@PYh@yAFaATm@fAcAZaAj@e@n@y@lBaBT]bL{\\LSb@WNYvBoJlAuJJyDVmEAg@i@gEUeAC}AMk@m@gAEeBy@{DS[sAw@y@yA{BkCGOG_Ax@{EEwCOkADcAJe@nA_BxAcAjAm@zDwAJW?c@GWYc@AK eehHrvyZwAlDGt@Dt@zG~U^p@l@`@l@JbU`@dLwB`@BrBx@dAFfAIj@FZAnCu@fAGhA`@rACx@RvEn@TJ|BrBRFZ@dAQ|@eAf@YpHcAtCgBXCfD@~A[RW~@yDtBuCrCkB\\Oj@GbCDd@L|A~@v@ZbCNXEnBq@h@CdDFfCw@d@[n@o@rAyBlAw@|@cBTcAb@a@d@YVG~BKnAFdB[z@k@bAeA`Am@|BkC`@SzHYnAFhAd@n@L~CGpAK~DJt@^b@v@Hl@DdD",
+  "1629545": "}laHtgoZOq@BMd@Ih@o@~BqAjD_Df@Y\\Mf@G^?p@RdA`Al@XtAPfAMb@Yj@}@TSz^{Qb@OhBSrDqBjAUj@AhBo@`B{@dBuAh@WhQcB|Kw@hKL|AClAU~CmA^UX[",
+  "558143": "mmaHhgoZ]Oq@EYIYSUa@U}@Ky@KyEGs@Us@_BkCy@{@k@Qg@@mBf@ }laHtgoZOq@BMd@Kh@m@bCsAlDcDv@]z@Mf@Fd@RpAfA`@Nt@Jv@?b@GXM",
+  "532309": "sm~GjagZjDvAl@HjPuApBFd@FvAn@z@l@hBl@`D|AZl@j@xCNTZR",
+  "546396": "{mbHrkq[xK?rIaA"
+ }
 }

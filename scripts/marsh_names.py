@@ -18,6 +18,8 @@ How a name gets its place:
   or the way the water runs at its point). The page turns the name to follow it.
 - A river's line stops where it runs into a named lake, so a reservoir keeps its own name.
 - A bayou whose banks have gone and that NHD has no line for stays at its GNIS point, as on the USGS topo maps.
+- The Intracoastal Waterway and other dredged channels NHD doesn't name, or names wrongly, follow the US Army Corps of
+  Engineers' own centre lines (National Channel Framework), kept in marsh_names_known.json ("line").
 - A name with no water left at its place is dropped. "(historical)" names and the words in BAD are never used.
 Size sets the zoom a name starts at; marsh_names_known.json beside this file sets it for the waters anglers use most, and
 holds the few names added or changed by hand.
@@ -121,7 +123,7 @@ def water_grid(cache, w1, la10):
                 for a in range(a0, a1 + 1):
                     for b in range(b0, b1 + 1):
                         if f"{a}/{b}" in have:
-                            m[(b - b0) * 512:(b - b0 + 1) * 512, (a - a0) * 512:(a - a0 + 1) * 512] = np.asarray(Image.open(f"{HERE}/marsh/{TILE_Z}/{a}/{b}.png")) + 1
+                            m[(b - b0) * 512:(b - b0 + 1) * 512, (a - a0) * 512:(a - a0 + 1) * 512] = np.asarray(Image.open(f"{HERE}/marsh/{TILE_Z}/{a}/{b}.webp").convert("L")) / 30 + 1.5
                 kind = np.zeros((B, B), np.uint8)
                 reproject(m, kind, src_transform=from_origin(-E + a0 * s, E - b0 * s, s / 512, s / 512), src_crs="EPSG:3857", **to)
                 # the 1 m water, as a share of each 10 m square
@@ -193,15 +195,16 @@ def body_in(G, poly):
     return l + (cc[i] + .5) * m, t - (rr[i] + .5) * m, float(d.max()), float(w.sum()) * m * m
 
 
-def body_near(G, x, y, snap=400):
-    """No outline: the widest water close to the point. Stays close, so a small bay isn't moved out to the sound it opens on."""
+def body_near(G, x, y, snap=400, stay=False):
+    """No outline: the widest water close to the point. Stays close, so a small bay isn't moved out to the sound it opens on;
+    with stay, never further than snap."""
     for step, R in ((1, 2500), (5, 9000), (20, 40000)):
         w, l, t, m = G.water(x - R, y - R, x + R, y + R, step)
         d = edt_open(w, m)
         r, c = int((t - y) // m), int((x - l) // m)
         yy, xx = np.ogrid[:w.shape[0], :w.shape[1]]
         away = np.hypot(yy - r, xx - c) * m
-        reach = max(snap, .6 * d[r, c])
+        reach = snap if stay else max(snap, .6 * d[r, c])
         here = np.where(away <= reach, d, 0)
         if here.max() <= 0:
             return None
@@ -271,7 +274,7 @@ def width_along(G, ln):
     return float(np.median(ws)), wet / n
 
 
-def trace(G, a, b):
+def trace(G, a, b, bend=1.65):
     """A path through the water from a channel's mouth to its source"""
     from skimage.graph import route_through_array
     L = math.dist(a, b)
@@ -289,12 +292,12 @@ def trace(G, a, b):
     p = np.array(p)
     dry = (v[p[:, 0], p[:, 1]] == 0).mean()
     ln = LineString(np.column_stack((l + (p[:, 1] + .5) * m, t - (p[:, 0] + .5) * m)))
-    return ln if dry <= .12 and ln.length <= 3 * L else None
+    return ln if dry <= .12 and ln.length <= bend * L else None      # longer: it went round by some other canal or bay
 
 
 def axis(G, x, y):
     """The way the water runs at a point: the longest straight run through it -> (line, width) or None"""
-    b = body_near(G, x, y, 150) or body_near(G, x, y, 350)
+    b = body_near(G, x, y, 150, True) or body_near(G, x, y, 350, True)   # a pass stays between its islands, not out at sea
     if not b:
         return None
     x, y, rad, _ = b
@@ -375,7 +378,7 @@ def lakes(G, N, H, K):
 def reach(G, pts):
     """A river NHD stops short of: a path through the water between places given by hand"""
     xs, ys = transform("EPSG:4326", "EPSG:5070", [p[1] for p in pts], [p[0] for p in pts])
-    q = [trace(G, a, b) for a, b in zip(zip(xs, ys), list(zip(xs, ys))[1:])]
+    q = [trace(G, a, b, 3) for a, b in zip(zip(xs, ys), list(zip(xs, ys))[1:])]
     assert all(q), "no water path"
     return LineString([c for l in q for c in l.coords])
 
@@ -460,6 +463,21 @@ def code(xy):
     return letters(o)
 
 
+def unletters(t):
+    """letters() read back -> [(lat, lon), ...]"""
+    o, i, v = [], 0, [0, 0]
+    while i < len(t):
+        for k in (0, 1):
+            r = s = 0
+            while True:
+                c = ord(t[i]) - 63; i += 1; r |= (c & 31) << s; s += 5
+                if c < 32:
+                    break
+            v[k] += ~(r >> 1) if r & 1 else r >> 1
+        o.append((v[0] / Q, v[1] / Q))
+    return o
+
+
 def main():
     cache, w1, la10 = sys.argv[1:4]
     os.makedirs(cache, exist_ok=True)
@@ -484,6 +502,11 @@ def main():
             N.append(dict(id=i, n=h["name"], c="Lake" if h["poly"] and not h["line"] else "Stream", st="", la=la, lo=lo, sla=0, slo=0, co=""))
     N += [dict(id=-1 - i, n=a["n"], c=a["c"], st="LA", la=a["la"], lo=a["lo"], sla=0, slo=0, co="", z=a.get("z", 0)) for i, a in enumerate(add)]
     extend, also = {int(k): v for k, v in K["extend"].items()}, {int(k): v for k, v in K["also"].items()}
+    lines = {}                                                 # channels drawn from the Corps of Engineers' centre lines
+    for k, v in K["line"].items():
+        ll = [unletters(t) for t in v.split(" ")]
+        lines[int(k)] = [LineString(np.column_stack(transform("EPSG:4326", "EPSG:5070", [b for _, b in l], [a for a, _ in l]))) for l in ll]
+    dug = shapely.union_all([l for v in lines.values() for l in v]).buffer(120)
     big = lakes(G, N, H, K)
     tree = shapely.STRtree(big)
     why, out, seen = collections.Counter(), [], set()
@@ -504,6 +527,11 @@ def main():
             why["historical"] += 1; continue
         if BAD.search(f["n"]):
             why["offensive"] += 1; print("  left off:", f["id"], f["n"], f["c"], f["co"]); continue
+        if f["id"] in lines:
+            o = dict(id=f["id"], n=show.get(f["id"], f["n"]), c="Canal", co=f["co"], la=f["la"], lo=f["lo"], k=1, how="Corps of Engineers line")
+            w, L = width_along(G, max(lines[f["id"]], key=lambda l: l.length))[0], sum(l.length for l in lines[f["id"]])
+            o.update(w=w, L=L, s=known.get(f["id"], max(8.6, channel_zoom(L, w))), xy=[list(l.coords) for l in lines[f["id"]]])
+            out.append(o); continue
         if f["c"] == "Swamp" and not h["poly"]:
             why["a swamp with no water mapped"] += 1; continue
         c = coast(f["la"], f["lo"])
@@ -556,12 +584,14 @@ def main():
                 else:
                     if f["sla"]:
                         (sx,), (sy,) = transform("EPSG:4269", "EPSG:5070", [f["slo"]], [f["sla"]])
-                        q = trace(G, (x, y), (sx, sy))
+                        q = trace(G, (x, y), (sx, sy), 1.65 if c else 3)
                         if q:
                             ls = [q]; o["how"] = "traced"
                             w, wet = width_along(G, q)
                     if not ls and (q := axis(G, x, y)):
                         ls, w = [q[0]], q[1]; o["how"] = "axis"
+                        if not CHARTED.search(f["n"]) and dug.contains(Point(x, y)):
+                            why["only its mouth, on a big canal"] += 1; print("  mouth on a canal:", f["id"], f["n"], f["co"]); continue
                 if ls:
                     L = sum(p.length for p in ls)
                     s = channel_zoom(L, w)
@@ -596,6 +626,10 @@ def main():
                     if not b and G.at([(x, y)], G.k)[0] == 3:      # a lake under swamp trees: trust the outline
                         p = shapely.maximum_inscribed_circle(max(shapely.get_parts(u), key=lambda p: p.area)).coords[0]
                         b = (p[0], p[1], 10, u.area / 4)
+                elif f["c"] == "Bar":            # a reef or shoal is where the list says, not in the deep water beside it
+                    b = (x, y, 0, 0) if G.water(x - 300, y - 300, x + 300, y + 300)[0].any() else None; o["how"] = "reef"
+                elif not c and f["c"] == "Lake" and f["id"] not in known and len(tree.query(Point(x, y), "intersects")):
+                    why["lake now under a reservoir"] += 1; print("  drowned:", f["id"], f["n"], f["co"]); continue
                 else:
                     b = body_near(G, x, y); o["how"] = "near the point"
                     if b and b[2] < 12:
@@ -609,7 +643,7 @@ def main():
                 if o["how"] == "near the point":
                     s = max(s, 11.5 if c else 12.5)
                 if f["c"] == "Bar":
-                    s = max(s, 13)
+                    s = 13                       # no size to go by
                 got = dict(k=0, xy=[[(b[0], b[1])]], s=s + (0 if c else .6), r=b[2])
                 if f["id"] in also:          # a very long lake: its name again further along
                     got["xy"] = [[q] for q in zip(*transform("EPSG:4326", "EPSG:5070", [q[1] for q in also[f["id"]]], [q[0] for q in also[f["id"]]]))]
@@ -652,7 +686,10 @@ def main():
             by[norm(o["n"])].append(o); keep.append(o)
     towns = re.findall(r'\["([^"]+)",([\d.]+),(-[\d.]+)\]', open(HERE + "/scoring.js").read().split("const TOWNS=")[1].split("];")[0])
     towns = {t[0]: (float(t[1]), float(t[2])) for t in towns}
-    keep = [o for o in keep if not (o["n"] in towns and math.dist(towns[o["n"]], (o["la"], o["lo"])) < .1)]
+    for o in keep:      # an island the town already names is left to the town; a lake (Lake Charles, Lake Arthur) shows further in
+        if o["n"] in towns and math.dist(towns[o["n"]], (o["la"], o["lo"])) < .1:
+            o["s"] = max(o["s"], 11) if o["k"] == 0 else 99
+    keep = sorted((o for o in keep if o["s"] < 99), key=lambda o: o["s"])
     for o in keep:
         o["s"] = min(15.9, max(6, o["s"]))
     size = lambda o: round(o["w"] / 10) * 10 if o["k"] == 1 and o["w"] >= 50 else round(o["r"] / 50) * 50 if o["k"] == 0 and o.get("r", 0) >= 150 else 0
