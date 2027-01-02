@@ -45,7 +45,7 @@ is(A.rigMarks([[28.9, -90.1, "", null, "X", 2000, 0], [28.9, -90.1002, "", null,
 const ch = JSON.parse(read("chartrigs.json"));
 is(ch.rigs.length > 2000 && ch.rigs.every(r => r[0] > 28.8 && r[0] < 30.5 && r[1] > -94 && r[1] < -88.7 && /^[NX]$/.test(r[2])), true, "chartrigs.json rows");
 // The course from a pass: only out past it
-is(A.passRun(28.9593, -90.0189), " 15 mi from Belle Pass (Fourchon), course 125° true.", "course from the pass");
+is(A.passRun(28.9593, -90.0189), " 15 mi from Belle Pass, course 125° true.", "course from the pass");
 is([A.passRun(29.5, -89.9), A.passRun(30.2, -90.1)], ["", ""], "none in the bays");
 // A launch badge under a score pin hangs below it
 const pins = [[82, 64, 118, 102], [38, 100, 162, 126]];

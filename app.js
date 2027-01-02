@@ -1637,7 +1637,7 @@ function rigRun(la,lo){
    return`${Math.round(milesJS(la,lo,t.lat,t.lon))} mi ${["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round((b+360)/22.5)%16]} of ${t.n}`},
   ports=TOWNS.filter(t=>RIG_PORTS.includes(t.n)),near=ports.reduce((a,t)=>milesJS(la,lo,t.lat,t.lon)<milesJS(la,lo,a.lat,a.lon)?t:a),h=homeTown();
  return at(near)+(h&&h!==near&&ports.includes(h)?`, ${at(h)}`:"")}
-// The course from the nearest pass, for places out past it: "14 mi from Belle Pass (Fourchon), course 152° true"
+// The course from the nearest pass, for places out past it: "14 mi from Belle Pass, course 152° true"
 function passRun(la,lo){const p=PASSES.map(p=>({p,mi:milesJS(la,lo,p[1],p[2])})).sort((a,b)=>a.mi-b.mi)[0];
  return p.mi>=2&&p.p[1]-la>p.mi/230?` ${Math.round(p.mi)} mi from ${p.p[0]}, course ${Math.round(bearingTo([p.p[1],p.p[2]],[la,lo]))}° true.`:""}
 // Filled in after a rig's or reef's card shows: the depth there if its list has none, and the nearest public launch
