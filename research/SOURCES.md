@@ -72,7 +72,8 @@ Status: **used** = in the model now; **checked** = read or tested, not used (rea
 | CPRA layer 4, `CULTCH_TYP` | checked | UNKNOWN for 382 of 454 cultch plants; no survey or planting year, so the map doesn't show a type for those. |
 | Louisiana R.S. 56:424 (legis.la.gov, d=105292) | used (map text) | Oyster rules in the reef tap text: the recreational sack limit, and private leases being off limits without permission. |
 | OpenStreetMap boat ramps, checked Jan 1 2027 | used | 442 slipways mapped, about 355 shown; no parking tags, 21 fee tags. "Mardi Gras Pass" is a channel, and two are seaplane taxiways: left out. |
-| NHC forecast archive (nhc.noaa.gov/gis), Hurricane Ida advisories 9 and 10 (2021) | used (testing only) | Real storm files to test the Tropical storms layer. Public domain. |
+| NHC forecast archive (nhc.noaa.gov/gis), Hurricane Ida advisories 9 and 10 (2021), with its wind-radii and arrival-time files for advisory 9 | used (testing only) | Real storm files to test the Tropical storms layer. Public domain. |
+| NHC forecast wind radii and "earliest reasonable arrival time" of 39 mph winds (NHC_tropical_weather map service, layers 16 and 19 and the same for each storm slot) | used since Jan 2027 | How far a storm's 39 and 74 mph winds are forecast to reach, and the earliest they could reach the Louisiana coast (NHC: no more than a 1-in-10 chance of arriving sooner). Map and key only; no effect on scores. Public domain, no key. Checked against Ida's archive; the live `arrival_time` text couldn't be seen with no storm active, so a time that can't be read is left out. |
 
 ## Depth and habitat layers (checked Dec 21 2026; map only, none of these feed the scores)
 

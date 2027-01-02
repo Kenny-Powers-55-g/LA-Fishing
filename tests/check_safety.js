@@ -5,7 +5,7 @@ const load = require("../scripts/scoring");
 let bad = 0;
 const fail = m => { bad++; console.error("FAIL: " + m); };
 const storage = new Map([["boat", "small"]]);
-const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "radarParse", "radarPick", "radarGrid", "radarXY", "radarNearest", "radarStep", "radarSay", "confLabel", "waterAccess", "goNoGo", "fcHours", "windLevel", "windIdx", "windRef", "windDayI", "windNowI", "ctKeyStart"], { storage });
+const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "radarParse", "radarPick","radarFine","RADAR_BAND","windNext","windBlend","tropReach", "radarGrid", "radarXY", "radarNearest", "radarStep", "radarSay", "confLabel", "waterAccess", "goNoGo", "fcHours", "windLevel", "windIdx", "windRef", "windDayI", "windNowI", "ctKeyStart"], { storage });
 
 // fogLevel: only a quarter mile or less counts, and it caps at caution
 if (api.fogLevel(2, 0.2) !== 1) fail("dense fog should make go into caution");
@@ -164,6 +164,41 @@ if (api.radarStep(19) || api.radarStep(40)[2] !== "Heavy" || api.radarStep(54)[2
   has(say({ heavy: at(30), was: at(22) }), /No rain.*farther than 30 minutes ago/, "storm moving off");
   if (/ago/.test(say({ heavy: at(22) }))) fail("no earlier picture, no claim about which way the storm moves");
   for (const g of [say({}, 30), api.radarSay(null)]) if (/No rain/.test(g)) fail("old or missing radar must not read as no rain: " + g);
+}
+
+// Radar drawn finer than its cells: no strength is ever drawn smaller than its cells, and dry cells stay dry away from rain
+{
+  const w = 12, h = 12, n = 6, d = new Uint8Array(w * h), ink = Uint32Array.from([0, 1, 2, 3, 4, 5]), area = (o, k) => o.reduce((a, v) => a + (v >= k), 0) / n / n;
+  d[5 * w + 5] = 52;                                                  // one storm cell alone
+  let o = api.radarFine({ w, h }, d, n, ink);
+  if (area(o, 4) < 1) fail("a lone storm cell shrank when smoothed: " + area(o, 4));
+  if (o[0] || o[o.length - 1] || o[(5 * n + 3) * w * n + 9 * n]) fail("smoothing must not put rain in dry cells");
+  for (let y = 2; y < 9; y++) for (let x = 2; x < 9 - (y % 3); x++) d[y * w + x] = x > 3 && y > 3 ? 56 : 42;
+  o = api.radarFine({ w, h }, d, n, ink);
+  for (const k of [3, 5]) { const cells = d.reduce((a, v) => a + (api.RADAR_BAND[v] >= k), 0); if (area(o, k) < cells) fail(`step ${k} drawn smaller than its ${cells} cells: ${area(o, k)}`); }
+  for (let i = 0; i < d.length; i++) if (d[i] >= 50 && o[((i / w | 0) * n + 3) * w * n + (i % w) * n + 3] < api.RADAR_BAND[d[i]]) fail("the middle of a storm cell must keep its color");
+  const end = Date.UTC(2027, 0, 1, 18), ts = Array.from({ length: 60 }, (_, i) => end - (59 - i) * 120e3);
+  if (api.radarPick(ts, 5).length !== 13) fail("the fast loop should be 13 pictures: " + api.radarPick(ts, 5).length);
+}
+// Wind layer: what changes next (worse counts at once, better only if it lasts), and arrows only near a forecast
+{
+  const d = [140, 140, 140, 140, 350, 140, 340, 345, 350, 0], w = d.map(() => 12);
+  const a = api.windNext(d, w, [2, 2, 1, 2, 2, 2, 2, 2, 2, 2], 0), b = api.windNext(d, w, [0, 2, 0, 0, 1, 1, 1, 1, 1, 1], 0);
+  if (a.turn !== 6 || a.lv !== 2) fail("wind shift or first rougher hour missed: " + JSON.stringify(a));
+  if (b.lv !== 4) fail("one better hour isn't the wind easing: " + b.lv);
+  if (api.windNext(d, w, [2, null, null], 0).lv !== null) fail("an unknown hour is not a change for the better or worse");
+  const pts = [[29, -90, 10, 350], [29.3, -90, 20, 10]], m = api.windBlend(pts, 29.15, -90);
+  if (!m || m.w < 10 || m.w > 20 || Math.min(m.d, 360 - m.d) > 3) fail("blended wind is off: " + JSON.stringify(m));
+  if (api.windBlend(pts, 28, -90)) fail("no arrow 69 miles from any forecast");
+  if (api.windBlend([[29, -90, 10, 0], [29.1, -90, 10, 180]], 29.05, -90)) fail("forecasts that disagree must not blend into an arrow");
+}
+// Hurricane wind reach: NHC's four distances, in the right quarters, moving with the storm
+{
+  const s = { points: [[25, -86, 0], [27, -88, 12]], winds: [[0, [120, 60, 60, 60], null], [12, [120, 60, 60, 60], [30, 30, 30, 30]]] };
+  const r = api.tropReach(s, 1), top = Math.max(...r[0].map(p => p[0])), low = Math.min(...r[0].map(p => p[0]));
+  if (Math.abs(top - 27) > .01 || Math.abs(low - 24) > .01) fail(`wind reach of 120 and 60 nautical miles drawn wrong: ${top} ${low}`);
+  if (Math.abs(Math.max(...r[r.length - 1].map(p => p[0])) - 29) > .01 || api.tropReach(s, 2).length !== 1) fail("the last forecast's wind reach is missing");
+  if (api.tropReach({ points: [[25, -86, 0]] }, 1).length) fail("a storm file without wind reach must still draw");
 }
 
 if (bad) { console.error(`${bad} safety check(s) failed`); process.exit(1); }

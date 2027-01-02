@@ -1523,6 +1523,32 @@ class Tropical(unittest.TestCase):
         self.assertEqual(short["level"], "watch")
         self.assertEqual(t["storms"][0]["missing"], ["ww"])
 
+    def test_wind_reach_and_arrival(self):
+        # Ida, advisory 9: NHC's forecast radii and earliest-reasonable-arrival lines (cut down to where they pass the coast)
+        q = lambda kt, tau, *v: {"geometry": None, "properties": dict(radii=kt, tau=tau, **dict(zip(("ne", "se", "sw", "nw"), v)))}
+        ln = lambda when, *c: {"geometry": {"type": "LineString", "coordinates": [list(x) for x in c]}, "properties": when}
+        def ida(lid, fs):
+            if lid == 6:
+                fs[0]["properties"].update(advdate="1000 AM CDT Sat Aug 28 2021")
+            if lid == 16:
+                return [q(34, 12, 120, 100, 70, 100), q(64, 12, 20, 20, 15, 20), q(34, 0, 110, 100, 60, 100), q(50, 0, 50, 40, 20, 30),
+                        q(34, 96, 0, 0, 0, 0)]
+            if lid == 19:
+                return [ln({"arrival_time": "Sat 8 pm"}, (-91.0, 27.2), (-89.83, 27.74), (-88.6, 28.9)),
+                        ln({"arrival_time": None, "popupinfo": "<table><tr><td>Sun 2 am</td></tr></table>"}, (-92.3, 28.2), (-90.9, 28.87), (-89.0, 29.7)),
+                        ln({"arrival_time": "Sun 8 am"}, (-93.5, 29.5), (-91.14, 30.25)), ln({"arrival_time": ""}, (-90, 29), (-91, 29))]
+            return fs
+        st = self._with(ida)[1]["storms"][0]
+        self.assertEqual(st["winds"], [[0, [110, 100, 60, 100], None], [12, [120, 100, 70, 100], [20, 20, 15, 20]]])
+        self.assertEqual(st["coast_wind"], "2021-08-29T01:00:00+00:00")           # 8 PM CDT: before the coast, never after
+        t = self._with(lambda lid, fs: None if lid in (16, 19) else fs)[1]["storms"][0]
+        self.assertEqual((t["winds"], t["coast_wind"], t["missing"]), ([], None, ["winds"]))
+        trop = sys.modules["oc_ingest.tropical"]
+        adv = ingest.parse_iso("2021-08-31T02:00:00Z")                              # 9 PM CDT, Aug 30
+        self.assertEqual(trop._arrival_time({"arrival_time": "Mon 8 pm"}, adv, "CDT").isoformat(), "2021-08-31T01:00:00+00:00")
+        self.assertEqual(trop._arrival_time({"arrival_time": "Wed 12 am"}, adv, "CDT").isoformat(), "2021-09-01T05:00:00+00:00")
+        self.assertIsNone(trop._arrival_time({"arrival_time": "soon"}, adv, "CDT"))
+
     def test_areas_being_watched(self):
         box = lambda w, s, **p: {"geometry": {"type": "Polygon", "coordinates": [[[w, s], [w + 2, s], [w + 2, s + 2], [w, s + 2], [w, s]]]},
                                  "properties": {"basin": "Atlantic", **p}}
