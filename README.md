@@ -297,7 +297,11 @@ Tests: `node tests/check_count.js`.
   [LA-Fishing-depth](https://github.com/Kenny-Powers-55-g/LA-Fishing-depth), so this one stays small; its Pages site
   is `/LA-Fishing-depth/` on this site's address, so the page can read the pixels. Each pixel holds the depth in
   tenths of a foot below MLLW and the survey it came from (`sources.json`): a measured survey wins, then a newer
-  CoNED survey, then a model estimate (hatched on the map). The page colours the tiles itself; a tap inside the box
+  CoNED survey, then a model estimate (striped on the map). The page colours the tiles itself (`drawDepth` in app.js):
+  a quick pass, then a sharp one that blends depths between pixels, draws a line at each colour step, adds light from
+  the north-west, and joins coarse survey squares by an even slope (`depthSoft`). `depthNumbers` picks the numbers;
+  they're drawn on one canvas that keeps clear of names and pins. "Shallow" in the key (kept in `la-fish-shallow`)
+  paints water under 1-6 ft orange, and a tap also names deeper surveyed water within a quarter mile. A tap inside the box
   reads the depth, survey and year from them instead of asking NCEI. `scripts/screens.js` and
   `tests/check_depth.js` use a clone beside this one (`../la-fishing-depth`) or `DEPTH=dir`.
 - **Search pages**: every hour `scripts/pages.js` writes a page per spot (`spots/<id>.html`) and per fish

@@ -118,14 +118,20 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 .legendline{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin:0 4px 0 8px}
 .grasskey{display:inline-block;width:18px;height:11px;vertical-align:-1px;margin:0 4px 0 8px;border:1.5px solid #0f4a2a;border-radius:2px;background:repeating-linear-gradient(90deg,#c9f24b 0 3px,#0f4a2a 3px 4px)}
 .dsws{display:inline-flex;vertical-align:middle;margin:0 4px}
-.dsc{display:inline-flex;flex-direction:column;align-items:flex-end;width:17px}
-.dsw{display:block;width:17px;height:8px}
-.dsc i{font-style:normal;font-size:9px;line-height:1.2;margin-right:-3px;color:var(--mu)}
+.dsws{position:relative;display:flex;max-width:320px;margin:0 0 3px}
+.dsc{flex:1;position:relative;padding-bottom:17px}
+.dsw{display:block;height:10px}.dft+.dsc .dsw{border-radius:5px 0 0 5px}.dsc:last-child .dsw{border-radius:0 5px 5px 0}
+.dsc i{position:absolute;right:0;bottom:0;transform:translateX(50%);font-style:normal;font-size:12px;line-height:16px;font-variant-numeric:tabular-nums;color:var(--tx)}.dsc:last-child i{transform:none}.dft{position:absolute;left:0;bottom:0;font-style:normal;font-size:12px;line-height:16px;color:var(--mu)}
 /* depth layer: shade at low tide or right now (a segmented switch, like the wind units) */
-.dmode{display:flex;width:max-content;border-radius:10px;background:var(--fill);padding:2px;margin:0 0 6px}
-.dmode button{min-height:32px;padding:0 12px;border:0;background:transparent;color:var(--tx);font:600 var(--fs-caption) var(--sys,system-ui);border-radius:8px;cursor:pointer}
+.dtop{display:flex;gap:6px;margin:0 0 6px}
+.dmode{display:flex;border-radius:10px;background:var(--fill);padding:2px}
+.dmin{min-height:44px;min-width:0;padding:0 22px 0 7px!important;background-position:right 5px center!important;border:1px solid var(--hair);border-radius:10px;background:var(--fill);color:var(--tx);font:600 var(--fs-caption) var(--sys,system-ui);cursor:pointer}
+.dmin.on{background:#f2784c;border-color:#f2784c;color:#2a0d02}
+.dwhy{min-height:44px;margin:-6px 0 -8px;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+#depthinfo .dwarn,#depthinfo .dnear{display:block;margin-bottom:2px}#depthinfo .dwarn{color:#ffb08f}#depthinfo .dnear{color:var(--con-ink)}
+.dmode button{min-height:40px;padding:0 11px;white-space:nowrap;border:0;background:transparent;color:var(--tx);font:600 var(--fs-caption) var(--sys,system-ui);border-radius:8px;cursor:pointer}
 .dln{display:block;margin:2px 0}
-.dcap{display:inline-block}
+.dcap{display:inline-block}.dcap:first-letter{text-transform:uppercase}
 .dhat{display:inline-block;width:17px;height:10px;margin-right:5px;vertical-align:-1px;border-radius:2px;background:repeating-linear-gradient(135deg,#1f4a74 0 1.5px,#58afe0 1.5px 5px)}
 .dzoom{min-height:32px;margin-left:6px;padding:0 12px;border:0;border-radius:8px;background:var(--ac);color:var(--onac);font:600 var(--fs-caption) var(--sys,system-ui);cursor:pointer}
 .depth-on.base-marsh .mlab.ml-w span{color:#fff;text-shadow:0 0 3px #0b2c50,0 0 3px #0b2c50,0 0 5px #0b2c50}   /* readable on every depth colour */
@@ -358,8 +364,9 @@ html.boat .wlab b{font-size:15px}html.boat .wlab.wl-t b{font-size:17px}
 body:not(.mapfull) #mapcard .legend .chlmore{display:none}
  body:not(.mapfull) #mapcard .legend .dlong{display:none}                                     /* and short */
  body:not(.mapfull) #mapcard .legend .dln{display:inline}
- body:not(.mapfull) #mapcard .legend .dcap:first-letter{text-transform:uppercase}
- body:not(.mapfull) #mapcard .legend .dmode button{min-height:28px}
+ body:not(.mapfull) #mapcard .legend .dwhy{display:none}
+ body:not(.mapfull) #mapcard .legend .dmode button{padding:0 7px}
+ .dmin{font-size:16px!important;letter-spacing:-.02em}   /* 16px: an iPhone doesn't zoom in on it */
  #mapcard:has(#depthinfo:not(.hint):not(:empty)) .leaflet-control-zoom{display:none}            /* a tap's box takes the zoom buttons' place: pinch to zoom */
  body.mapfull #depthinfo{max-width:calc(100% - 24px)}
  #mapcard:has(#depthinfo:not(.hint)) .legend{display:none}       /* a tap's depth shows where the legend was */
