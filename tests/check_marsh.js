@@ -52,8 +52,8 @@ const flat = k => new Uint8Array(512 * 512).fill(k);
   const at = (x, y, z) => [Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI, x / 2 ** z * 360 - 180], [n, w] = at(2032.1, 3404.1, 13), [s, e] = at(2033.9, 3405.4, 13);
   const box = { getNorth: () => n, getSouth: () => s, getWest: () => w, getEast: () => e };
   { const a = open(NEW, () => null), u = (await a.marshUrls(box, t, 12, 15)).map(x => x.replace("https://x.test/marsh/", "")).sort();
-    eq(u, ["index.json", "4/3/6.webp", "5/7/13.webp", "6/15/26.webp", "7/31/53.webp", "8/63/106.webp", "9/127/212.webp", "10/254/425.webp", "11/508/851.webp", "12/1016/1702.webp", "13/2032/3404.webp", "13/2033/3404.webp", "14/4064/6808.webp"].sort(), "tiles to save"); }
-  { const a = open(OLD, () => null), u = await a.marshUrls(box, t, 12, 15); eq(u.length, 9, "the old index: zooms 4 to 11 and the index"); }
+    eq(u, ["index.json", "names.json", "4/3/6.webp", "5/7/13.webp", "6/15/26.webp", "7/31/53.webp", "8/63/106.webp", "9/127/212.webp", "10/254/425.webp", "11/508/851.webp", "12/1016/1702.webp", "13/2032/3404.webp", "13/2033/3404.webp", "14/4064/6808.webp"].sort(), "tiles to save"); }
+  { const a = open(OLD, () => null), u = await a.marshUrls(box, t, 12, 15); eq(u.length, 10, "the old index: zooms 4 to 11, the index and the names"); }
 
   // Drawing. Ground: a slanting shore, a one-pixel cut that steps down a diagonal, and a road over the water
   const SHORE = (X, Y) => X > 300 && X < 700 && X === Y + 190 ? 0 : Y > 260 + X * .15 ? 0 : 1;

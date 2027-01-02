@@ -268,7 +268,10 @@ Tests: `node tests/check_count.js`.
 - **Marsh map** (the default base map; no effect on scores): `marsh/` holds 1,392 small tiles of water, marsh, swamp, land,
   towns and roads, built by hand about once a year with `python3 scripts/marshmap_build.py <cache dir>` from USGS land
   cover (NLCD 2021) and Census roads, both public domain. `app.js` (`MarshLayer`) colours them for the light, dark and
-  boat themes, so there is one set of tiles. The nautical chart and satellite are still in Layers.
+  boat themes, so there is one set of tiles. The names of lakes, bays, bayous,
+  passes and islands (`marsh/names.json`, about 7,000) are built by `scripts/marsh_names.py` from the official USGS
+  list, each placed on its own water and starting at a zoom that suits its size. The nautical chart and satellite are
+  still in Layers.
 - **Structure nearby** (spot card and spot pages; no effect on scores): `nearby_structure` in `oc_ingest/places.py`
   gives each saltwater spot its nearest mapped oyster reef, the seed ground it sits in, the nearest artificial reef
   and nearby platforms, from `habitat.json`, `reefs.json` and `rigs.json`. Measured from the spot's pin.
