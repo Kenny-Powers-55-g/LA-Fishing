@@ -275,12 +275,15 @@ Tests: `node tests/check_count.js`.
   older copy for reefs LDWF doesn't list (Mississippi, Alabama, a few deepwater sites). When LDWF posts new lists,
   download them in a browser (wlf.louisiana.gov blocks scripts), rebuild `ldwf_reefs.json` with the new date, and the
   next update rebuilds `reefs.json`.
-- **Marsh map** (the default base map; no effect on scores): `marsh/` holds 6,628 small tiles (46 MB) of water, marsh, swamp,
+- **Marsh map** (the default base map; no effect on scores): `marsh/` holds 6,633 small tiles (46 MB) of water, marsh, swamp,
   land, towns, roads and beach, built by hand about once a year with `scripts/marshmap_build.py` (what it needs is at the
   top of the file). Shorelines, ponds and cuts are NOAA's 1 m water map from 2021 aerial photos; marsh, swamp and land in
   the coastal parishes are NOAA's 10 m land cover from 2015-17 photos; the rest is USGS land cover (NLCD 2021, 30 m).
   Roads are Census: main roads everywhere, and close up the way in to each boat launch. Named bayous hidden by trees are
-  drawn from the USGS hydrography lines. It shows 2021, not today, at whatever the water level was when the photos were
+  drawn from the USGS hydrography lines. Spoil banks (strips of dirt under about 50 m wide beside canals, away from public
+  roads, levees, towns and farmland) take the colour of the trees or grass on them. `scripts/marsh_fixes.json` lists ground
+  the water map calls water: its mistakes, and land built up to late 2026, found with Sentinel-2 pictures (credit:
+  "Contains modified Copernicus Sentinel data 2026"). Otherwise it shows 2021, not today, at whatever the water level was when the photos were
   taken. Detail is about 8 m a pixel at the closest (tile zoom 13). Zooms 12 and 13 exist only where they show something
   the wider tile doesn't. In `index.json`, `have` and `sparse` (all water) list those two zooms in runs: `1018/1695-1698`
   is column 1018, rows 1695 to 1698. `app.js` (`MarshLayer`) colours the tiles for the light, dark and boat themes, so

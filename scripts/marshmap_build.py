@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Builds marsh/: the quiet base map (water, marsh, swamp, land, towns, roads) that map.html draws in its own colours.
 
-Sources, all public domain except the launch list:
+Sources, all public domain except the launch list and the fixes (modified Copernicus Sentinel data 2026, free with that credit):
   water   NOAA C-CAP version 2 high-resolution water, Louisiana, from 2021 aerial photos, 1 m
   ground  NOAA C-CAP BETA 10 m land cover, coastal Louisiana, 2015-17 photos
   rest    USGS National Land Cover Database 2021, 30 m: north Louisiana's ground, the neighbouring states, open Gulf
   roads   Census TIGERweb primary and secondary roads, and TIGER/Line 2023 local roads for the way in to each launch
+  levees  US Army Corps of Engineers National Levee Database, to tell a levee from a canal's spoil bank
+  fixes   marsh_fixes.json beside this file: ground the water map calls water, from Sentinel-2 pictures of late 2026
   bayous  USGS National Hydrography Dataset centre lines, only for named streams the photos lose under trees
 Land changes slowly, so run it by hand once a year or so. It needs numpy, scipy, pillow, rasterio, shapely, pyshp,
 opencv-python-headless and scikit-image, about 15 GB of disk in the cache folder, and a couple of hours:
@@ -37,6 +39,8 @@ from skimage.morphology import skeletonize
 KINDS = ["water", "marsh", "swamp", "land", "town", "road", "beach"]
 WMS = "https://www.mrlc.gov/geoserver/mrlc_display/wms"
 LAYER = "NLCD_2021_Land_Cover_L48"
+LEVEES = "https://geospatial.sec.usace.army.mil/dls/rest/services/NLD/Public/FeatureServer"
+FIXES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "marsh_fixes.json")
 TIGER = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb"
 CORE = (-94.55, 28.75, -88.25, 33.25)     # full detail: Louisiana and its edges
 WIDE = (-99.0, 26.5, -83.0, 36.5)         # enough to fill the screen when zoomed out
@@ -178,12 +182,12 @@ def gulf(cache):
     g.a.flush()
 
 
-def query(service, lid, name, cache, **more):
+def query(service, lid, name, cache, base=None, **more):
     out, off = [], 0
     while True:
         q = dict(where="1=1", outSR=4326, outFields="OBJECTID", f="json", geometryPrecision=5, resultOffset=off, resultRecordCount=1000)
         q.update(more)
-        j = json.loads(get(f"{TIGER}/{service}/MapServer/{lid}/query?" + urllib.parse.urlencode(q), f"{cache}/{name}_{off}.json"))
+        j = json.loads(get(f"{base or f'{TIGER}/{service}/MapServer'}/{lid}/query?" + urllib.parse.urlencode(q), f"{cache}/{name}_{off}.json"))
         fs = j.get("features", [])
         out += fs
         off += len(fs)
@@ -207,12 +211,13 @@ def main_roads(cache):
 
 
 def launch_roads(cache, launches, mains):
-    """The shortest way by local road from each boat launch to a main road, so every launch is joined up and nothing else is."""
+    """The shortest way by local road from each boat launch to a main road, so every launch is joined up and nothing else is.
+    Also every public road near the coast: not drawn, but ground along one is somewhere people live and drive."""
     import shapefile
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     from scipy.spatial import cKDTree
-    ids, pts, ea, eb, ed, hub = {}, [], [], [], [], set()
+    ids, pts, ea, eb, ed, hub, public = {}, [], [], [], [], set(), []
 
     def node(p):
         k = (round(p[0], 6), round(p[1], 6))
@@ -229,6 +234,8 @@ def launch_roads(cache, launches, mains):
             if kind not in ("S1100", "S1200", "S1400", "S1500", "S1630", "S1640", "S1740", "S1780"):
                 continue
             n = [node(p) for p in r.shape.points]
+            if kind in ("S1100", "S1200", "S1400") and r.shape.bbox[1] < 31.4:
+                public.append((0, r.shape.points))
             if kind in ("S1100", "S1200"):
                 hub.update(n)
             for a, b2 in zip(n, n[1:]):
@@ -255,7 +262,13 @@ def launch_roads(cache, launches, mains):
         if len(path) > 1:
             out.append((3, path))
     print("launch roads", len(out), "launches with no road near", missed, flush=True)
-    return out
+    return out, public
+
+
+def levees(cache):
+    """The Corps of Engineers' levee lines"""
+    return [(1, p) for lid in (11, 15) for f in query("", lid, f"levee{lid}", cache, base=LEVEES, geometry="-94.05,28.9,-88.8,31.4", outFields="*",
+                                                     geometryType="esriGeometryEnvelope", inSR=4326) for p in (f.get("geometry") or {}).get("paths", [])]
 
 
 def bayous(gpkg):
@@ -283,12 +296,16 @@ class Lines:
             self.p.append(np.stack([(a[:, 0] + 180) / 360, (1 - np.arcsinh(np.tan(r)) / math.pi) / 2], 1) * 2 ** ZMAX * T)
         self.box = np.array([[*p.min(0), *p.max(0)] for p in self.p]) if rows else np.zeros((0, 4))
 
+    def near(self, x, y, w, h, z):
+        k, b = 2 ** (ZMAX - z), self.box
+        return np.nonzero((b[:, 2] >= (x - 4) * k) & (b[:, 0] <= (x + w + 4) * k) & (b[:, 3] >= (y - 4) * k) & (b[:, 1] <= (y + h + 4) * k))[0]
+
     def draw(self, x, y, w, h, z, width):
         """Mask of the lines in a window of zoom z; width maps a line's kind to its width in pixels."""
         k = 2 ** (ZMAX - z)
         im = Image.new("L", (w, h))
-        d, b = ImageDraw.Draw(im), self.box
-        for i in np.nonzero((b[:, 2] >= (x - 4) * k) & (b[:, 0] <= (x + w + 4) * k) & (b[:, 3] >= (y - 4) * k) & (b[:, 1] <= (y + h + 4) * k))[0]:
+        d = ImageDraw.Draw(im)
+        for i in self.near(x, y, w, h, z):
             if width.get(int(self.kind[i])):
                 d.line([(a / k - x, c / k - y) for a, c in self.p[i]], fill=1, width=width[int(self.kind[i])])
         return np.asarray(im).astype(bool)
@@ -303,9 +320,15 @@ DISK = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r 
 W = {}
 
 
-def start(cache, water, la10, roads, streams, state):
+def fixes():
+    """The outlines in marsh_fixes.json with their kinds (0 = leave the ground as it is), and the holes in each"""
+    f = json.load(open(FIXES))["places"]
+    return Lines([(KINDS.index(p["kind"]) if p["kind"] else 0, p["rings"][0]) for p in f]), [Lines([(0, h) for h in p["rings"][1:]]).p for p in f]
+
+
+def start(cache, water, la10, roads, streams, state, keep):
     cv2.setNumThreads(1)
-    W.update(cache=cache, water=water, la10=la10, roads=roads, streams=streams, state=state,
+    W.update(cache=cache, water=water, la10=la10, roads=roads, streams=streams, state=state, keep=keep, fixes=fixes(),
              nl=Grid(cache, "nlcd", CORE, ZN), wide=Grid(cache, "nlcdw", WIDE, ZNW), gulf=Grid(cache, "gulf", WIDE, ZNW))
 
 
@@ -378,8 +401,42 @@ def master(job):
     if none.any():
         far = np.stack([blur(lut(N_KIND)[nl] == i, 8) for i in range(1, 4)]) + np.array([1e-4, 0, 0])[:, None, None]
         kind[none] = far.argmax(0).astype(np.uint8)[none] + 1
+    if (la > 0).any():
+        kind = banks(X, Y, n, w, kind, la)
+    # places the water map gets wrong, or that were built since 2021: see marsh_fixes.json
+    for i in W["fixes"][0].near(X, Y, n, n, ZMAX):
+        im = Image.new("1", (n, n))
+        for j, ring in enumerate([W["fixes"][0].p[i]] + W["fixes"][1][i]):
+            ImageDraw.Draw(im).polygon([(a - X, c - Y) for a, c in ring], fill=int(j == 0))
+        m = np.asarray(im)
+        w[m] = 0
+        if W["fixes"][0].kind[i]:
+            kind[m] = W["fixes"][0].kind[i]
     put(fg, np.round(w * 255).astype(np.uint8))
     put(kg, kind)
+
+
+def banks(X, Y, n, w, kind, la):
+    """Spoil banks: the thin strips of dirt piled beside canals. Dry ground to the land cover, but on a map of marsh they
+    look like roads or piers, so they take the colour of what grows on them: trees and brush, or grass. What stays land:
+    anything over about 50 m wide, and strips by a public road, a levee, a town, farmland or the Gulf beach."""
+    wet = w >= .5
+    solid = np.isin(kind, (3, 4)) & ~wet
+    wide = cv2.morphologyEx(solid.astype(np.uint8), cv2.MORPH_OPEN, DISK(3))
+    lab, c = ni.label(wide)                                   # a fat spot where two banks meet is still a bank
+    wide[(np.bincount(lab.ravel(), minlength=c + 1) < 250)[lab]] = 0
+    thin = (kind == 3) & (cv2.dilate(wide, DISK(3)) == 0)
+    if not thin.any():
+        return kind
+    keep = W["keep"].draw(X, Y, n, n, ZMAX, {0: 11, 1: 17}) | (cv2.dilate((wide & (kind == 4)).astype(np.uint8), DISK(12)) > 0)
+    gk = 2 ** (ZMAX - ZNW)
+    gx, gy = np.arange(X, X + n) // gk, np.arange(Y, Y + n) // gk
+    keep |= W["gulf"].read(gx[0], gy[0], gx[-1] - gx[0] + 1, gy[-1] - gy[0] + 1)[np.ix_(gy - gy[0], gx - gx[0])] > 0
+    farm = cv2.blur(wide.astype(np.float32), (41, 41)) > .15
+    canal = cv2.dilate(wet.astype(np.uint8), DISK(8)) > 0
+    thin &= ~keep & ~farm & canal & (la > 0)
+    wood = blur(np.isin(la, (11, 12, 13, 14, 16, 17)), 3) >= blur(np.isin(la, (2, 8, 20)), 3)
+    return np.where(thin, np.where(wood, 2, 1), kind).astype(np.uint8)
 
 
 def half(cache, z, box=None):
@@ -537,13 +594,14 @@ def main(cache, water, la10, gpkg, launches, box=None):
     nlcd(cache, "nlcdw", WIDE, ZNW)
     gulf(cache)
     mains = main_roads(cache)
-    roads = Lines(mains + launch_roads(cache, json.load(open(launches))["launches"], mains))
+    ways, public = launch_roads(cache, json.load(open(launches))["launches"], mains)
+    roads, keep = Lines(mains + ways), Lines(public + levees(cache))
     streams = Lines([(0, p) for p in bayous(gpkg)])
     print("road pieces", len(roads.p), "named stream pieces", len(streams.p), flush=True)
     st = query("State_County", 0, "state", cache, where="STUSAB='LA'", maxAllowableOffset=.0001)
     state = State([p for f in st for p in f["geometry"]["rings"]])
     g = [Grid(cache, n, CORE, z) for n in ("frac", "kind") for z in range(ZMAX, ZMIN - 1, -1)][0]
-    with ProcessPoolExecutor(2, initializer=start, initargs=(cache, water, la10, roads, streams, state)) as ex:
+    with ProcessPoolExecutor(2, initializer=start, initargs=(cache, water, la10, roads, streams, state, keep)) as ex:
         ready = cache + "/detail.done"           # delete this file to work the detail out again
         jobs = [] if os.path.exists(ready) and not box else [(x, y) for y in range(g.y0, g.y0 + g.h, B) for x in range(g.x0, g.x0 + g.w, B)]
         if box:
