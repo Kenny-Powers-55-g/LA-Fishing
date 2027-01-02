@@ -870,7 +870,7 @@ function marshAlong(l,W,w,ox,oy,vx,vy){const n=l.x.length,T=l.c[n-1]*W,out=[];if
   for(let t=lo;t<=hi+.1;t+=Math.max(w/4,(hi-lo)/12,8)){const p=at(t-hw),q=at(t+hw),o=at(t),dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy)||1;let dev=Math.abs((o[0]-p[0])*dy-(o[1]-p[1])*dx)/len;
    for(let i=p[2]+1;i<=q[2];i++)dev=Math.max(dev,Math.abs((l.x[i]*W-ox-p[0])*dy-(l.y[i]*W-oy-p[1])*dx)/len);
    if(len<w*.6)dev+=w;let a=Math.atan2(dy,dx);if(a>Math.PI/2)a-=Math.PI;else if(a<=-Math.PI/2)a+=Math.PI;c.push([dev+Math.abs(t-mid)/step*6,(p[0]+q[0]+2*o[0])/4,(p[1]+q[1]+2*o[1])/4,a,dev])}
-  c.sort((a,b)=>a[0]-b[0]);const g=c.filter(x=>x[4]<=Math.max(10,w*.2)).slice(0,4).map(x=>[x[1],x[2],x[3]]);if(g.length)out.push(g)}
+  c.sort((a,b)=>a[0]-b[0]);const g=c.filter(x=>x[4]<=Math.max(10,w*.2)).map(x=>[x[1],x[2],x[3]]);if(g.length)out.push(g)}
  return out}
 let MARSH_LAB=null,MARSH_LIST=null,MARSH_GOT=0;   // MARSH_GOT: 0 not asked for yet, 1 on its way, 2 here
 const MARSH_TW=new Map();let MARSH_CTX=null;
@@ -893,6 +893,8 @@ const MarshNames=HAS_L&&L.Layer.extend({
   for(const k in MK){const q=MK[k],el=q._icon;if(!el||!m.hasLayer(q))continue;const p=m.latLngToContainerPoint(q.getLatLng()),c=el.classList,best=c.contains("p-best");if(p.x<-mx-80||p.y<-my-50||p.x>S.x+mx+80||p.y>S.y+my+50)continue;
    const x=Math.round(p.x+mx),y=Math.round(p.y+my);if(c.contains("mini")||c.contains("nv-dot")||c.contains("p-far")){pins.push(x-7,y-7,14,14);continue}
    const t=best&&el.querySelector(".nv-lab");if(t)said.add(t.textContent);pins.push(x-(best?62:18),y-36,best?124:36,best?62:38)}
+  // the map's own buttons and the age note, so no name is half hidden behind them
+  const cr=m.getContainer().getBoundingClientRect();for(const el of document.querySelectorAll(".fabs,#agechip,#map .leaflet-control-zoom")){const q=el.getBoundingClientRect();if(q.width&&q.width<S.x*.6)pins.push(Math.round(q.left-cr.left+mx),Math.round(q.top-cr.top+my),q.width,q.height)}
   const key=[z,ox,oy,vx,vy,boat,MARSH_GOT,pins,...said].join();if(key===this._key)return;this._key=key;
   // taken places, in squares of 6 px
   const G=6,gw=Math.ceil(vx/G)+1,gh=Math.ceil(vy/G)+1,full=new Uint8Array(gw*gh),box=(x,y,w,h,put)=>{const a=Math.max(0,x/G|0),b=Math.min(gw-1,(x+w)/G|0),c=Math.max(0,y/G|0),d=Math.min(gh-1,(y+h)/G|0);for(let j=c;j<=d;j++)for(let i=a;i<=b;i++){if(put)full[j*gw+i]=1;else if(full[j*gw+i])return false}return true};
@@ -906,8 +908,9 @@ const MarshNames=HAS_L&&L.Layer.extend({
   const X0=ox/W,X1=(ox+vx)/W,Y0=oy/W,Y1=(oy+vy)/W,mpp=40075017*Math.cos(m.getCenter().lat*Math.PI/180)/W;
   for(const e of MARSH_LIST){if(e.s>z){if(e.s>z+1)break;continue}if(e.x1<X0||e.x0>X1||e.y1<Y0||e.y0>Y1||said.has(e.n))continue;const t=marshText(e,z,boat),h=t.px+7;
    if(e.k===1&&e.p[0].x.length>1){const wide=e.w/mpp,up=wide<t.px+4?Math.min(wide/2,8)+t.px*.62:0;
-    for(const l of e.p)for(const g of marshAlong(l,W,t.w,ox,oy,vx,vy))for(const[x,y,a]of g)if(room(x+Math.sin(a)*up,y-Math.cos(a)*up,t.w+10,h,a)){put(e,t,x,y,a,up);break}}
-   else for(const q of e.p){if(q!==e.p[0]&&z<e.s+2)break;const x=q.x[0]*W-ox,y=q.y[0]*W-oy,R=e.k?0:Math.max(e.w/mpp*.85,e.s<8.6?55:e.s<=9&&z<10?40:0);   // on a lake or bay it may step aside for a pin and still be on the water
+    for(const l of e.p)for(const g of marshAlong(l,W,t.w,ox,oy,vx,vy)){const cut=([x,y,a])=>{const c=Math.abs(Math.cos(a))*t.w/2,v=Math.abs(Math.sin(a))*t.w/2+6;return x-c<mx||x+c>mx+S.x||y-v<my||y+v>my+S.y};if(g.length>1)g.sort((a,b)=>cut(a)-cut(b));for(const[x,y,a]of g)if(room(x+Math.sin(a)*up,y-Math.cos(a)*up,t.w+10,h,a)){put(e,t,x,y,a,up);break}}}
+   else for(const q of e.p){if(q!==e.p[0]&&z<e.s+2)break;let x=q.x[0]*W-ox,y=q.y[0]*W-oy;const R=e.k?0:Math.max(e.w/mpp*.85,e.s<7.5?95:e.s<8.6?55:e.s<=9&&z<10?40:e.s<10.6&&z<12?30:0);   // on a lake or bay it may step aside for a pin and still be on the water
+    if(R){const hw=t.w/2+5,c=Math.min(Math.max(x,mx+hw),mx+S.x-hw),d=Math.min(Math.max(y,my+h),my+S.y-h);if(Math.hypot(c-x,d-y)<R*.66){x=c;y=d}}   // or to be whole on the screen
     for(const[i,j]of MARSH_STEP){if(Math.hypot(i*1.5,j)>R&&(i||j))continue;if(room(x+i,y+j,t.w+12,h,0)){put(e,t,x+i,y+j,0,0);break}}}}
   for(let i=u;i<this._used;i++){const d=this._pool[i];d._off=true;d.style.display="none"}this._used=u;
   this._at=m.unproject([ox,oy],z);this._z=z;L.DomUtil.setTransform(this._c,m.latLngToLayerPoint(this._at),1)}

@@ -286,7 +286,7 @@ Tests: `node tests/check_count.js`.
   is column 1018, rows 1695 to 1698. `app.js` (`MarshLayer`) colours the tiles for the light, dark and boat themes, so
   there is one set. The names of lakes, bays, bayous, passes and islands (`marsh/names.json`, about 7,000) are built by
   `scripts/marsh_names.py` from the official USGS list, each placed on its own water and starting at a zoom that suits
-  its size.
+  its size. Fixes by hand are in `scripts/marsh_names_known.json`; five big dug waterways follow the Army Corps of Engineers' lines.
 - **Other backgrounds** (Layers, Map; no effect on scores). Each shows a quick map first, then one sharp picture of just
   the area on screen, asked for as you move (`ViewPic` in `app.js`). *Nautical chart*: NOAA's ready-made tiles, then
   NOAA's live chart drawn with bigger print and every depth (`chartLiveUrl`; its `display_params` settings are not

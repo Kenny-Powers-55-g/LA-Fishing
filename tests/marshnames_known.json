@@ -5,7 +5,7 @@
 ["Fourleague Bay",29.325,-91.175,3],["Oyster Bayou",29.228,-91.134,1.5],["Barataria Pass",29.272,-89.949,1],["Caminada Bay",29.25,-90.055,2.5],
 ["Caminada Pass",29.2035,-90.0435,1],["Bay Batiste",29.465,-89.83,2],["Lake Hermitage",29.567,-89.872,1],["Black Bay",29.6,-89.57,3.5],["Lake Machias",29.7,-89.497,2],
 ["Lake Jean Louis Robin",29.73,-89.63,2],["Lake Lery",29.797,-89.82,2],["Lake Fortuna",29.66,-89.49,2],["Hopedale Lagoon",29.807,-89.647,1],
-["MRGO (Mississippi River-Gulf Outlet)",29.792,-89.552,3],["The Rigolets",30.17,-89.68,2],["Chef Menteur Pass",30.06,-89.79,2],["Lake Saint Catherine",30.127,-89.731,2],
+["MRGO (Gulf Outlet)",29.792,-89.552,3],["The Rigolets",30.17,-89.68,2],["Chef Menteur Pass",30.06,-89.79,2],["Lake Saint Catherine",30.127,-89.731,2],
 ["Southwest Pass",29.0,-89.34,2],["Southwest Pass",29.58,-92.04,2],["South Pass",29.05,-89.2,2],["Tiger Pass",29.209,-89.353,1.5],["Red Pass",29.22,-89.44,2],
 ["Grand Bayou",29.451,-89.707,2],["Vermilion Bay",29.72,-91.97,4],["East Cote Blanche Bay",29.563,-91.64,5],["West Cote Blanche Bay",29.68,-91.74,4],
 ["Marsh Island",29.566,-91.846,4],["Calcasieu Lake (Big Lake)",29.9,-93.28,5],["Sabine Lake",29.87,-93.84,5],["Calcasieu Pass",29.784,-93.334,2],
@@ -13,5 +13,9 @@
 ["Lake Verret",29.885,-91.152,3],["Lac des Allemands",29.922,-90.578,3],["False River",30.63,-91.45,5],["Toledo Bend",31.5,-93.74,15],["Caddo Lake",32.71,-94.0,6],
 ["Flat Lake",29.752,-91.204,2],["Sixmile Lake",29.763,-91.381,4],["Lake Fausse Pointe",29.955,-91.574,4],["Lake Palourde",29.721,-91.138,3],
 ["Barataria Bay",29.37,-89.94,6],["Terrebonne Bay",29.14,-90.56,6],["Timbalier Bay",29.13,-90.34,6],["Breton Sound",29.55,-89.3,15],["Lake Borgne",30.03,-89.62,6],
-["Empire Waterway",29.3055,-89.602,1],["Bayou Lafourche",29.25,-90.21,2],["Atchafalaya River",30.28,-91.68,3],["Lower Atchafalaya River",29.6,-91.25,3],["Mississippi River",29.35,-89.48,2],["Bayou Terrebonne",29.4,-90.62,2.5]
+["Empire Waterway",29.3055,-89.602,1],["Bayou Lafourche",29.25,-90.21,2],["Atchafalaya River",30.28,-91.68,3],["Lower Atchafalaya River",29.6,-91.25,3],["Mississippi River",29.35,-89.48,2],["Bayou Terrebonne",29.4,-90.62,2.5],
+["Intracoastal Waterway",29.64,-90.25,1.5],["Intracoastal Waterway",29.9,-92.5,8],["Intracoastal Waterway",30.07,-93.45,3],["Barataria Bay Waterway",29.4,-89.985,1.5],
+["Chandeleur Islands",29.9,-88.83,4],["Breton Island",29.49,-89.17,2],["Isles Dernieres",29.055,-90.71,2],["Whiskey Island",29.05,-90.825,1],
+["Lake Arthur",30.04,-92.73,2],["Lake Charles",30.23,-93.235,1],["Lake Providence",32.83,-91.2,2],["Sibley Lake",31.756,-93.126,1],["Lake Martin (Lake la Pointe)",30.219,-91.91,1],
+["Yellow Cotton Bay",29.287,-89.419,1.5],["Bay Pomme d'Or",29.329,-89.555,1.5]
 ]
