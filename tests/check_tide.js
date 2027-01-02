@@ -12,7 +12,7 @@ const near = (a, b, tol = 0.005) => a != null && b != null && Math.abs(a - b) <=
 let fetches = 0, fetchOk = false;
 const RINGS = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "river.json"), "utf8"));
 const api = require("../scripts/scoring")(["tideNowAt", "tideHere", "tideLevel", "tideExt", "tideNowText", "depthPilotText", "depthViewAt",
-  "depthNote", "stationTide", "stationLow", "stationAnom", "inRings", "TIDE_NEAR_MI", "depthTideNow", "depthTideBlend", "depthTideGrid", "depthTapHTML", "depthNumbers", "depthNoneText",
+  "depthNote", "stationTide", "stationLow", "stationAnom", "inRings", "TIDE_NEAR_MI", "depthTideNow", "depthTideBlend", "depthTideGrid", "depthTapHTML", "depthNumbers", "depthNoneText", "depthShoal", "depthSay",
   "riverRings", "clock", "atchRise"], { globals: { setTimeout: () => 0, clearTimeout() {},
   fetch: () => { fetches++; return Promise.resolve(fetchOk ? { ok: true, json: () => Promise.resolve(RINGS) } : { ok: false, json: () => Promise.reject(0) }); } } });
 
@@ -195,17 +195,18 @@ function data(over = {}) {
   if (far.mode !== "now" || far.tn !== null) fail("no station near the map centre: still right now (shaded at low tide where none is near)");
   const regs = [{ id: "w9025n2915", box: [-90.25, 29.15, -90.0, 29.4], zmin: 10 }, { id: "w8890n2875", box: [-88.9, 28.75, -88.45, 29.15], zmin: 10 }];
   const n1 = api.depthNote(regs, v, 12), n2 = api.depthNote(regs, far, 12), n3 = api.depthNote(regs, lo, 12);
-  const plain = h => h.replace(/<[^>]+>/g, "");
-  if (!/data-dmode="now" aria-pressed="true"/.test(n1) || !/Depth right now, ft: /.test(n1) || !/Tide \+2\.4 ±0\.5 ft at Grand Isle, 6:00 am CT\. Each area uses its nearest tide station\./.test(plain(n1))) fail(`legend right now: ${n1}`);
-  if (!/Striped = estimated\. No color = not known/.test(plain(n1)) || !/Striped = estimated/.test(plain(n3)) || !/Not for navigation/.test(n1)) fail("the legend must explain the estimated stripes and water with no colour");
-  if (!/not known: past about 28\.75° N and 88\.45° W, Lake Verret, White Lake and most inland lakes/.test(plain(n1))) fail(`the legend says where the depths end: ${n1}`);
-  if (!/data-dmode="now" aria-pressed="true"/.test(n2) || !/Depth right now, ft:/.test(n2) || !/No tide station within 12 miles of the middle of the map, so it's shown at low tide here/.test(plain(n2))) fail(`legend with no station nearby: ${n2}`);
-  if (!/data-dmode="low" aria-pressed="true"/.test(n3) || /tide station/.test(n3) || !/Depth at average low tide, ft:/.test(n3)) fail(`legend at low tide: ${n3}`);
+  const why = api.depthSay(regs, v, 12, false), plain = h => h.replace(/<[^>]+>/g, "");
+  if (!/data-dmode="now" aria-pressed="true"/.test(n1) || !/aria-label="Depth right now: /.test(n1) || !/Tide \+2\.4 ±0\.5 ft at Grand Isle, 6:00 am CT\./.test(plain(n1))) fail(`legend right now: ${n1}`);
+  if (!/class="dhat"[^>]*><\/span>Estimated\. Not for navigation\./.test(n1) || !/No color = not known/.test(why)) fail("the legend must explain the estimated stripes and water with no colour");
+  if (!/Each area uses its nearest tide station/.test(why) || !/not known: past about 28\.75° N and 88\.45° W, Lake Verret, White Lake and most inland lakes/.test(why)) fail(`what "More about these depths" says: ${why}`);
+  if (!/data-dmode="now" aria-pressed="true"/.test(n2) || !/No tide station near: shown at low tide/.test(plain(n2))) fail(`legend with no station nearby: ${n2}`);
+  if (!/data-dmode="low" aria-pressed="true"/.test(n3) || /tide station/.test(n3) || !/At average low tide\./.test(plain(n3))) fail(`legend at low tide: ${n3}`);
+  if (!/data-dwhy aria-expanded="false"/.test(n1) || n1.includes("Each area")) fail("the long explanation stays folded until asked for");
   // numbers from zoom 13, but not on the nautical chart (it has its own); tiles that failed to load are said
-  if (!/Zoom in for numbers/.test(n1) || !/Numbers are surveyed depths in feet/.test(api.depthNote(regs, v, 13)) || /umbers/.test(api.depthNote(regs, v, 13, false, true))) fail("legend: numbers");
+  if (!/Zoom in for numbers/.test(why) || !/Numbers are surveyed depths in feet/.test(api.depthSay(regs, v, 13, false)) || /umbers/.test(api.depthSay(regs, v, 13, true))) fail("legend: numbers");
   if (/didn't load/.test(n1) || !/Some depths didn't load/.test(api.depthNote(regs, v, 12, true))) fail("legend: failed tiles");
   const old = api.depthNote(regs, api.depthViewAt(29.3, -89.98, null, { ...d, tidestations: undefined }, T0), 12);
-  if (/data-dmode|tide station/.test(old) || !/Depth at average low tide, ft:/.test(old)) fail(`older data with no stations: no switch, low tide: ${old}`);
+  if (/data-dmode|tide station/.test(old) || !/At average low tide/.test(old)) fail(`older data with no stations: no switch, low tide: ${old}`);
   if (!/^Water depth: zoom in to see it, Louisiana coast only <button[^>]*data-dzoom>Zoom in/.test(api.depthNote(regs, v, 8)) || /data-dzoom/.test(api.depthNote(regs, v, 9))) fail("zoomed out past the tiles");
   // numbers printed on a tile: inside it, whole feet, none next to the shore or an estimate (NaN)
   const deep = new Float32Array(65536).fill(12.4), ns = api.depthNumbers(deep);
@@ -214,11 +215,23 @@ function data(over = {}) {
   if (api.depthNumbers(new Float32Array(65536).fill(NaN)).length) fail("no numbers where there's no surveyed depth");
   const shore = deep.slice(); for (let y = 0; y < 256; y++) for (let x = ns[0][0] + 6; x < 256; x++) shore[y * 256 + x] = NaN;
   if (api.depthNumbers(shore).some(([x]) => x >= ns[0][0])) fail("no number over the shore");
+  // a boxed number marks a hole or a channel: the deepest spot with clearly shallower water on both sides, never a slope
+  const field = f => { const a = new Float32Array(65536); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) a[y * 256 + x] = f(x, y); return a; }, boxed = f => api.depthNumbers(field(f)).filter(n => n[4]);
+  const hole = boxed((x, y) => 6 + 12 * Math.exp(-((x - 60) ** 2 + (y - 60) ** 2) / 150)), chan = boxed(x => Math.abs(x - 70) < 8 ? 20 : 5);
+  if (hole.length !== 1 || Math.hypot(hole[0][0] - 60, hole[0][1] - 60) > 3 || hole[0][2] !== "18") fail(`a hole gets one boxed number: ${JSON.stringify(hole)}`);
+  if (!chan.length || chan.some(n => n[2] !== "20" || Math.abs(n[0] - 70) > 8)) fail(`a channel gets boxed numbers: ${JSON.stringify(chan)}`);
+  if (boxed(x => 3 + x / 8).length || boxed(() => 12).length || boxed(x => x < 128 ? 5 : 20).length || boxed((x, y) => x === 60 && y === 60 ? 40 : 8).length) fail("a slope, flat bottom, one-sided drop or a single odd reading gets no box");
+  // the "Mark shallow" line of a tap: off, over, under, and within the tide's range of it
+  const sh = (ft, tn) => api.depthShoal(ft, tn, 3);
+  if (api.depthShoal(1, null, 0) || sh(5, { total: 0, range: .5 }) || sh(3, null)) fail("no warning when it's off or the water is deeper");
+  if (!/^Under your 3 ft mark right now/.test(sh(2, { total: .4, range: .5 })) || !/^Under your 3 ft mark at low tide/.test(sh(2, "far")) || !/^Could be under your 3 ft mark: .*±0\.5 ft/.test(sh(3, { total: .2, range: .5 }))) fail("shallow warnings");
+  // a tap's box shows the warning, escaped, before the source
+  if (!/A<\/b><b class="dwarn">W&lt;<\/b><span class="dsrc">S/.test(api.depthTapHTML({ head: "A", src: "S", more: "", warn: "W<" }, "p"))) fail("warning in the tap box");
   // a tap with no depth says what's there; never another lake's bottom for a tap on dry ground
   const dry = api.depthNoneText("swamp", "Lake Verret", 6), wet = api.depthNoneText("water", "Lake Verret", 6);
   if (!/this is swamp/.test(dry.head) || /Verret/.test(dry.src) || !/not known/.test(wet.head) || !/Lake Verret averages about 6 ft/.test(wet.src)) fail("a tap with no depth");
-  // the scale: 14 colours, labels that don't run together (60 and 100)
-  if ((n1.match(/class="dsw"/g) || []).length !== 14 || /<i>60<\/i>/.test(n1) || !/<i>100<\/i>/.test(n1)) fail("scale: 14 colours, 60 unlabelled next to 100");
+  // the scale: 14 colours, labels that don't run together
+  if ((n1.match(/class="dsw"/g) || []).length !== 14 || /<i>60<\/i>/.test(n1) || !/<i>100\+<\/i>/.test(n1)) fail("scale: 14 colours, 60 unlabelled next to 100+");
 
   // the shading: stations blended by inverse distance, fading out at the edge of their reach; a tap uses one
   const T = api.depthTideNow(d, T0), tot = Object.fromEntries(T.live.map(x => [x.id, x.v]));
