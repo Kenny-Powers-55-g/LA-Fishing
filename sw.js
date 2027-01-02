@@ -19,7 +19,7 @@ const STILL = ["fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "manifes
 // Saved for offline, but asked for from the network first. Only the smallest home-page photo: the larger ones
 // (about 0.5 MB) are saved when first shown.
 const PAGES = ["./", "index.html", "about.html", "contact.html", "terms.html", "privacy.html", "hero-800.webp"];
-const DATA_RE = /\/(latest|forecast|status|history|scores-daily|board|ocean|rigs|reefs|habitat|grass|river|sources|index|launches|tropical|deadzone|community)\.json$/;
+const DATA_RE = /\/(latest|forecast|status|history|scores-daily|board|ocean|rigs|chartrigs|reefs|habitat|grass|river|sources|index|launches|tropical|deadzone|community)\.json$/;
 const CDN_RE = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm\/@supabase)\//;
 const SLOW_MS = 4000;                            // data: give up waiting on the network after this
 const SLOW_PAGE_MS = 2500;                       // pages: the same

@@ -19,7 +19,7 @@ STATIC_DAYS = 7
 BOEM_PLATFORM_FILES = ("https://www.data.boem.gov/Platform/Files/platlocfixed.zip",
                        "https://www.data.boem.gov/Platform/Files/platstrufixed.zip")
 BOEM_MASTER_FILE = "https://www.data.boem.gov/Platform/Files/platmastfixed.zip"   # water depth (extra: the list works without it)
-RIGS_V = 2                                                    # raise when a rigs.json row changes, so the file is rebuilt at once
+RIGS_V = 3                                                    # raise when a rigs.json row changes, so the file is rebuilt at once
 # BOEM's structure type codes: C = a single well pipe or small well guard, F = floating, T = a tall tower in
 # deep water, anything else = P, a platform on legs
 RIG_KIND = {"CAIS": "C", "WP": "C", "SEMI": "F", "TLP": "F", "MTLP": "F", "SPAR": "F", "FPSO": "F", "CT": "T"}
@@ -52,6 +52,17 @@ def boem_depths():
     except Exception as e:
         log.warning("BOEM platform depths unreadable: %s", e)
         return {}
+
+def drop_wrong_depths(pts):
+    """A few of BOEM's depths are plainly wrong ("24 ft" in the middle of a field in 90 ft). One under 40% of the middle
+    value of its neighbours within 4 miles is set to None, so the map says nothing rather than something wrong."""
+    bad = []
+    for p in pts:
+        near = sorted(q[3] for q in pts if q[3] and q is not p and abs(q[0] - p[0]) < .06 and miles(p[0], p[1], q[0], q[1]) < 4)
+        if p[3] and len(near) >= 3 and near[len(near) // 2] >= 60 and p[3] < .4 * near[len(near) // 2]:
+            bad.append(p)
+    for p in bad:
+        p[3] = None
 
 def boem_platforms(bbox, info=None):
     """Platforms still standing, from BOEM's fixed-width Platform Locations and Platform
@@ -87,6 +98,7 @@ def boem_platforms(bbox, info=None):
             pts.append([round(lat, 4), round(lon, 4), f"{block} {name}".strip(), depths.get(l[8:16].strip()),
                         RIG_KIND.get(l[84:89].strip(), "P"), int(year.group()) if year else None,
                         1 if l[128:148].strip() in LEASE_OVER else 0])
+    drop_wrong_depths(pts)
     if info is not None:
         info["as_of"] = as_of
     return pts or None
@@ -324,7 +336,75 @@ def parse_launches(j):
         out.append([round(lat, 5), round(lon, 5), name, note, launch_more(t), int(year) if year.isdigit() else None])
     return out
 
+# The named water each ramp without a name is on ("Bayou Lafourche"), from our own list of USGS names (public domain)
+LAUNCH_WATER_M = 120        # this close to the water's edge, in metres
+WATER_NAMES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "marsh", "names.json")
+
+def _names_line(text, q):
+    """A line written in Google's polyline letters, as [(lat, lon), ...] (see scripts/marsh_names.py)."""
+    out, i, a, b = [], 0, 0, 0
+    def value(i):
+        r = s = 0
+        while True:
+            c = ord(text[i]) - 63
+            i, r, s = i + 1, r | (c & 31) << s, s + 5
+            if c < 32:
+                return (~(r >> 1) if r & 1 else r >> 1), i
+    while i < len(text):
+        d, i = value(i)
+        e, i = value(i)
+        a, b = a + d, b + e
+        out.append((a / q, b / q))
+    return out
+
+def launch_waters(ramps, names_path=WATER_NAMES):
+    """Adds the nearest named water as a 7th item to each ramp that has no name and is right beside one."""
+    import math
+    need = [r for r in ramps if len(r) < 7 and r[2] == UNNAMED]
+    if not need:
+        return
+    try:
+        with open(names_path, encoding="utf-8") as f:
+            d = json.load(f)
+        waters = [(n, k, w, [_names_line(t, d["q"]) for t in p.split(" ")])
+                  for n, k, w, p in zip(d["n"], d["k"], d["w"], d["p"]) if k == 1 or (k == 0 and w)]
+    except (OSError, KeyError, ValueError, IndexError) as e:
+        log.warning("water names unreadable: %s", e)
+        return
+    boxes = [(min(p[0] for l in ls for p in l) - .03, max(p[0] for l in ls for p in l) + .03,
+              min(p[1] for l in ls for p in l) - .03, max(p[1] for l in ls for p in l) + .03) for *_, ls in waters]
+    for r in need:
+        la, lo = r[:2]
+        ky, best = 111320, (LAUNCH_WATER_M, None)
+        kx = ky * math.cos(math.radians(la))
+        for (n, k, w, ls), (s, t, u, v) in zip(waters, boxes):
+            if not (s <= la <= t and u <= lo <= v):
+                continue
+            half = w / 2 if k == 1 else w                     # a channel's width, or how far a lake's shore is from its middle
+            for l in ls:
+                for p, q in zip(l, l[1:] or l):
+                    a, b = (p[1] - lo) * kx, (p[0] - la) * ky
+                    x, y = _seg_near(0, 0, a, b, (q[1] - lo) * kx, (q[0] - la) * ky)
+                    best = min(best, (math.hypot(x, y) - half, n), key=lambda z: z[0])
+        if best[1]:
+            r += [""] * (4 - len(r)) + ([""] if len(r) < 5 else []) + ([None] if len(r) < 6 else []) + [best[1]]
+
+def _name_waters(path):
+    """Water names for a launches.json from before January 2027, without asking OpenStreetMap again."""
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        if d.get("v", 1) >= 2:
+            return
+        launch_waters(d["launches"])
+        d["v"] = 2
+        with open(path, "w") as f:
+            json.dump(d, f, separators=(",", ":"))
+    except (OSError, KeyError, ValueError, TypeError):
+        pass
+
 def _launches(now, path, stale, cache):
+    _name_waters(path)
     if not stale(path):
         return
     tried = cache.get("launches_tried")                # kept between runs in stations_cache.json
@@ -347,8 +427,9 @@ def _launches(now, path, stale, cache):
         if len(ramps) < 20:                            # an empty or broken answer must not replace a good file
             log.warning("boat launches: only %d from %s, keeping the previous file", len(ramps), urlparse(url).netloc)
             continue
+        launch_waters(ramps)
         with open(path, "w") as fh:
-            json.dump({"generated": now.isoformat(), "source": "OpenStreetMap contributors (ODbL)", "launches": ramps}, fh, separators=(",", ":"))
+            json.dump({"generated": now.isoformat(), "v": 2, "source": "OpenStreetMap contributors (ODbL)", "launches": ramps}, fh, separators=(",", ":"))
         log.info("launches.json: %d boat launches from %s", len(ramps), urlparse(url).netloc)
         cache.pop("launches_tried", None)
         return

@@ -146,8 +146,9 @@ button.t{padding:7px 14px;font:inherit;font-size:var(--fs-label);cursor:pointer}
 #depthinfo .dhab{margin-top:4px}
 #depthinfo .dhab b,#depthinfo .dhab a{color:var(--con-ink,inherit)}
 #depthinfo .dmore summary{cursor:pointer;font-weight:600;min-height:24px;line-height:24px}
-#depthinfo .reefbtns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
-#depthinfo .reefbtns button{min-height:36px}
+#depthinfo .reefbtns{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:4px 0}
+#depthinfo .reefbtns .dpos{flex:1 1 150px;margin:0}
+#depthinfo .reefbtns button{min-height:44px}
 #depthinfo:has(.reefbtns) :is(button,input){background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.35)}   /* the box is navy in both themes */
 #depthinfo .myspotform input{flex:1 1 90px;min-width:0;min-height:36px}   /* the name and the button on one line */
 #depthinfo .myspotform button{min-height:36px;color:var(--con-ink)}   /* the box is dark in light mode too */
