@@ -380,6 +380,39 @@ def reach(G, pts):
     return LineString([c for l in q for c in l.coords])
 
 
+CHARTED = re.compile(r"\b(canal|channel|waterway|pass|passe|cut|cutoff|cut-off|coupe|rigolets?|outlet|inlet|ditch|chute)\b", re.I)
+
+
+def ashore(out, big, stay):
+    """No river or bayou is named out in a lake, bay or sound; only charted ways through (canals, channels, passes) are.
+    Bays NHD has no outline for count as a circle out to their nearest shore; sand bars in a river don't count."""
+    big = big + [Point(o["xy"][0][0]).buffer(.9 * o["r"]) for o in out if o["k"] == 0 and o["c"] not in ("Bar", "Sea") and o["r"] >= 600 and not CHARTED.search(o["n"])]
+    tree, keep, off = shapely.STRtree(big), [], []
+    for o in out:
+        if o["k"] != 1 or CHARTED.search(o["n"]) or o["id"] in stay:
+            keep.append(o); continue
+        if len(o["xy"][0]) == 1:
+            g = Point(o["xy"][0][0])
+            if len(tree.query(g, "intersects")):
+                off.append(o)
+            else:
+                keep.append(o)
+            continue
+        ls = []
+        for l in o["xy"]:
+            g = LineString(l)
+            for j in tree.query(g, "intersects"):
+                g = shapely.difference(g, big[j])
+            ls += [list(q.coords) for q in shapely.get_parts(g) if q.geom_type == "LineString" and q.length >= min(300, .5 * LineString(l).length)]
+        if ls:
+            o["xy"] = ls; keep.append(o)
+        else:
+            off.append(o)
+    for o in off:
+        print("  out in a lake or bay:", o["id"], o["n"], o["co"], o["how"])
+    return keep, len(off)
+
+
 # ---- start zooms ----
 def coast(la, lo):
     return la < (30.42 if lo > -90.7 else 30.08 if lo > -92.2 else 30.15)
@@ -460,7 +493,7 @@ def main():
             continue
         seen.add(f["id"])
         if f["c"] == "Sea":               # the Gulf: where the list by hand says
-            out.append(dict(id=f["id"], n=f["n"], la=f["la"], lo=f["lo"], k=0, s=f["z"], w=0, r=30000, how="by hand", xy=[list(zip(*transform("EPSG:4326", "EPSG:5070", [f["lo"]], [f["la"]])))]))
+            out.append(dict(id=f["id"], n=f["n"], c="Sea", la=f["la"], lo=f["lo"], k=0, s=f["z"], w=0, r=30000, how="by hand", xy=[list(zip(*transform("EPSG:4326", "EPSG:5070", [f["lo"]], [f["la"]])))]))
             continue
         h = H.get(f["id"], dict(poly=[], line=[]))
         if f["id"] in move:
@@ -502,7 +535,7 @@ def main():
                         why["outside Louisiana"] += 1; continue
                     if f["id"] in extend:
                         cut.append(reach(G, extend[f["id"]]))
-                    elif re.search(r"\b(river|bayou|creek|branch|fork|brook|prong|run)\b", f["n"], re.I):
+                    elif not CHARTED.search(f["n"]):
                         g = shapely.union_all(cut)
                         for j in tree.query(g, "intersects"):
                             g = shapely.difference(g, big[j])
@@ -587,6 +620,7 @@ def main():
         if f.get("z"):
             o["s"] = f["z"]
         out.append(o)
+    out, why["bayou out in a lake or bay"] = ashore(out, big, set(K["stay"]))
     # names the owner asked for that the rules above leave out (small creeks, or no water on the map): shown close in
     got = {o["id"] for o in out}
     for f in {f["id"]: f for f in N if f["id"] in K["keep"] and f["id"] not in got}.values():

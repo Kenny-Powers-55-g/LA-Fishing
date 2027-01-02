@@ -50,6 +50,16 @@ for (const [n, z, la, lo] of LAKES) {
   assert(!r, `${r && r.n} is named across ${n}`);
 }
 for (const n of ["Bayou Saint John", "Schooner Bayou"]) assert(L.some(e => e.n === n), `${n} is missing`);   // wide bayous aren't lakes
+// The same anywhere: inside a lake, bay or sound (a circle round its name, out towards its nearest shore) only charted ways through are named
+const CHARTED = /\b(canal|channel|waterway|pass|passe|cut|cutoff|cut-off|coupe|rigolets?|outlet|inlet|ditch|chute)\b/i;
+const wide = L.filter(e => e.k === 0 && e.w >= 600 && e.n !== "Gulf" && !/\bBar$/.test(e.n) && !CHARTED.test(e.n)), out = [];
+for (const e of L) if (e.k === 1 && !CHARTED.test(e.n) && e.n !== "Irish Bayou") for (const b of wide) {
+  const x = b.p[0].x[0], y = b.p[0].y[0], r = b.w * .8 / 1609;
+  if (e.x1 < x - .001 || e.x0 > x + .001 || e.y1 < y - .001 || e.y0 > y + .001) continue;
+  if (far(e, [x, y]) < r) out.push(`${e.n} in ${b.n}`);
+}
+assert(!out.length, `named out in open water: ${out.slice(0, 12).join("; ")} (${out.length})`);
+assert(L.filter(e => e.n === "Tchefuncte River").every(e => far(e, flat(30.25, -90.15)) > 5), "the Tchefuncte runs out into Lake Pontchartrain");
 const sabine = L.filter(e => e.n === "Sabine River");
 for (const la of [31.25, 31.4, 31.53, 31.7, 31.85]) for (const e of sabine) assert(far(e, flat(la, la < 31.45 ? -93.63 : -93.79)) > 1, `Sabine River runs up Toledo Bend at ${la}`);
 
