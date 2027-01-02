@@ -1123,14 +1123,14 @@ const StreetLayer=HAS_L&&MarshLayer.extend({
   this._squares=sq;this._live.addTo(m)},
  onRemove(m){clearTimeout(this._sq);const l=this._live;this._live=null;l.remove();this._squares.remove();MarshLayer.prototype.onRemove.call(this,m)}});
 const BASES={
- marsh:{mk:()=>new MarshLayer({minZoom:4,maxZoom:16,className:"marshtiles",attribution:"Land and water: NOAA C-CAP, USGS. Roads: US Census"}),max:16,
+ marsh:{mk:()=>new MarshLayer({minZoom:4,maxZoom:16,className:"marshtiles",attribution:"Land: NOAA, USGS. Roads: US Census"}),max:16,
    note:"OceanCast's own map of the marsh. The shorelines, ponds and cuts come from NOAA's water map, made from 2021 aerial photos. Marsh washes out and ponds open up, so it can differ from what you find. Not for navigation."},
- street:{mk:()=>new StreetLayer({minZoom:4,maxZoom:17,className:"marshtiles",attribution:"Roads: US Census. Land and water: NOAA C-CAP, USGS"}),max:17,save:16,
+ street:{mk:()=>new StreetLayer({minZoom:4,maxZoom:17,className:"marshtiles",attribution:"Roads: US Census. Land: NOAA, USGS"}),max:17,save:16,
    note:"Roads, highway numbers and street names from the US Census, over OceanCast's own map. Zoom in for street names (they need a signal and can take a few seconds). To see ramps, turn on Boat launches under More layers. Not for navigation."},
  chart:{mk:()=>new NoaaChart("",{minZoom:2,maxZoom:16,maxNativeZoom:16,className:"basetiles charttiles",attribution:"NOAA Office of Coast Survey"}),max:16,
    note:"NOAA's nautical chart. Numbers in the water are depths in feet at low tide. Zoom in close for the lights' and markers' details. Many marsh and bay depths are decades old, so go slow. Not for navigation.",
    key:`<span class="chart-key"><span><i style="background:#aecde1"></i><i style="background:#d2dbee"></i><i style="background:#dceaf8"></i><i style="background:#fdfdfd"></i>Shallow to deep</span><span><i style="background:#d5dac9"></i>Marsh or flats, can be dry at low tide</span><span><i style="background:#f4e8c1"></i>Land</span></span>`},
- shade:{mk:()=>new ShadeLayer({minZoom:4,maxZoom:14,className:"shadetiles",attribution:"Depths: NOAA NCEI. Land and water: NOAA C-CAP, USGS"}),max:14,
+ shade:{mk:()=>new ShadeLayer({minZoom:4,maxZoom:14,className:"shadetiles",attribution:"Depths: NOAA NCEI. Land: NOAA, USGS"}),max:14,
    note:"Sea floor depths from NOAA NCEI, colored by OceanCast: pale is shallow, navy is deep, and lines mark the depth in feet. Lines close together mean a steep drop. Tap a named bank to read about it, or anywhere else for its depth. Offshore the model has one depth about every quarter mile, so small rocks and wrecks don't show. Gray-blue inshore water has no depth here: turn on Water depth for the bays. Not for navigation."},
  sat:{mk:()=>new SatLayer({maxZoom:18,maxNativeZoom:SAT_ZMAX,className:"basetiles sattiles",attribution:"Aerial photo: USGS/USDA, about 2017–2021"}),max:18,save:SAT_ZMAX,
    fail:()=>MAP.getZoom()>=13?"No aerial photo loaded here. They stop a few miles offshore; closer in, the photo server may be down.":"",

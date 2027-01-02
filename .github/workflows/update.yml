@@ -90,7 +90,7 @@ jobs:
           node tests/check_pages.js
           node tests/check_push.js
           node tests/check_count.js
-          for t in sst watercolor photo shade breaks colorlines eddies rigs reefs oysters grass launches weeds deadzone safety; do node tests/check_$t.js; done
+          for t in sst watercolor photo shade breaks colorlines eddies rigs reefs oysters grass launches weeds deadzone safety marsh marshnames waterwords depth tide speed trust plan sync tz dec12 same_score; do node tests/check_$t.js; done
 
       - name: Get history and the weekly map layers from the live site
         # Retries each file. "Not there yet" (404) is fine, but if history, trends or alert state can't

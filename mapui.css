@@ -471,7 +471,7 @@ html.boat .nvb .bb-plan dt,html.boat .nvb .bb-back p{font-size:15px}
 #bestbets{scroll-margin-top:16px}
 
 /* ---- place names on the marsh map: our own text, under every pin ---- */
-#map:is(.base-marsh,.base-street){background:var(--m-water)}
+#map:is(.base-marsh,.base-street){background:var(--m-water)!important}
 .mlab{pointer-events:none}
 .mlabs{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;pointer-events:none}
 .mlabs .mlab{position:absolute;left:0;top:0;width:0;height:0}
@@ -486,7 +486,7 @@ html.boat .nvb .bb-plan dt,html.boat .nvb .bb-back p{font-size:15px}
 html.boat .mlabs .mlab span{font-size:14.5px}html.boat .mlabs .mlab.ms1 span{font-size:15.5px}html.boat .mlabs .mlab.ms2 span{font-size:17px}html.boat .mlabs .mlab.ms3 span{font-size:19px}
 #map:is(.base-marsh,.base-street) .leaflet-overlay-pane::before{display:none}   /* the chart grid is for the charts */
 /* depth shading: the same land, our own depth colours, names of the banks and canyons */
-#map.base-shade{background:var(--m-water)}
+#map.base-shade{background:var(--m-water)!important}
 #map.base-shade .leaflet-overlay-pane::before{display:none}
 .mlab.shnm{pointer-events:auto;cursor:pointer}
 .mlab.shnm::before{content:"";position:absolute;left:-4px;top:-4px;width:8px;height:8px;box-sizing:border-box;border-radius:50%;background:#fff;border:2px solid #061c30}
