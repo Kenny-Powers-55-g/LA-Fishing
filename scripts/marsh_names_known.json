@@ -1,5 +1,5 @@
 {
- "_": "Hand settings for scripts/marsh_names.py, by USGS GNIS number. earlier: the zoom a well-known water starts at. show_as: the name to write. move: a better place than GNIS gives. drop: left out. add: names missing from GNIS, checked on USGS topo maps.",
+ "_": "Hand settings for scripts/marsh_names.py, by USGS GNIS number. earlier: the zoom a well-known water starts at. show_as: the name to write. move: a better place than GNIS gives. drop: left out. add: names missing from GNIS, checked on USGS topo maps. cut: a lake without an outline, as lat, lon, radius in m, that rivers aren't named across. extend: where a river runs on past its NHD line. also: places along a very long lake. keep: names the owner asked for (January 2027) that the size and water rules would leave out. stay: a bayou at a lake's edge, printed there on the USGS topo map.",
  "earlier": {
   "1627974": 7,
   "560269": 7,
@@ -13,15 +13,15 @@
   "1629919": 8,
   "559665": 8,
   "555871": 8,
-  "558729": 8,
+  "558729": 7.9,
   "1628466": 8,
-  "553670": 9.3,
-  "554138": 9.3,
-  "553446": 9.3,
-  "553994": 9.8,
-  "553925": 9.8,
+  "553670": 9,
+  "554138": 9,
+  "553446": 9,
+  "553994": 9,
+  "553925": 9,
   "554067": 9.8,
-  "556606": 9.8,
+  "556606": 9,
   "539939": 8.5,
   "1627626": 8.5,
   "554582": 8.5,
@@ -148,24 +148,42 @@
   "560466": 11,
   "534894": 11,
   "1628489": 11,
-  "533865": 11
+  "533865": 11,
+  "553691": 9,
+  "555960": 9.8,
+  "539218": 12,
+  "559655": 12.5,
+  "553796": 11,
+  "556326": 10.8,
+  "553373": 9.8
  },
  "show_as": {
   "553853": "Sister Lake (Caillou Lake)",
   "559665": "Calcasieu Lake (Big Lake)",
   "1627674": "MRGO (Mississippi River-Gulf Outlet)",
   "538282": "Point au Fer",
-  "558729": "Toledo Bend"
+  "558729": "Toledo Bend",
+  "560194": "Henderson Lake (Lake Bigeux)"
  },
  "move": {
   "559799": [
    29.385,
    -91.42
+  ],
+  "556326": [
+   31.19,
+   -93.3612
+  ],
+  "559655": [
+   30.002,
+   -90.085
   ]
  },
  "drop": {
   "558730": "Gulf: the page writes its own",
-  "553864": "Caminada Pass: GNIS puts it at the river's mouth, 45 miles from Grand Isle"
+  "553864": "Caminada Pass: GNIS puts it at the river's mouth, 45 miles from Grand Isle",
+  "559797": "Atchafalaya Basin Main Channel: this is the Atchafalaya River",
+  "553810": "Brushy Lake: the same oxbow as Lake Bruin"
  },
  "add": [
   {
@@ -195,6 +213,70 @@
    "la": 29.567,
    "lo": -89.872,
    "z": 10.5
+  },
+  {
+   "n": "Poverty Point Reservoir",
+   "c": "Reservoir",
+   "la": 32.5138,
+   "lo": -91.4896,
+   "z": 10.8
   }
+ ],
+ "cut": [
+  [
+   31.2,
+   -93.355,
+   5500
+  ]
+ ],
+ "extend": {
+  "559801": [
+   [
+    30.2871,
+    -91.6724
+   ],
+   [
+    30.13,
+    -91.52
+   ],
+   [
+    29.9,
+    -91.45
+   ],
+   [
+    29.7465,
+    -91.298
+   ]
+  ]
+ },
+ "also": {
+  "558729": [
+   [
+    31.53,
+    -93.75
+   ],
+   [
+    31.33,
+    -93.65
+   ],
+   [
+    31.78,
+    -93.84
+   ]
+  ]
+ },
+ "keep": [
+  534102,
+  534104,
+  534105,
+  534107,
+  534112,
+  534113,
+  547245,
+  560463,
+  1388226
+ ],
+ "stay": [
+  535943
  ]
 }

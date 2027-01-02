@@ -906,7 +906,7 @@ const MarshNames=HAS_L&&L.Layer.extend({
   for(const e of MARSH_LIST){if(e.s>z){if(e.s>z+1)break;continue}if(e.x1<X0||e.x0>X1||e.y1<Y0||e.y0>Y1||said.has(e.n))continue;const t=marshText(e,z,boat),h=t.px+7;
    if(e.k===1&&e.p[0].x.length>1){const wide=e.w/mpp,up=wide<t.px+4?Math.min(wide/2,8)+t.px*.62:0;
     for(const l of e.p)for(const g of marshAlong(l,W,t.w,ox,oy,vx,vy))for(const[x,y,a]of g)if(room(x+Math.sin(a)*up,y-Math.cos(a)*up,t.w+10,h,a)){put(e,t,x,y,a,up);break}}
-   else{const x=e.p[0].x[0]*W-ox,y=e.p[0].y[0]*W-oy,R=e.k?0:Math.max(e.w/mpp*.85,e.s<8.6?55:0);   // on a lake or bay it may step aside for a pin and still be on the water
+   else for(const q of e.p){if(q!==e.p[0]&&z<e.s+2)break;const x=q.x[0]*W-ox,y=q.y[0]*W-oy,R=e.k?0:Math.max(e.w/mpp*.85,e.s<8.6?55:e.s<=9&&z<10?40:0);   // on a lake or bay it may step aside for a pin and still be on the water
     for(const[i,j]of MARSH_STEP){if(Math.hypot(i*1.5,j)>R&&(i||j))continue;if(room(x+i,y+j,t.w+12,h,0)){put(e,t,x+i,y+j,0,0);break}}}}
   for(let i=u;i<this._used;i++){const d=this._pool[i];d._off=true;d.style.display="none"}this._used=u;
   this._at=m.unproject([ox,oy],z);this._z=z;L.DomUtil.setTransform(this._c,m.latLngToLayerPoint(this._at),1)}
