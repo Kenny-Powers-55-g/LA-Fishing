@@ -5,7 +5,7 @@
 //   Scores, forecast and the other data: the network first, the saved copy if that fails or takes too long.
 //   Other pages: the same. The map library is saved the first time it loads.
 const BUILD = "__OC_BUILD__";
-const V = "la-fishing-v137-" + BUILD;
+const V = "la-fishing-v138-" + BUILD;
 const DATA_CACHE = "la-fishing-data";           // the latest data files (kept across app versions)
 const CDN_CACHE = "la-fishing-cdn-v2";          // kept across app versions
 const TILE_CACHE = "la-fishing-tiles";          // map areas saved for offline (kept too)
