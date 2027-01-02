@@ -16,7 +16,7 @@ const line = [[28, -89.8], [28, -89.9], [28, -90], [28, -90.1], [28, -90.2]];
 const c = { time: "2026-12-29T12:00:00Z", clean: "left", levels: { "0.3": [line], "1": [] }, ages: { "0.3": ["22226"], "1": [] } };
 const t = colorTipHTML(c, "0.3", 28, -90);
 assert(/Blue water edge/.test(t) && /Cleaner water: south side/.test(t), t);
-assert(/About 69 mi south of Bay &lt;b>/.test(t), t);
+assert(/71 miles southwest of Southwest Pass \(heading 209° true\)/.test(t), t);
 assert(/12-27, 4 days ago/.test(t), t);
 assert.equal(colorWhen(c), "mostly 12-27, oldest 12-23");
 const old = { time: c.time, levels: c.levels };                       // before the side and ages were added

@@ -2,13 +2,13 @@
 // Run with: node tests/check_breaks.js
 const fs = require("fs"), path = require("path");
 const src = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
-const a = src.indexOf("const PASSES="), b = src.indexOf("// Adds the break under a tap");
+const a = src.indexOf("const breakAge="), b = src.indexOf("// Adds the break under a tap");
 let bad = 0;
 const ok = (c, m) => { if (!c) { bad++; console.error("FAIL: " + m); } };
 ok(a > 0 && b > a, "the temperature break code moved");
 const milesJS = (la1, lo1, la2, lo2) => Math.hypot((la2 - la1) * 69, (lo2 - lo1) * 69 * Math.cos(la1 * Math.PI / 180));
 const ovDate = t => t.slice(0, 10), OVCOL = { breaks: "#f00", breakcool: "#00f" };
-const dir8line = (src.match(/^const WIND8=.*$/m) || [""])[0];   // the compass words, shared with Color lines
+const dir8line = src.slice(src.indexOf("const bearingTo="), src.indexOf("// What a tap on a line says"));   // compass words and passes, shared with Color lines
 const P = new Function("milesJS", "ovDate", "OVCOL", dir8line + ";" + src.slice(a, b) + ";return{breakNear,breakText,breakOverlay}")(milesJS, ovDate, OVCOL);
 
 const time = new Date(Date.now() - 2.5 * 864e5).toISOString();
