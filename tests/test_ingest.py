@@ -1540,6 +1540,8 @@ class Tropical(unittest.TestCase):
         self.assertEqual(trop._warned([]), [])
         self.assertEqual(trop._warned([{"ww": [], "missing": ["ww"]}]), None)      # couldn't be read: not "none"
         self.assertEqual(self._with(lambda lid, fs: fs)[0]["warn"], [])            # a watch is not a warning
+        self.assertFalse(self._with(lambda lid, fs: fs)[0]["warn_unsure"])
+        self.assertTrue(trop._unsure([st("HWR", la), {"ww": [], "missing": ["ww"]}]))   # two storms, one not read: says so
 
     def test_wind_reach_and_arrival(self):
         # Ida, advisory 9: NHC's forecast radii and earliest-reasonable-arrival lines (cut down to where they pass the coast)

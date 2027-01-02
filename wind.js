@@ -227,7 +227,7 @@ function stormWarn(spot){const T=DATA&&DATA.tropical;if(!T||!(T.rank>=4||T.warn&
  const kx=Math.cos(spot.lat*Math.PI/180)*69.1,xy=p=>[(p[1]-spot.lon)*kx,(p[0]-spot.lat)*69.1];let hit=null;
  for(const[k,path]of T.warn)for(let i=0;i<path.length&&hit!=="H";i++){const a=xy(path[i]),b=xy(path[i+1]||path[i]),dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,
    t=L?Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/L)):0;if(Math.hypot(a[0]+t*dx,a[1]+t*dy)<=WARN_MI)hit=k}
- return hit==="H"?"hurricane warning":hit?"tropical storm warning":null}
+ return hit==="H"?"hurricane warning":hit?"tropical storm warning":T.warn_unsure&&T.rank>=4&&tidal(spot)?"?":null}   // one storm's warnings loaded, another's didn't
 function suddenUntil(spot){let t=0;const sw=spot&&stormWarn(spot);if(sw&&sw!=="?")t=Date.parse(DATA.tropical.generated)+36*36e5||Date.now()+36*36e5;   // warnings go up about 36 hours ahead
  for(const a of spot&&spot.alerts||[])if(SUDDEN.test(a.event||""))t=Math.max(t,Date.parse(a.ends)||Date.now()+72e5);return t}
 function boatNow(spot,c){

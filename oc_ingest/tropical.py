@@ -262,6 +262,10 @@ def _warned(storms):
         unknown = unknown or ("ww" in (s.get("missing") or []) and not s.get("ww"))
     return out or (None if unknown else [])
 
+def _unsure(storms):
+    """True when any storm's warnings didn't load this time, so a stretch of coast missing from _warned may still be under one."""
+    return any("ww" in (s.get("missing") or []) for s in storms)
+
 def tropical(now, path=TROPICAL):
     """Active Atlantic storms and the 7-day outlook from NHC, with how much each threatens
     the Louisiana coast. Writes tropical.json and returns a short summary for latest.json,
@@ -318,7 +322,7 @@ def tropical(now, path=TROPICAL):
         json.dump(out, fh, separators=(",", ":"))
     os.replace(path + ".tmp", path)
     log.info("tropical.json: %d storms, level %s", len(storms), level)
-    return {"generated": out["generated"], "level": level, "rank": rank, "text": text, "warn": _warned(storms),
+    return {"generated": out["generated"], "level": level, "rank": rank, "text": text, "warn": _warned(storms), "warn_unsure": _unsure(storms),
             "storms": [{"name": s["name"], "type": s["type"], "level": s["level"], "closest_mi": s["closest_mi"],
                         "closest_h": s["closest_h"]} for s in storms]}
 
@@ -330,7 +334,7 @@ def previous_tropical(now, path=TROPICAL, max_h=12):
         if (now - parse_iso(d["generated"])).total_seconds() / 3600 > max_h:
             return None
         return {"generated": d["generated"], "level": d["level"], "rank": d["rank"], "text": d["text"], "stale": True,
-                "warn": _warned(d.get("storms", [])),
+                "warn": _warned(d.get("storms", [])), "warn_unsure": True,
                 "storms": [{k: s.get(k) for k in ("name", "type", "level", "closest_mi", "closest_h")} for s in d.get("storms", [])]}
     except (OSError, KeyError, ValueError, TypeError):
         return None

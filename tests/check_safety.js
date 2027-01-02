@@ -47,6 +47,9 @@ for (const ev of ["Special Marine Warning", "Tornado Warning", "Severe Thunderst
   T([["T", coast]]); r = say(spot); if (!r || r.lv !== 0 || r.why !== "tropical storm warning") fail(`tropical storm warning, got ${JSON.stringify(r)}`);
   T([], "cone", 4); r = say(spot); if (!r || r.lv !== 2) fail(`in the cone with no warning stays on the forecast inshore, got ${JSON.stringify(r)}`);
   T(null, "cone", 4); r = say(spot); if (!r || r.lv !== 1 || !/storm warnings/.test(r.why)) fail(`storm warnings that couldn't be read are caution, got ${JSON.stringify(r)}`);
+  api.setDATA({ generated: gen, spots: [], tropical: { generated: gen, level: "warning", rank: 6, warn: [["H", coast]], warn_unsure: true } });   // two storms, one not read
+  r = say({ ...spot, lat: 29.8, lon: -93.3 }); if (!r || r.lv !== 1 || !/storm warnings/.test(r.why)) fail(`another storm's warnings didn't load: caution away from the known ones, got ${JSON.stringify(r)}`);
+  r = say(spot); if (!r || r.lv !== 0) fail(`the warning that did load still counts, got ${JSON.stringify(r)}`);
   T(undefined); r = say(spot); if (!r || r.lv !== 0) fail(`warning level with no list is no-go on the coast, got ${JSON.stringify(r)}`);
   api.setDATA(null); }
 for (const unknown of [null, undefined]) {
