@@ -23,7 +23,7 @@ function windAt(s,i=windIdx()){const f=FC&&FC.spots&&FC.spots[s.id];if(!f||!f.wi
 // weather warnings); a later hour: the same rule as the hour-by-hour view.
 function windLevel(s,i){const B=BOATS[boat()],r=windRef(),x=windAt(s,i);if(!B||!r||!x||x.w==null)return{lv:null,why:""};
  if(x.i===windNowI(r)){const b=boatNow(s,{...s.conditions,alerts:(s.alerts||[]).map(a=>a.event).join("|")});
-  return b&&!b.wait?{lv:b.lv,why:b.lv<2?(b.why.match(/^(?!wind )[^;]*?(?=, wind |$)/)||b.why.match(/readings are [^,]*/)||[""])[0]:""}:{lv:null,why:""}}
+  return b&&!b.wait?{lv:b.lv,why:b.lv<2?(b.why.match(/^(?!wind )[^;]*?(?=, wind |;|$)/)||b.why.match(/readings are [^,]*/)||[""])[0]:""}:{lv:null,why:""}}
  const S=seaSeries(FC.spots[s.id]),fog=S.fog[x.i],lv=seaLevel(B,x.w,x.g,x.h,S.wave.some(v=>v!=null));
  if(r.t0+x.i*36e5<suddenUntil(s))return{lv:0,why:"weather warning"};
  return{lv:fogLevel(lv,fog),why:lv!=null&&fogLevel(lv,fog)<lv?"dense fog":""}}
@@ -90,6 +90,8 @@ function windStrip(){
  for(let k=1;k<N;k++)if(ctHour(r.t0+(i0+k)*36e5)===0)days+=`<b style="left:${k/(N-1)*100}%">${N-k>14?at(i0+k).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"}):""}</b>`;
  el.innerHTML=g+days;
  const lv=Array.from({length:r.n},(_,j)=>j<i0?null:({w0:2,w2:1,w3:0})[cl[j-i0]]??null),nx=windNext(S.dir,S.wind,bt?lv:[],i),say=[];
+ // a warning, an advisory or an old or missing reading has no known end: never say it eases
+ if(nx.lv!=null&&lv[nx.lv]>lv[i]&&(windLevel(s,i).why.match(/warning|storm|advisory|check|readings/)||stormWarn(s)))nx.lv=null;
  if(nx.lv!=null)say.push(`<b>${lv[nx.lv]>lv[i]?"Eases to "+["","caution","OK"][lv[nx.lv]]:["No-go","Caution"][lv[nx.lv]]+" from"} ${when(nx.lv)}</b>`);
  if(nx.turn!=null)say.push(`${say.length?"t":"T"}urns ${windCompass(S.dir[nx.turn])} about ${when(nx.turn)}`);
  if(tx)tx.innerHTML=`<b>${u.mi>=1?`${Math.round(u.mi)} mi from your tap: `:""}${esc(s.name)}</b> ${windLine(s)}${say.length?". "+say.join("; "):""}.`;

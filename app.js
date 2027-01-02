@@ -925,7 +925,7 @@ function marshMore(){if(MARSH_GOT)return;MARSH_GOT=1;
   for(let i=0;i<d.n.length;i+=250){l.push(...marshNamesRead(d,i,i+250));await new Promise(r=>setTimeout(r,0))}   // in small bites, so an older phone doesn't stall
   MARSH_LIST=marshWith(l,TOWNS);MARSH_GOT=2;marshFit()}).catch(()=>{setTimeout(()=>{MARSH_GOT=0},15000)}),700)}
 // Names give way: to a numbered pin first, then to a more important name
-function marshFit(){if(!MARSH_LAB||!MARSH_LAB._map)return;MARSH_LAB.fit();if(!MARSH_GOT)marshMore();if(OVLAYER.depth&&OVLAYER.depth.layer.nums)OVLAYER.depth.layer.nums()}
+function marshFit(){if(!MARSH_LAB||!MARSH_LAB._map)return;MARSH_LAB.fit();if(!MARSH_GOT)marshMore();depthNums()}
 // The tiles behind the area on screen, for "Save this area for offline": the zooms asked for, and the few wider ones
 // above them, so zooming out with no signal still shows a map
 async function marshUrls(b,t,z0,z1){const ix=await marshIndex(),at=u=>new URL(u,location.href).href,out=new Set([at(MARSH_DIR+"index.json"),at(MARSH_DIR+"names.json")]),sharp=(window.devicePixelRatio||1)>1.4;
@@ -964,13 +964,14 @@ const SatLayer=HAS_L&&L.GridLayer.extend({
   return el},
  onAdd(m){this._when="";this._key="";L.GridLayer.prototype.onAdd.call(this,m);this.on("load",this._say,this);
   if(!satLite())this._live=new ViewPic(satCloseUrl,{min:SAT_CLOSE,pad:.1,over:this,className:"basetiles sattiles satnew",say:()=>{this._date();this._say()}}).addTo(m)},
- onRemove(m){const l=this._live;this._live=null;if(l)l.remove();this.off("load",this._say,this);L.GridLayer.prototype.onRemove.call(this,m)},
+ onRemove(m){const l=this._live;this._live=null;if(l)l.remove();this.off("load",this._say,this);if(this._lost){m.removeControl(this._lost);this._lost=null}L.GridLayer.prototype.onRemove.call(this,m)},
  _date(){const l=this._live;if(!l||!l.pic)return void(this._when=this._key="");const c=this._map.getCenter(),k=satQuad(c.lat,c.lng);if(k===this._key)return;this._key=k;this._when="";
   satDate1(c.lat,c.lng).then(d=>{if(this._map&&this._key===k){this._when=d;if(!d)this._key="";this._say()}})},
  getAttribution(){return this._att||this.options.attribution},
  // The corner of the map says how old the photo on screen is
  _say(){const m=this._map;if(!m)return;const t=Object.values(this._tiles).filter(t=>t.current),l=this._live||{},none=!l.pic&&t.length>0&&t.every(t=>t.loaded&&t.el._miss),
-   a=none?"No aerial photo here":l.pic?"Aerial photo: USGS/USDA"+(this._when?", "+esc(this._when):""):l._off?"Aerial photo: about 2017–2021, sharper one loading…":this.options.attribution;
+   lost=none&&navigator.onLine===false,a=lost?"No signal":none?"No aerial photo here":l.pic?"Aerial photo: USGS/USDA"+(this._when?", "+esc(this._when):""):l._off?"Aerial photo: about 2017–2021, sharper one loading…":this.options.attribution;
+  if(lost!==!!this._lost){if(lost){const c=this._lost=L.control({position:"topleft"});c.onAdd=()=>{const d=L.DomUtil.create("div","chart-say");d.setAttribute("role","status");d.textContent="No signal, and no photo is saved here. The marsh map may be: pick it under Layers.";return d};c.addTo(m)}else{m.removeControl(this._lost);this._lost=null}}
   if(a===this.getAttribution())return;const A=m.attributionControl;if(A)A.removeAttribution(this.getAttribution());this._att=a;if(A)A.addAttribution(a)}});
 // Depth shading: NOAA NCEI's sea floor model (public domain; ETOPO 2022 offshore, surveys a few feet apart near shore), asked
 // for as heights and coloured here: real depths, depth lines in feet, light and dark colours, our own land and marsh on top.
@@ -1315,9 +1316,10 @@ const depthLayerClass=()=>DepthLayer||(DepthLayer=L.GridLayer.extend({
   c.style.display=z<DEPTH_NUM_Z?"none":"";if(z<DEPTH_NUM_Z||z%1)return;
   c.width=W*d;c.height=H*d;c.style.width=W+"px";c.style.height=H+"px";L.DomUtil.setPosition(c,m.containerPointToLayerPoint([-px,-py]));
   const B=[],R=m.getContainer().getBoundingClientRect(),o=m.getPixelBounds().min,hit=(x,y,w,h)=>B.some(b=>Math.abs(b[0]-x)<b[2]+w&&Math.abs(b[1]-y)<b[3]+h),boat=document.documentElement.classList.contains("boat")?2:0;
-  for(const e of m.getContainer().querySelectorAll(".mlab span,.leaflet-marker-icon:not(.depthpin)")){const r=(e.offsetWidth?e:e.firstElementChild||e).getBoundingClientRect();if(!r.width)continue;
+  for(const e of m.getContainer().querySelectorAll(".mlab span,.slabs span,.leaflet-marker-icon:not(.depthpin)")){const r=(e.offsetWidth?e:e.firstElementChild||e).getBoundingClientRect();if(!r.width)continue;
    const x=r.x+r.width/2-R.x+px,y=r.y+r.height/2-R.y+py,a=/rotate\(([-\d.]+)/.exec((e.parentNode.style||{}).transform||"");if(!a){B.push([x,y,r.width/2+1,r.height/2+1]);continue}
    const w=e.offsetWidth,n=Math.ceil(w/14),t=a[1]*Math.PI/180;for(let i=0;i<n;i++){const u=(i+.5)/n*w-w/2;B.push([x+u*Math.cos(t),y+u*Math.sin(t),9,9])}}   // a name written along the water
+  for(const g of[...(RIGS_ON?RIGS_ON.marks.map(m=>[m.r[0],m.r[1]]):[]),...(REEFS?REEFS.marks.map(q=>[q.la,q.lo]):[])]){const p=m.latLngToContainerPoint(g);B.push([p.x+px,p.y+py,8,8])}
   const L2=[];for(const k in this._tiles){const t=this._tiles[k];if(t.current&&t.coords.z===z)for(const q of t.el._nums||[])L2.push([t.coords.x*256+q[0]-o.x+px,t.coords.y*256+q[1]-o.y+py,q])}
   L2.sort((a,b)=>b[2][4]-a[2][4]||(a[2][4]?b[2][2]-a[2][2]:0));
   G.scale(d,d);G.textAlign="center";G.textBaseline="middle";G.lineJoin="round";G.lineWidth=3;const ff=getComputedStyle(document.body).fontFamily;
@@ -1779,7 +1781,7 @@ const WORDS={};let WORDS_G=null,wordsT=0,wordsN=0;
 const wordsSoon=()=>{clearTimeout(wordsT);wordsT=setTimeout(wordsDraw,220)};
 function mapWords(k,f){if(f)WORDS[k]=f;else delete WORDS[k];if(!WORDS_G){WORDS_G=L.layerGroup().addTo(MAP);MAP.on("moveend",wordsSoon)}wordsSoon()}
 async function wordsDraw(){const me=++wordsN,all=[];for(const k of["breaks","color","weeds","sst"])if(WORDS[k])all.push(...await WORDS[k]());
- if(me!==wordsN)return;WORDS_G.clearLayers();if(!all.length)return;const big=document.documentElement.classList.contains("boat")?1.2:1,o=MAP.getContainer().getBoundingClientRect(),
+ if(me!==wordsN)return;WORDS_G.clearLayers();depthNums();if(!all.length)return;const big=document.documentElement.classList.contains("boat")?1.2:1,o=MAP.getContainer().getBoundingClientRect(),
   used=[...document.querySelectorAll("#map .pin span,#map .nv-lab,#map .mlab span,#map .eddylab b,#mapcard .leaflet-bar,#mapcard .fab,#ovnote,#depthinfo,#main")].map(e=>{const r=e.getBoundingClientRect();return[r.left-o.left,r.top-o.top,r.right-o.left,r.bottom-o.top]}).filter(r=>r[2]>r[0]&&r[3]>r[1]),lines=[];   // temperatures keep off the lines too
  for(const l of all){const w=l.w*big/2+3,h=12*big,tmp=l.c==="wl-t";if(!tmp&&l.at.length>2)lines.push(...l.at);
   const p=l.at.find(p=>p.x>w&&p.y>h&&p.x<o.width-w&&p.y<o.height-h&&!used.some(r=>p.x+w>r[0]&&p.x-w<r[2]&&p.y+h>r[1]&&p.y-h<r[3])&&!(tmp&&lines.some(q=>Math.abs(q.x-p.x)<w+4&&Math.abs(q.y-p.y)<h)));if(!p)continue;
@@ -1822,6 +1824,7 @@ function breakTap(ll){
  if(old)old.remove();if(h)el.insertAdjacentHTML("afterbegin",`<span class="brk-tap">${breakText(h,g.brk.time)}</span>`)}
 // ---- Names and depths beside the rigs, reefs and launches, zoomed in. They give way to score pins, to every symbol and to
 // the map's own names, and are laid out again each time the map stops. Plain elements, so the theme colors them (mapui.css).
+const depthNums=()=>{const o=OVLAYER.depth;if(o&&o.layer.nums)o.layer.nums()};   // laid out again, clear of the other layers' words and marks
 let SLAB=null,SLAB_T=0,LAUNCH_ON=null;   // LAUNCH_ON: the ramps drawn now, while that layer is on
 const structNames=()=>{if(!SLAB_T&&MAP)SLAB_T=setTimeout(()=>{SLAB_T=0;structDraw()},40)};
 const boxHit=(b,list)=>list.some(q=>b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1]);
@@ -1849,7 +1852,7 @@ function structDraw(){
   for(const t of a&&b?[[a,b],[a]]:[[a||b]]){if(!t[0])break;const w=Math.max(...t.map(x=>c.measureText(x).width))+4,H=t.length*(fs+3),
     q=[[p.x+r,p.y-H/2,""],[p.x-l-w,p.y-H/2,"right"],[p.x-w/2,p.y+v,"center"],[p.x-w/2,p.y-v-H,"center"]].find(q=>!boxHit([q[0],q[1],q[0]+w,q[1]+H],full));
    if(!q)continue;full.push([q[0],q[1],q[0]+w,q[1]+H]);h+=`<span style="left:${Math.round(q[0])}px;top:${Math.round(q[1])}px;width:${Math.ceil(w)}px;text-align:${q[2]||"left"}">${esc(t[0])}${t[1]?`<i>${t[1]}</i>`:""}</span>`;break}}
- SLAB.innerHTML=h;L.DomUtil.setPosition(SLAB,MAP.containerPointToLayerPoint([0,0]))}
+ SLAB.innerHTML=h;depthNums();L.DomUtil.setPosition(SLAB,MAP.containerPointToLayerPoint([0,0]))}
 // ---- Artificial reefs (reefs.json): a dome, teal for inshore and under 100 ft, navy for 100 ft and deeper. Ones too close
 // to tell apart are drawn as one with a count; a tap on the map asks reefTap first, so other layers' taps still work.
 const REEF_DEEP_FT=100;
@@ -1918,7 +1921,7 @@ function reefOverlay(d){
  const list=(d.reefs||[]).filter(r=>Array.isArray(r)&&isFinite(r[0])&&isFinite(r[1])).map(r=>reefInfo(r,d));if(!list.length)return{layer:null,note:"no locations loaded"};
  const lay=new ReefLayer();lay.list=list;
  const when=d.ldwf&&new Date(d.ldwf+"T12:00:00Z").toLocaleDateString([],{timeZone:CT_TZ,month:"short",year:"numeric"});
- return{layer:lay,note:`Artificial reefs:${reefKey(false)}inshore or under ${REEF_DEEP_FT} ft${reefKey(true)}${REEF_DEEP_FT} ft or deeper. A number means that many close together. ${when?`LDWF's list (${when}), then `:""}NOAA's`}}
+ return{layer:lay,note:`Artificial reefs:${reefKey(false)}inshore or under ${REEF_DEEP_FT} ft${reefKey(true)}${REEF_DEEP_FT} ft or deeper. A number means that many close together. ${when?`From LDWF's list (${when}) and NOAA's.`:"From NOAA's list."}`}}
 // The reef (or group) drawn nearest a screen point, within px; a group's number, to its right, counts too
 function reefAt(pt,px){
  if(!REEFS||!MAP)return null;let best=null,bd=px;
@@ -2737,17 +2740,21 @@ let NOTE_ALL=false;   // every line of a long map key is showing
 function renderOvNote(){
  const sat=SATKEY&&!SATKEY.startsWith("<")?[SATKEY]:[],ls=[...sat,...Object.values(OVLAYER).map(o=>o.note),PHOTO_NOTE].filter(Boolean),box=$("ovnote");
  const moves=Object.keys(OVLAYER).some(x=>x==="breaks"||x==="color"||x==="ssh")?"Satellite analysis; lines move daily.":"";
- const n=ls.length+(SATKEY.startsWith("<")?1:0),many=n>2,fold=n>4;   // a long key would cover the map: from 3 layers one line each, from 5 just the button, until it's tapped
- box.innerHTML=shadeNote()+(SATKEY.startsWith("<")?SATKEY:"")+(ls.length>1?ls.map(x=>`<div class="ovrow${/<(button|div)|couldn't load|tropical storms/i.test(x)?" whole":""}${/tropical storms/i.test(x)?" stay":""}">${x}</div>`).join("")+(moves?`<div class="ovrow">${moves}</div>`:"")
+ const bar=SATKEY.startsWith("<"),n=ls.length+(bar?1:0),W=!!OVLAYER.wind,ph=isPhoneLayout(),big=bar+!!OVLAYER.depth+!!OVLAYER.radar+!!OVLAYER.tropical;
+ // A long key would cover the map: from 3 layers one line each, and just a button from 5, on a phone from 3 with tall keys or any with the wind bar. Storms, and the radar's time beside the wind bar, stay
+ const fold=n>4||ph&&(W?n>1:big>2),many=n>2||fold;
+ box.innerHTML=shadeNote()+(SATKEY.startsWith("<")?SATKEY:"")+(ls.length>1?ls.map(x=>`<div class="ovrow${/<(button|div)|couldn't load|tropical storms/i.test(x)?" whole":""}${/tropical storms|data-tropfit/i.test(x)||ph&&W&&/radkey/.test(x)?" stay":""}">${x}</div>`).join("")+(moves?`<div class="ovrow">${moves}</div>`:"")
   :ls.join("")+(moves?" · "+moves:""))+(many?`<button type="button" class="t ovmore" aria-expanded="${NOTE_ALL}">${NOTE_ALL?(fold?"Hide key":"Less"):fold?`Map key (${n} layers)`:"More"}</button>`:"");
  box.classList.toggle("brief",many&&!NOTE_ALL);box.classList.toggle("fold",fold&&!NOTE_ALL);box.classList.toggle("long",many&&NOTE_ALL);
  const m=box.querySelector(".ovmore");if(m)m.onclick=()=>{NOTE_ALL=!NOTE_ALL;renderOvNote();$("ovnote").querySelector(".ovmore").focus()};
  const b=$("shagain");if(b)b.onclick=()=>BASELAYER.again()}
+const OVREQ={},OVWANT={};
 async function setOverlay(k,on){
- if(!MAP)return;
+ if(!MAP)return;const req=OVREQ[k]=(OVREQ[k]||0)+1;OVWANT[k]=on;
  if(OVLAYER[k]){MAP.removeLayer(OVLAYER[k].layer);delete OVLAYER[k]}
  if(k==="depth"&&!on)depthUnhook();                 // no 15-minute tick or move hook with the layer off
- if(on){const o=await buildOverlay(k);if(o.layer){o.layer.addTo(MAP);OVLAYER[k]=o}else OVLAYER[k]={layer:L.layerGroup(),note:`${{weeds:"Weedlines",breaks:"Temp breaks",color:"Color lines",ssh:"Loop Current",rigs:"Rigs",reefs:"Artificial reefs",oysters:"Oyster reefs",depth:"Water depth",grass:"Grass beds",launches:"Boat launches",tropical:"Tropical storms",radar:"Radar",deadzone:"Dead zone",friends:"Friends' spots"}[k]}: ${o.note}`}}
+ if(on){const o=await buildOverlay(k);if(OVREQ[k]!==req){if(k==="depth"&&!OVWANT[k])depthUnhook();return}   // turned off (or on again) while it loaded
+  if(o.layer){o.layer.addTo(MAP);OVLAYER[k]=o}else OVLAYER[k]={layer:L.layerGroup(),note:`${{weeds:"Weedlines",breaks:"Temp breaks",color:"Color lines",ssh:"Loop Current",rigs:"Rigs",reefs:"Artificial reefs",oysters:"Oyster reefs",depth:"Water depth",grass:"Grass beds",launches:"Boat launches",tropical:"Tropical storms",radar:"Radar",deadzone:"Dead zone",friends:"Friends' spots"}[k]}: ${o.note}`}}
  if(k==="depth"&&matchMedia("(max-width:899px)").matches)$("depthinfo").classList.add("hint");   // phone: the legend comes back
  renderOvNote();
  try{localStorage.setItem("la-fish-overlays",JSON.stringify(Object.keys(OVLAYER)))}catch(e){}
@@ -2938,7 +2945,8 @@ function mapInit(){
     if(ME)MAP.removeLayer(ME);ME=L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#2f8cff",fillOpacity:1}).addTo(MAP);
     MAP.setView(ll,Math.max(MAP.getZoom(),11));depthAt({lat:ll[0],lng:ll[1]})},
     ()=>{$("depthinfo").textContent="Couldn't get your location (permission off or no signal)."},{enableHighAccuracy:true,timeout:15000})};
-  MAP.on("click",e=>{const id=pinNear(e.containerPoint),ll=e.latlng;if(id)return MK[id].fire("click");if(reefTap(e.containerPoint))return;if(rigTap(e.containerPoint)){deadzoneTap(DEPTHPIN&&DEPTHPIN.getLatLng());return}
+  MAP.on("click",e=>{const id=pinNear(e.containerPoint),ll=e.latlng;if(id)return MK[id].fire("click");$("pinprev").hidden=true;   // a spot's card would hide what this tap finds
+   if(reefTap(e.containerPoint))return;if(rigTap(e.containerPoint)){deadzoneTap(DEPTHPIN&&DEPTHPIN.getLatLng());return}
    const d=Promise.resolve(depthAt(ll));sstTap(ll,d);breakTap(ll);deadzoneTap(ll);d.catch(()=>{}).then(()=>{breakTap(ll);deadzoneTap(ll);photoTap(ll);weedTap(ll)})});   // the break shows while the depth loads
   initOverlays();
   $("savemap").onclick=saveMapOffline;if($("delmap")){$("delmap").onclick=deleteSavedMaps;showSavedTiles()}
@@ -3942,7 +3950,8 @@ initAccounts();
 // Feather "settings" icon (MIT licence)
 const GEAR_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 function boatMode(){try{return localStorage.getItem("oc-boatmode")==="1"}catch(e){return false}}
-const marshRepaint=()=>{MARSH_PAL=null;if(MAP&&BASELAYER&&MarshLayer&&(BASELAYER instanceof MarshLayer||BASELAYER instanceof ShadeLayer)){BASELAYER.redraw();renderOvNote()}marshFit()};   // the theme or boat mode changed its colours
+const marshRepaint=()=>{MARSH_PAL=null;if(MAP&&BASELAYER&&MarshLayer&&(BASELAYER instanceof MarshLayer||BASELAYER instanceof ShadeLayer)){BASELAYER.redraw();renderOvNote()}marshFit();
+ if(MAP){structNames();if(WORDS_G)wordsSoon();if(OVLAYER.wind)declutterPins()}};   // the theme or boat mode changed its colours
 function setBoatMode(on){try{if(on)localStorage.setItem("oc-boatmode","1");else localStorage.removeItem("oc-boatmode")}catch(e){}
  document.documentElement.classList.toggle("boat",on);marshRepaint();if(MAP)setTimeout(()=>MAP.invalidateSize(),50)}
 function drawAppear(){const t=themePref();document.querySelectorAll("#appear [data-theme-v]").forEach(x=>{const on=x.dataset.themeV===t;x.classList.toggle("on",on);x.setAttribute("aria-checked",on)});

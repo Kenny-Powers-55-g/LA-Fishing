@@ -113,6 +113,7 @@ html[data-theme="dark"] .streettiles{filter:invert(.92) hue-rotate(180deg) brigh
 .bb-day span{font:600 10.5px/1 "JetBrains Mono",var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
 .bb-day b.score{text-shadow:none!important;-webkit-text-stroke:0!important;outline:0!important;border:0!important;border-radius:0!important;background:none!important;color:var(--ink)!important;font:800 18px/1 "JetBrains Mono",var(--font-ui)!important;padding:0!important;min-width:0!important;box-shadow:none!important}
 .bb-day::after{content:"";width:100%;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--f,var(--pr6)) calc(var(--v,0)*1%),var(--surface-3) 0)}
+.bb-day .ww-b.sm{padding:1px 4px;font-size:12px}.bb-day .ww-b.sm::before{display:none}   /* a day's column is 52 px wide */
 .bb-day.on{border-color:var(--accent)!important;background:var(--accent-tint)!important}
 .bb-day.on span{color:var(--accent)}
 /* ranked rows */
@@ -149,6 +150,9 @@ html[data-theme="dark"] .streettiles{filter:invert(.92) hue-rotate(180deg) brigh
  #mapcard:has(.legend:not(:empty)) #depthinfo{left:calc(var(--side) + 80px)!important}   /* beside the zoom buttons, not over them */
  #mapcard .leaflet-top.leaflet-left+*{}
  .tropbar,.offline-banner{width:var(--side)!important;left:12px}
+ /* over the map, between its buttons: on the panel it covered the fish, town and boat pickers */
+ .tropbar{position:fixed!important;top:calc(var(--appbar) + 12px);left:calc(var(--side) + 84px);right:150px;width:auto!important;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+ body:has(.tropbar:not([hidden])) #mapcard:has(.legend:not(:empty)) #depthinfo{top:112px}   /* a tap's box goes below it */
 }
 /* phones: taller map, a real sheet, graphite bottom bar */
 @media(max-width:899px){
