@@ -60,13 +60,13 @@ const keepOldData = async old => {
   for (const k of old) { const c = await caches.open(k); for (const q of await c.keys()) if (DATA_RE.test(new URL(q.url).pathname) && !/\/marsh\//.test(q.url) && !(await to.match(q))) await to.put(q, await c.match(q)); }
 };
 self.addEventListener("activate", e => {
-  e.waitUntil(
-    caches.keys().then(async keys => {
-      const old = keys.filter(k => ![V, CDN_CACHE, TILE_CACHE, DATA_CACHE, MARSH_CACHE].includes(k));
-      await keepOldData(old).catch(() => {});
-      return Promise.all(old.map(k => caches.delete(k)));
-    }).then(() => self.clients.claim()).then(dropOpaqueTiles)
-  );
+  const tidy = caches.keys().then(async keys => {
+    const old = keys.filter(k => ![V, CDN_CACHE, TILE_CACHE, DATA_CACHE, MARSH_CACHE].includes(k));
+    await keepOldData(old).catch(() => {});
+    return Promise.all(old.map(k => caches.delete(k)));
+  }).catch(() => {});
+  // No page opens until this is done, so a slow clean-up gets 3 seconds and then finishes in the background
+  e.waitUntil(Promise.race([tidy, new Promise(res => setTimeout(res, 3000))]).then(() => self.clients.claim()).then(() => { dropOpaqueTiles(); }));
 });
 // Map areas saved before v125 were unreadable ("opaque") copies, which browsers count at about 1 MB each against
 // the site's storage: drop them (the area can be saved again, at its real size)
