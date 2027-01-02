@@ -21,6 +21,7 @@ NHC_OUTLOOK7 = 3          # seven-day potential development areas
 # Louisiana coast, Sabine Pass to the Pearl River, for "is the coast in the cone" checks
 LA_COAST = ((29.73, -93.85), (29.60, -92.80), (29.55, -92.30), (29.35, -91.40), (29.10, -90.70),
             (29.15, -90.10), (29.25, -89.60), (29.00, -89.30), (29.70, -89.40), (30.18, -89.60))
+WARN_BOX = (28.0, -95.0, 31.0, -88.0)   # warnings near enough to cover a Louisiana spot
 LA_BOX = (28.6, -94.1, 30.6, -88.7)     # lat_lo, lon_lo, lat_hi, lon_hi, for watches/warnings
 GULF_BOX = (18.0, -98.0, 31.0, -80.5)
 TROP_LEVELS = ("none", "far", "gulf", "near", "cone", "watch", "warning")
@@ -249,6 +250,18 @@ def _storm(slot, now, before=()):
                         r["at"].isoformat() if r["at"] else None] for r in rows],
             "cone": cone, "track": track, "ww": ww, "winds": reach, "coast_wind": coast.isoformat() if coast else None}
 
+def _warned(storms):
+    """The Louisiana coast under a hurricane or tropical storm warning, as [[kind, [[lat, lon], ...]], ...]. The page makes
+    every spot near one no-go, even when that spot's own Weather Service alert didn't load. None when a storm's
+    warnings couldn't be read, which is not the same as no warnings."""
+    out, unknown = [], False
+    for s in storms:
+        for w in s.get("ww") or []:
+            if ("WARN" in w["kind"] or w["kind"] in ("HWR", "TWR")) and any(_in_box(a, b, WARN_BOX) for a, b in w["path"]):
+                out.append(["H" if w["kind"].startswith("H") else "T", [[round(a, 2), round(b, 2)] for a, b in w["path"]]])
+        unknown = unknown or ("ww" in (s.get("missing") or []) and not s.get("ww"))
+    return out or (None if unknown else [])
+
 def tropical(now, path=TROPICAL):
     """Active Atlantic storms and the 7-day outlook from NHC, with how much each threatens
     the Louisiana coast. Writes tropical.json and returns a short summary for latest.json,
@@ -305,7 +318,7 @@ def tropical(now, path=TROPICAL):
         json.dump(out, fh, separators=(",", ":"))
     os.replace(path + ".tmp", path)
     log.info("tropical.json: %d storms, level %s", len(storms), level)
-    return {"generated": out["generated"], "level": level, "rank": rank, "text": text,
+    return {"generated": out["generated"], "level": level, "rank": rank, "text": text, "warn": _warned(storms),
             "storms": [{"name": s["name"], "type": s["type"], "level": s["level"], "closest_mi": s["closest_mi"],
                         "closest_h": s["closest_h"]} for s in storms]}
 
@@ -317,6 +330,7 @@ def previous_tropical(now, path=TROPICAL, max_h=12):
         if (now - parse_iso(d["generated"])).total_seconds() / 3600 > max_h:
             return None
         return {"generated": d["generated"], "level": d["level"], "rank": d["rank"], "text": d["text"], "stale": True,
+                "warn": _warned(d.get("storms", [])),
                 "storms": [{k: s.get(k) for k in ("name", "type", "level", "closest_mi", "closest_h")} for s in d.get("storms", [])]}
     except (OSError, KeyError, ValueError, TypeError):
         return None

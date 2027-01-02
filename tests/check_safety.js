@@ -5,7 +5,7 @@ const load = require("../scripts/scoring");
 let bad = 0;
 const fail = m => { bad++; console.error("FAIL: " + m); };
 const storage = new Map([["boat", "small"]]);
-const api = load(["boatNow", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "radarParse", "radarPick","radarFine","RADAR_BAND","windNext","windBlend","tropReach", "radarGrid", "radarXY", "radarNearest", "radarStep", "radarSay", "confLabel", "waterAccess", "goNoGo", "fcHours", "windLevel", "windIdx", "windRef", "windDayI", "windNowI", "ctKeyStart"], { storage });
+const api = load(["boatNow", "stormWarn", "suddenUntil", "fogLevel", "seaLevel", "nogoNow", "bestCandidates", "bestFor", "setFC", "setDATA", "SP", "radarDbz", "radarParse", "radarPick","radarFine","RADAR_BAND","windNext","windBlend","tropReach", "radarGrid", "radarXY", "radarNearest", "radarStep", "radarSay", "confLabel", "waterAccess", "goNoGo", "fcHours", "windLevel", "windIdx", "windRef", "windDayI", "windNowI", "ctKeyStart"], { storage });
 
 // fogLevel: only a quarter mile or less counts, and it caps at caution
 if (api.fogLevel(2, 0.2) !== 1) fail("dense fog should make go into caution");
@@ -35,6 +35,20 @@ for (const ev of ["Special Marine Warning", "Tornado Warning", "Severe Thunderst
   const g = api.goNoGo({ ...s, zone: "offshore" }, { ...spot.conditions, alerts: ev });
   if (!g || g.lvl !== "nogo") fail(`${ev} should be no-go offshore with no forecast, got ${JSON.stringify(g)}`);
 }
+// A hurricane or tropical storm warning on the coast is no-go for every spot by it, even when the spot's own alert is missing
+{ const gen = new Date(now).toISOString(), coast = [[29.2, -91.5], [29.05, -90.8], [29.3, -89.9]];
+  const T = (warn, level = "warning", rank = 6) => api.setDATA({ generated: gen, spots: [], tropical: { generated: gen, level, rank, warn } });
+  const say = s => api.boatNow(s, { ...s.conditions, alerts: "" });
+  T([["H", coast]]);
+  let r = say(spot); if (!r || r.lv !== 0 || r.why !== "hurricane warning") fail(`hurricane warning with no spot alert should be no-go, got ${JSON.stringify(r)}`);
+  if (!(api.suddenUntil(spot) > now + 30 * 36e5)) fail("best windows should be no-go while the warning is up");
+  const north = { ...spot, lat: 32.5, lon: -92 }; r = say(north); if (!r || r.lv !== 2) fail(`north Louisiana isn't under a coast warning, got ${JSON.stringify(r)}`);
+  r = say({ ...spot, lat: 29.8, lon: -93.3 }); if (!r || r.lv !== 2) fail(`Calcasieu is 100 miles from this warning, got ${JSON.stringify(r)}`);
+  T([["T", coast]]); r = say(spot); if (!r || r.lv !== 0 || r.why !== "tropical storm warning") fail(`tropical storm warning, got ${JSON.stringify(r)}`);
+  T([], "cone", 4); r = say(spot); if (!r || r.lv !== 2) fail(`in the cone with no warning stays on the forecast inshore, got ${JSON.stringify(r)}`);
+  T(null, "cone", 4); r = say(spot); if (!r || r.lv !== 1 || !/storm warnings/.test(r.why)) fail(`storm warnings that couldn't be read are caution, got ${JSON.stringify(r)}`);
+  T(undefined); r = say(spot); if (!r || r.lv !== 0) fail(`warning level with no list is no-go on the coast, got ${JSON.stringify(r)}`);
+  api.setDATA(null); }
 for (const unknown of [null, undefined]) {
   B = api.boatNow({ ...spot, alerts: unknown }, { ...spot.conditions, alerts: "" });
   if (!B || B.lv !== 1 || !/couldn't check/.test(B.why)) fail(`unknown warnings should be caution and say so, got ${JSON.stringify(B)}`);

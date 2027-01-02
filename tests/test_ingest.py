@@ -1531,6 +1531,16 @@ class Tropical(unittest.TestCase):
         self.assertEqual(short["level"], "watch")
         self.assertEqual(t["storms"][0]["missing"], ["ww"])
 
+    def test_warned_coast_goes_to_the_page(self):
+        trop = sys.modules["oc_ingest.tropical"]
+        st = lambda kind, path, **k: {"ww": [{"kind": kind, "path": path}], "missing": [], **k}
+        la, fl = [[29.2, -91.5], [29.301, -89.9]], [[25.0, -81.0], [26.0, -82.0]]
+        self.assertEqual(trop._warned([st("HWR", la), st("TWR", la), st("HWA", la), st("HWR", fl)]),
+                         [["H", [[29.2, -91.5], [29.3, -89.9]]], ["T", [[29.2, -91.5], [29.3, -89.9]]]])
+        self.assertEqual(trop._warned([]), [])
+        self.assertEqual(trop._warned([{"ww": [], "missing": ["ww"]}]), None)      # couldn't be read: not "none"
+        self.assertEqual(self._with(lambda lid, fs: fs)[0]["warn"], [])            # a watch is not a warning
+
     def test_wind_reach_and_arrival(self):
         # Ida, advisory 9: NHC's forecast radii and earliest-reasonable-arrival lines (cut down to where they pass the coast)
         q = lambda kt, tau, *v: {"geometry": None, "properties": dict(radii=kt, tau=tau, **dict(zip(("ne", "se", "sw", "nw"), v)))}

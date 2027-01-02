@@ -216,7 +216,18 @@ const dataAge=()=>DATA&&DATA.generated?(Date.now()-new Date(DATA.generated))/6e4
 // Short, sudden warnings: forecast wind and waves don't show them, so hours before one ends are no-go in the hourly
 // view and the best windows too (one with no end time counts for 2 hours)
 const SUDDEN=/(Tornado|Special Marine|Severe Thunderstorm) Warning/i;
-function suddenUntil(spot){let t=0;for(const a of spot&&spot.alerts||[])if(SUDDEN.test(a.event||""))t=Math.max(t,Date.parse(a.ends)||Date.now()+72e5);return t}
+// A spot under a hurricane or tropical storm warning, from NHC's own warned stretches of coast (latest.json tropical.warn),
+// whether or not the spot's own Weather Service alert loaded: "hurricane warning", "tropical storm warning", "?" when a
+// storm threatens and its warnings couldn't be read, or null. Inland lakes within 40 miles of the warned coast count too.
+const WARN_MI=40;
+function stormWarn(spot){const T=DATA&&DATA.tropical;if(!T||!(T.rank>=4||T.warn&&T.warn.length)||spot.lat==null)return null;
+ if(!T.warn)return!tidal(spot)?null:T.level==="warning"?"storm warning":"?";
+ const kx=Math.cos(spot.lat*Math.PI/180)*69.1,xy=p=>[(p[1]-spot.lon)*kx,(p[0]-spot.lat)*69.1];let hit=null;
+ for(const[k,path]of T.warn)for(let i=0;i<path.length&&hit!=="H";i++){const a=xy(path[i]),b=xy(path[i+1]||path[i]),dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,
+   t=L?Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/L)):0;if(Math.hypot(a[0]+t*dx,a[1]+t*dy)<=WARN_MI)hit=k}
+ return hit==="H"?"hurricane warning":hit?"tropical storm warning":null}
+function suddenUntil(spot){let t=0;const sw=spot&&stormWarn(spot);if(sw&&sw!=="?")t=Date.parse(DATA.tropical.generated)+36*36e5||Date.now()+36*36e5;   // warnings go up about 36 hours ahead
+ for(const a of spot&&spot.alerts||[])if(SUDDEN.test(a.event||""))t=Math.max(t,Date.parse(a.ends)||Date.now()+72e5);return t}
 function boatNow(spot,c){
  if(boat()==="none")return null;               // fishing from the bank: no boat verdict
  const B=BOATS[boat()]||BOATS.small,f=FC&&FC.spots&&FC.spots[spot.id];let w=c.wind,g=null,h=c.wave,hasW=c.wave!=null,fog=null;
@@ -225,12 +236,14 @@ function boatNow(spot,c){
   hasW=S.wave.some(v=>v!=null);if(S.wind[i]!=null){w=S.wind[i];g=S.gust[i];h=S.wave[i]}fog=S.fog[i]}
  let lv=seaLevel(B,w,g,h,hasW),why=w==null?"":`wind ${wspd(w)} ${windUnit()}${g!=null&&g>=w+5?`, gusts ${wspd(g)}`:""}${hasW&&h!=null?`, waves ${ftTxt(h)}`:""}`;
  if(fog!=null&&fog<=1&&lv!=null){const lv2=fogLevel(lv,fog);why=(lv2<lv||fog<=DENSE_FOG_MI?`dense fog (visibility ${fogTxt(fog)})`:`patchy fog (visibility ${fogTxt(fog)})`)+(why?", "+why:"");lv=lv2}
- const al=c.alerts||"",tr=DATA&&DATA.tropical;
+ const al=c.alerts||"",tr=DATA&&DATA.tropical,sw=stormWarn(spot);
  if(SEV.test(al)||(spot.zone==="offshore"&&tr&&tr.rank>=4)){lv=0;why="weather warning or storm"}
+ else if(sw&&sw!=="?"){lv=0;why=sw}
  else if(/Small Craft/i.test(al)&&lv!=null){lv=Math.min(lv,1);why="small craft advisory"+(why?", "+why:"")}
  if(/Dense Fog/i.test(al)&&lv!=null&&lv>0){lv=Math.min(lv,1);if(!/fog/.test(why))why="dense fog advisory"+(why?", "+why:"")}
  // Warnings that couldn't be looked up are not "no warnings"
  if(spot.alerts==null&&!al&&lv!=null){lv=Math.min(lv,1);why="couldn't check for weather warnings"+(why?", "+why:"")}
+ if(sw==="?"&&lv!=null&&lv>0){lv=1;why="couldn't check for storm warnings"+(why?", "+why:"")}
  let old=false;
  // Readings 3 hours old or more (the hourly update stopped): never "Go" on them, and say how old they are
  const genAge=dataAge();
