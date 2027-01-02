@@ -51,14 +51,15 @@ if (!/fetch\(dataPath\(f\)/.test(code)) { bad++; console.error("Map-layer data i
 // hand the saved copies back. OpenStreetMap's own tile server doesn't allow saving and may drop commercial sites: don't go back to it.
 {
   const csp = (/<meta http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html) || [])[1] || "", sw = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
-  for (const d of ["img-src", "connect-src"]) if (!((new RegExp(d + "([^;]*)").exec(csp) || [])[1] || "").split(/\s+/).includes("https://basemap.nationalmap.gov")) { bad++; console.error(`${d} doesn't allow the USGS street and satellite maps`); }
+  for (const d of ["img-src", "connect-src"]) if (!((new RegExp(d + "([^;]*)").exec(csp) || [])[1] || "").split(/\s+/).includes("https://basemap.nationalmap.gov")) { bad++; console.error(`${d} doesn't allow the USGS satellite map`); }
   const re = new RegExp((/const TILE_RE = \/(.*)\/;/.exec(sw) || [])[1] || "$^");
-  if (!re.test("https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/14/6753/4126")) { bad++; console.error("sw.js doesn't hand back saved street map tiles"); }
-  if (/tile\.openstreetmap\.org/.test(code + csp)) { bad++; console.error("The map uses OpenStreetMap's own tile server; use the USGS street map"); }
-  // Which part of the wider map fills a missing square: exact, and always inside the tile it comes from
-  const fn = (/const streetWider=(.*);\n/.exec(code) || [])[1], w = fn && eval(fn);
-  const near = w && w({ x: 4127, y: 6753, z: 14 });
-  if (!near || near.z !== 11 || near.x !== 515 || near.y !== 844 || near.sx !== 224 || near.sy !== 32 || near.size !== 32) { bad++; console.error("streetWider picks the wrong part of the wider map: " + JSON.stringify(near)); }
+  for (const d of ["img-src", "connect-src"]) if (!new RegExp(d + "[^;]*https://tigerweb\\.geo\\.census\\.gov").test(csp)) { bad++; console.error(`${d} doesn't allow the street names`); }
+  // Saved street squares: read back with no signal, and each 512 px of map with 48 px round it
+  const f = new Function("MERC", ["const viewBox=", "const STREET_LOOK=", "const streetAsk=", "const streetUrl="].map(k => { const i = code.indexOf(k); return code.slice(i, code.indexOf(";\n", i) + 1 || undefined); }).join("\n") + ";return streetUrl")(20037508.342789244), u = f({ x: 1031, y: 1700, z: 13 }, true);
+  if (!re.test(u)) { bad++; console.error("sw.js doesn't hand back saved street names"); }
+  const q = new URL(u).searchParams.get("bbox").split(",").map(Number), w = 2 * 20037508.342789244 / 4096;
+  if (Math.abs(q[2] - q[0] - w * 608 / 512) > .01 || Math.abs(q[0] + w * 48 / 512 - (-20037508.342789244 + 1031 * w)) > .01 || Math.abs(q[3] - w * 48 / 512 - (20037508.342789244 - 1700 * w)) > .01) { bad++; console.error("a saved street square is in the wrong place"); }
+  if (/tile\.openstreetmap\.org/.test(code + csp)) { bad++; console.error("The map uses OpenStreetMap's own tile server; use our own street map"); }
 }
 for (const m of html.matchAll(/<script src="https:[^"]*"[^>]*>/g))
   if (!/integrity="sha(256|384|512)-/.test(m[0])) { bad++; console.error(`External script without an integrity hash: ${m[0]}`); }

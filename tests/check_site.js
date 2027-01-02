@@ -43,13 +43,18 @@ const sw = read("sw.js");
 for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "fonts/inter-tight.woff2", "fonts/jetbrains-mono.woff2", "site.css", "site.js", "forward.js"]) if (!sw.includes(`"${f}"`)) fail(`sw.js ASSETS lacks ${f}`);
 const wf = read(".github/workflows/update.yml");
 for (const f of [...PAGES, "map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "site.css", "site.js", "forward.js", "favicon.svg", "apple-touch-icon.png"]) if (!wf.includes(f)) fail(`update.yml does not publish ${f}`);
-// The live nautical chart picture must cover exactly the map tile it replaces, from a host the page's policy allows
-{ const a = read("app.js"), i = a.indexOf("const CHART_LIVE="), f = new Function(a.slice(i, a.indexOf("const NoaaChart=", i)) + ";return chartLiveUrl")();
-  const n = 2 ** 13, lon = x => x / 20037508.342789244 * 180, lat = y => Math.atan(Math.sinh(y / 20037508.342789244 * Math.PI)) * 180 / Math.PI;
-  const u = new URL(f({ x: 2048, y: 3399, z: 13 }, true)), b = u.searchParams.get("bbox").split(",").map(Number);
-  const want = [2048 / n * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * 3400 / n))) * 180 / Math.PI, 2049 / n * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * 3399 / n))) * 180 / Math.PI];
-  if ([lon(b[0]), lat(b[1]), lon(b[2]), lat(b[3])].some((v, k) => Math.abs(v - want[k]) > 1e-6)) fail("live chart tile is not where the map tile is");
-  if (!/\.noaa\.gov$/.test(u.hostname) || !/img-src[^;]*https:\/\/\*\.noaa\.gov/.test(read("map.html"))) fail("live chart host is not allowed by map.html's policy"); }
+// The live nautical chart: a picture of exactly the area asked for, from a host the page's policy allows, with NOAA's settings as it
+// takes them (whole numbers as numbers and sizes as text: anything else gets an error instead of a chart)
+{ const a = read("app.js"), vb = /const viewBox=.*;\n/.exec(a)[0], i = a.indexOf("const CHART_LIVE="), f = new Function(vb + a.slice(i, a.indexOf("const NoaaChart=", i)) + ";return chartLiveUrl")();
+  for (const z of [7, 8, 9, 10, 12, 13, 15, 16]) for (const d of [1, 2, 3]) {
+    const u = new URL(f({ x: -10018754.17, y: 3400000 }, { x: -10000000, y: 3440000.55 }, 585, 1266, d, z)), q = u.searchParams, [w, h] = q.get("size").split(",").map(Number);
+    if (q.get("bbox") !== "-10018754.2,3400000.0,-10000000.0,3440000.6" && q.get("bbox") !== "-10018754.2,3400000.0,-10000000.0,3440000.5") fail("live chart asks for the wrong area: " + q.get("bbox"));
+    if (Math.abs(w / h - 585 / 1266) > .002 || w !== 585 * Math.min(d, 2)) fail(`live chart size at sharpness ${d}: ${w}x${h}`);
+    const P = JSON.parse(q.get("display_params")).ECDISParameters.DynamicParameters, g = Object.fromEntries(P.ParameterGroup.map(x => [x.name, x.Parameter]));
+    if (P.Parameter[0].name !== "HonorScamin" || P.Parameter[0].value !== (z > 9 ? 1 : 2)) fail(`live chart drops depths at zoom ${z}`);
+    if (g.TextSize.some(x => typeof x.value !== "string") || g.PointSymbolSize.some(x => typeof x.value !== "string") || g.TextGroups[0].value !== (z < 13 ? 1 : 2)) fail(`live chart settings at zoom ${z}`);
+    if (!/\.noaa\.gov$/.test(u.hostname) || !/img-src[^;]*https:\/\/\*\.noaa\.gov/.test(read("map.html"))) fail("live chart host is not allowed by map.html's policy"); }
+  const big = new URL(f({ x: 0, y: 0 }, { x: 1, y: 1 }, 3840, 2160, 2, 12)).searchParams.get("size").split(",").map(Number); if (big[0] * big[1] > 4.1e6) fail("live chart asks for too big a picture"); }
 // The page and app.js carry the build id the deploy stamps into both
 if (!/<meta name="oc-build" content="__OC_BUILD__">/.test(read("map.html"))) fail("map.html lacks the oc-build stamp");
 if (!read("app.js").includes('OC_BUILD="__OC_BUILD__"')) fail("app.js lacks the OC_BUILD stamp");

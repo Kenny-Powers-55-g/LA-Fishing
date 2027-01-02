@@ -280,8 +280,15 @@ Tests: `node tests/check_count.js`.
   cover (NLCD 2021) and Census roads, both public domain. `app.js` (`MarshLayer`) colours them for the light, dark and
   boat themes, so there is one set of tiles. The names of lakes, bays, bayous,
   passes and islands (`marsh/names.json`, about 7,000) are built by `scripts/marsh_names.py` from the official USGS
-  list, each placed on its own water and starting at a zoom that suits its size. The nautical chart and satellite are
-  still in Layers.
+  list, each placed on its own water and starting at a zoom that suits its size. The other backgrounds are
+  in Layers.
+- **Other backgrounds** (Layers, Map; no effect on scores). Each shows a quick map first, then one sharp picture of just
+  the area on screen, asked for as you move (`ViewPic` in `app.js`). *Nautical chart*: NOAA's ready-made tiles, then
+  NOAA's live chart drawn with bigger print and every depth (`chartLiveUrl`; its `display_params` settings are not
+  documented by NOAA, and values of the wrong kind get a text error instead of a picture). *Street map*: our marsh map,
+  then roads and street names from the Census Bureau. *Satellite*: USGS tiles (about 2017-2021), then USGS's newer
+  photos from zoom 13. These servers stall at random, so a request with no answer after 3 and 8 seconds is sent again
+  (`pullImg`). *Depth shading* is coloured in the page from NOAA's heights.
 - **Structure nearby** (spot card and spot pages; no effect on scores): `nearby_structure` in `oc_ingest/places.py`
   gives each saltwater spot its nearest mapped oyster reef, the seed ground it sits in, the nearest artificial reef
   and nearby platforms, from `habitat.json`, `reefs.json` and `rigs.json`. Measured from the spot's pin.

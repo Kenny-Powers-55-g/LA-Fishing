@@ -79,14 +79,16 @@ html.boat:not([data-theme="dark"]) :is(.basetiles.charttiles,.chart-key i){filte
 #map .leaflet-control.chart-say{pointer-events:none;max-width:190px;padding:8px 10px;border-radius:8px;background:var(--glass);color:var(--ink);font-size:var(--fs-caption);line-height:1.35}
 /* Satellite photos: shown as they are (the chart filter above would wash them out, or invert them in dark mode);
    only dimmed a little in dark mode. Dark blue where there are no photos (open Gulf). */
-.basetiles.sattiles{filter:none!important}
-@media (prefers-color-scheme: dark){html:not([data-theme="light"]) .basetiles.sattiles{filter:brightness(.8)!important}}
-html[data-theme="dark"] .basetiles.sattiles{filter:brightness(.8)!important}
+.basetiles.sattiles{filter:brightness(1.35) saturate(1.1)!important}   /* the older photos are dark over the marsh */
+.basetiles.sattiles.satnew{filter:none!important}
+@media (prefers-color-scheme: dark){html:not([data-theme="light"]) .basetiles.sattiles{filter:none!important}html:not([data-theme="light"]) .basetiles.sattiles.satnew{filter:brightness(.8)!important}}
+html[data-theme="dark"] .basetiles.sattiles{filter:none!important}html[data-theme="dark"] .basetiles.sattiles.satnew{filter:brightness(.8)!important}
 /* street map: more colour than the chart, so roads show and water reads as water in the dark */
-.basetiles.streettiles{filter:saturate(.85)!important}
-@media (prefers-color-scheme: dark){html:not([data-theme="light"]) .basetiles.streettiles{filter:invert(.9) hue-rotate(180deg) brightness(1.15) saturate(.8)!important}}
-html[data-theme="dark"] .basetiles.streettiles{filter:invert(.9) hue-rotate(180deg) brightness(1.15) saturate(.8)!important}
-#map.base-sat{background:#0d2a3f!important}
+.streettiles{filter:brightness(.88) contrast(1.15)}
+@media (prefers-color-scheme: dark){html:not([data-theme="light"]) .streettiles{filter:invert(.92) hue-rotate(180deg) brightness(1.6) saturate(.8)}}
+html[data-theme="dark"] .streettiles{filter:invert(.92) hue-rotate(180deg) brightness(1.6) saturate(.8)}
+.leaflet-tile>img.sharp{position:absolute;left:-48px;top:-48px;width:608px!important;height:608px!important;max-width:none!important}
+#map.base-sat{background:#3a5157!important}   /* past the last photo: close to the water in them, so the edge is quiet */
 #map.base-sat .leaflet-overlay-pane::before{display:none}
 #map.base-sat .mlab span{color:#fff;text-shadow:0 0 2px #04121f,0 0 3px #04121f,0 0 6px #04121f}
 #map.base-sat .mlab.ml-w span{color:#cfeaff}
@@ -469,7 +471,7 @@ html.boat .nvb .bb-plan dt,html.boat .nvb .bb-back p{font-size:15px}
 #bestbets{scroll-margin-top:16px}
 
 /* ---- place names on the marsh map: our own text, under every pin ---- */
-#map.base-marsh{background:var(--m-water)}
+#map:is(.base-marsh,.base-street){background:var(--m-water)}
 .mlab{pointer-events:none}
 .mlabs{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;pointer-events:none}
 .mlabs .mlab{position:absolute;left:0;top:0;width:0;height:0}
@@ -480,8 +482,9 @@ html.boat .nvb .bb-plan dt,html.boat .nvb .bb-back p{font-size:15px}
 .mlab.ml-w.ms1 span{font-size:13.5px;letter-spacing:.02em}.mlab.ml-w.ms2 span{font-size:15px;letter-spacing:.05em}.mlab.ml-w.ms3 span{font-size:17px;letter-spacing:.12em}
 .mlab.ml-w.ml-c span{letter-spacing:0}
 .mlab.ml-l span{font-size:12.5px;font-weight:500}
+#map.base-street .mlab.ml-c span{text-shadow:0 0 2px var(--m-land),0 0 2px var(--m-land),0 0 3px var(--m-land),0 0 3px var(--m-land),0 0 4px var(--m-land),0 0 5px var(--m-land)}   /* roads follow the bayous: keep the bayou's name clear of the street's */
 html.boat .mlabs .mlab span{font-size:14.5px}html.boat .mlabs .mlab.ms1 span{font-size:15.5px}html.boat .mlabs .mlab.ms2 span{font-size:17px}html.boat .mlabs .mlab.ms3 span{font-size:19px}
-#map.base-marsh .leaflet-overlay-pane::before{display:none}   /* the chart grid is for the charts */
+#map:is(.base-marsh,.base-street) .leaflet-overlay-pane::before{display:none}   /* the chart grid is for the charts */
 /* depth shading: the same land, our own depth colours, names of the banks and canyons */
 #map.base-shade{background:var(--m-water)}
 #map.base-shade .leaflet-overlay-pane::before{display:none}
