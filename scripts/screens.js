@@ -27,6 +27,7 @@ const [mode = "map", out = path.join(REPO, "screens")] = process.argv.slice(2);
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 const TYPES = { html: "text/html", css: "text/css", js: "text/javascript", json: "application/json", svg: "image/svg+xml",
   png: "image/png", webp: "image/webp", jpg: "image/jpeg", woff2: "font/woff2", webmanifest: "application/manifest+json" };
+const DRAWN = /^https:\/\/(tigerweb\.geo\.census|gis\.charttools\.noaa|imagery\.nationalmap|gis\.ngdc\.noaa)\.gov\/.*\/export/;   // pictures of the map the page fetches; these servers answer any page
 const TILES = /arcgis|openstreetmap|cdnjs|nauticalchart|seamlessrnc|noaa\.gov|gibs\.earthdata/;
 const errs = [];
 const liveCache = new Map();
@@ -35,7 +36,7 @@ async function serve(route) {
   const u = new URL(route.request().url());
   if (/supabase\.co$/.test(u.hostname) || /\/count\.js$/.test(u.pathname)) return route.abort();   // never touch live Supabase or the visit count (not account.js)
   if (u.origin !== "https://oc.test")   // map tiles and libraries only; outside data calls would fail CORS from this test origin
-    return TILES.test(u.href) && ["image", "script", "stylesheet", "font"].includes(route.request().resourceType()) ? route.continue() : route.abort();
+    return DRAWN.test(u.href) || TILES.test(u.href) && ["image", "script", "stylesheet", "font"].includes(route.request().resourceType()) ? route.continue() : route.abort();
   const p = decodeURIComponent(u.pathname.slice(1)) || "index.html";
   if (p.startsWith("LA-Fishing-depth/")) return serveDepth(route, p);
   const f = [process.env.DATA && path.join(process.env.DATA, p), path.join(REPO, p)]

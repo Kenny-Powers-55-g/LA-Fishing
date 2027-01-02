@@ -610,46 +610,68 @@ async function setSat(k){
  }
  note.textContent=`No recent ${S.n.toLowerCase()} image covers the Louisiana coast right now (clouds or a satellite delay). Try again later.`;
 }
-// The NOAA chart comes from two NOAA services. The ready-made tiles (getTileUrl, also the ones saved for offline) are
-// quick but blurry on a phone, and at some zooms lack soundings, buoys, even the Calcasieu ship channel. So each tile
-// shows that first, then is swapped for one drawn from the current charts at the screen's own sharpness.
-// The ready-made tiles number their levels 2 below standard web zoom (level 0 = web zoom 2): tile/{z-2}/{y}/{x}.
 // (guarded: if the map library didn't load, the rest of the page must still work)
 const HAS_L=typeof L!=="undefined";
+// One picture from a map server. Mostly they answer within a second, but some requests stall for 20. So if no answer has
+// begun after 3 and 8 seconds it is asked for again (not when it's only a slow download), and the first to come wins.
+// done(image), or done() if none came. Returns a way to call it off.
+function pullImg(url,done){const asks=[];let t=0,on=true,begun=null;
+ const end=im=>{if(!on)return;on=false;clearInterval(tm);for(const a of asks)a.abort();if(im!==false)done(im)},
+  ask=async()=>{const a=new AbortController(),n=asks.push(a);let u="";
+   try{const r=await fetch(url+(n>1?"&r="+n:""),{credentials:"omit",signal:a.signal});if(!r.ok)throw 0;if(begun){a.no=1;a.abort();return}begun=a;
+    u=URL.createObjectURL(await r.blob());const im=new Image();im.alt="";await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=u});end(im)}
+   catch(e){if(begun===a)begun=null;a.no=1;if(asks.every(a=>a.no))end()}
+   if(u)setTimeout(()=>URL.revokeObjectURL(u),0)},
+  tm=setInterval(()=>{t++;if(!begun&&(t===3||t===8))ask();else if(t>(begun?90:30))end()},1000);
+ ask();return()=>end(false)}
+const viewBox=(a,b)=>[a.x,a.y,b.x,b.y].map(v=>v.toFixed(1)).join();
+// One picture of just the area on screen and a little round it, from zoom o.min, laid just above the base map o.over.
+// url(SW corner, NE corner, width, height, screen sharpness, zoom). o.say() is told when it changes; .pic is the one showing, ._off: on its way
+const ViewPic=HAS_L&&L.Layer.extend({
+ initialize(url,o){this._url=url;L.setOptions(this,o)},
+ onAdd(m){this._on=()=>this._move();m.on("moveend",this._on);addEventListener("online",this._on);this._move()},
+ onRemove(m){m.off("moveend",this._on);removeEventListener("online",this._on);this._drop()},
+ _drop(){clearTimeout(this._t);if(this._off)this._off();this._off=null;if(this.pic){this.pic.remove();this.pic=null}},
+ _move(){const m=this._map,o=this.options,z=m.getZoom();clearTimeout(this._t);
+  if(z<o.min||this.pic&&z<this._z)this._drop();
+  if(z>=o.min&&!(this.pic&&z===this._z&&this.pic.getBounds().contains(m.getBounds())))this._t=setTimeout(()=>this._load(),400);
+  o.say()},
+ _load(){const m=this._map,o=this.options,z=m.getZoom(),b=m.getBounds().pad(o.pad),S=m.getSize().multiplyBy(1+2*o.pad),P=L.CRS.EPSG3857;if(this._off)this._off();
+  this._off=pullImg(this._url(P.project(b.getSouthWest()),P.project(b.getNorthEast()),S.x,S.y,window.devicePixelRatio,z),im=>{this._off=null;
+   if(im){const old=this.pic,base=o.over.getContainer();this.pic=L.imageOverlay(im,b,{pane:"tilePane",className:o.className}).addTo(m);this._z=z;if(old)old.remove();
+    im.style.zIndex=base.style.zIndex;base.after(im)}   // under every other layer
+   else this._t=setTimeout(this._on,20000);
+   o.say()});o.say()}
+});
+// The NOAA chart comes from two NOAA services. The ready-made tiles (getTileUrl, also the ones saved for offline) are
+// quick but blurry, their print is tiny, and at some zooms they lack depths, buoys, even the Calcasieu ship channel. They
+// show first; then the current charts, drawn to order at the screen's own sharpness, cover them.
+// The ready-made tiles number their levels 2 below standard web zoom (level 0 = web zoom 2): tile/{z-2}/{y}/{x}.
 const CHART_LIVE="https://gis.charttools.noaa.gov/arcgis/rest/services/MCS/NOAAChartDisplay/MapServer/exts/MaritimeChartService/MapServer/export";
-// NOAA leaves soundings out at some drawing scales; these sizes keep them at every zoom (odd zooms are drawn at a finer scale)
-function chartLiveUrl(c,sharp){const R=20037508.342789244,w=2*R/2**c.z,x=-R+c.x*w,y=R-c.y*w,odd=c.z%2,n=sharp?512:odd?352:256,dpi=sharp?(odd?140:192):96;
- return`${CHART_LIVE}?bbox=${x},${y-w},${x+w},${y}&bboxSR=102100&imageSR=102100&size=${n},${n}&dpi=${dpi}&format=png8&transparent=true&f=image`}
+// dpi is the chart scale NOAA draws from: low enough to get the detailed harbor charts. Print is then made bigger to suit.
+// HonorScamin 1: keep every depth at every scale. Text group 11, the lights and markers' words, would pile up until zoom 13.
+function chartLiveUrl(a,b,w,h,dpr,z){const near=z>9,k=Math.min(dpr||1,2,Math.sqrt(4e6/(w*h))),g=(name,v)=>({name,Parameter:Object.entries(v).map(([name,value])=>({name,value}))}),size=s=>({scaleFactor:String(s),minZoom:"0.05",maxZoom:"1.2"});
+ const P={ECDISParameters:{version:"10.9.1",DynamicParameters:{Parameter:[{name:"HonorScamin",value:near?1:2}],ParameterGroup:[g("TextSize",size(z<9?.9:z<10?1.9:z<11?2.2:z<15?2.5:2.8)),g("PointSymbolSize",size(z>11?1.2:1)),g("TextGroups",{11:z<13?1:2})]}}};
+ return`${CHART_LIVE}?bbox=${viewBox(a,b)}&bboxSR=102100&imageSR=102100&size=${Math.round(w*k)},${Math.round(h*k)}&dpi=${Math.round((z<9?96:70)*k)}&format=png8&transparent=true&display_params=${encodeURIComponent(JSON.stringify(P))}&f=image`}
 const NoaaChart=HAS_L&&L.TileLayer.extend({
  getTileUrl(c){return c.z<2?"":`https://gis.charttools.noaa.gov/arcgis/rest/services/MarineChart_Services/NOAACharts/MapServer/tile/${c.z-2}/${c.y}/${c.x}`},
- onAdd(m){this._wait=[];this._busy=0;this._missed=0;this._again=()=>this.retry();
+ onAdd(m){this._again=()=>this.retry();
   this.on("tileunload",e=>this.drop(e.tile)).on("load moveend",()=>this.gaps());addEventListener("online",this._again);this._timer=setInterval(this._again,20000);
-  return L.TileLayer.prototype.onAdd.call(this,m)},
- onRemove(m){removeEventListener("online",this._again);clearInterval(this._timer);this._wait=[];this.off("tileunload load moveend");this.cover(false);return L.TileLayer.prototype.onRemove.call(this,m)},
+  L.TileLayer.prototype.onAdd.call(this,m);
+  if(!satLite())this._live=new ViewPic(chartLiveUrl,{min:7,pad:.25,over:this,className:"basetiles charttiles",say:()=>this.gaps()}).addTo(m)},
+ onRemove(m){removeEventListener("online",this._again);clearInterval(this._timer);if(this._live)this._live.remove();this._live=null;this.off("tileunload load moveend");this.cover(false);return L.TileLayer.prototype.onRemove.call(this,m)},
  createTile(c,done){const el=document.createElement("div");el.complete=false;el.c=c;this.first(el,done);return el},
  // One picture into a tile; gives up after ms. then(true) if it loaded
  pic(el,url,ms,then){const im=new Image();im.alt="";let t=0;const end=ok=>{clearTimeout(t);im.onload=im.onerror=null;el.ims.delete(im);if(!ok)im.src="";then(ok,im)};
   im.onload=()=>end(true);im.onerror=()=>end(false);(el.ims=el.ims||new Map()).set(im,end);t=setTimeout(()=>end(false),ms);im.src=url},
  put(el,im){el.replaceChildren(im);el.bad=false;el.complete=true},
- // The quick tile, or the live one if that fails, or the quick one again a little later
- first(el,done){const c=el.c,sharp=(window.devicePixelRatio||1)>1.4,live=()=>c.z>6?chartLiveUrl(c,sharp):this.getTileUrl(c),
-   ok=(im,isLive)=>{this.put(el,im);done(null,el);if(!isLive)this.sharpen(el)},no=()=>{el.bad=true;el.complete=true;done(new Error("chart tile"),el);this.gaps()};
-  this.pic(el,this.getTileUrl(c),12000,(a,im)=>{if(el.gone)return;if(a)return ok(im);if(navigator.onLine===false)return no();
-   this.pic(el,live(),12000,(b,im)=>{if(el.gone)return;if(b)return ok(im,true);
-    setTimeout(()=>{if(!el.gone)this.pic(el,this.getTileUrl(c),12000,(d,im)=>{if(!el.gone)d?ok(im):no()})},2000)})})},
- sharpen(el){if(el.c.z<7||(navigator.connection&&navigator.connection.saveData))return;
-  setTimeout(()=>{if(el.gone)return;this._wait.push(el);this.next()},400)},   // not while the map is still being flicked about
- next(){while(this._busy<6&&this._wait.length){const o=this._map&&this._map.project(this._map.getCenter(),this._tileZoom).divideBy(256),far=e=>Math.hypot(e.c.x+.5-o.x,e.c.y+.5-o.y);
-   if(o)this._wait.sort((a,b)=>far(b)-far(a));   // the middle of the screen first
-   const el=this._wait.pop();if(el.gone||!this._map||el.c.z!==this._tileZoom)continue;
-   if(navigator.onLine===false||Date.now()<this._missed)continue;
-   this._busy++;this.pic(el,chartLiveUrl(el.c,(window.devicePixelRatio||1)>1.4),15000,(ok,im)=>{this._busy--;
-    if(!el.gone){if(ok){this.put(el,im);this._fails=0}else if((this._fails=(this._fails||0)+1)>3){this._missed=Date.now()+6e4;this._fails=0}}   // the live service is down: leave it alone for a minute
-    this.next()})}},
+ // The quick tile, or the same again a little later
+ first(el,done){const ask=no=>this.pic(el,this.getTileUrl(el.c),12000,(a,im)=>{if(el.gone)return;if(a){this.put(el,im);done(null,el)}else no()});
+  ask(()=>{const no=()=>{el.bad=true;el.complete=true;done(new Error("chart tile"),el);this.gaps()};if(navigator.onLine===false)return no();setTimeout(()=>{if(!el.gone)ask(no)},2000)})},
  drop(el){el.gone=true;for(const end of[...(el.ims||new Map()).values()])end(false)},
  retry(){if(!this._map)return;for(const t of Object.values(this._tiles))if(t.el.bad&&!t.el.trying){const el=t.el;el.trying=true;this.first(el,()=>{el.trying=false;this.gaps()})}},
- // Tiles that couldn't be had: our marsh map shows through the holes, and the map says so
- gaps(){const m=this._map;if(!m)return;const b=m.getPixelBounds(),S=L.point(256,256);   // only the ones on screen count
+ // Tiles that couldn't be had either way: our marsh map shows through the holes, and the map says so
+ gaps(){const m=this._map,l=this._live;if(!m)return;if(l&&l.pic&&l.pic.getBounds().contains(m.getBounds()))return this.cover(false);const b=m.getPixelBounds(),S=L.point(256,256);   // only the ones on screen count
   this.cover(Object.values(this._tiles).some(t=>t.current&&t.el.bad&&b.overlaps(L.bounds(t.coords.scaleBy(S),t.coords.scaleBy(S).add(S)))))},
  cover(on){const m=this._map;if(on===!!this._under||!m)return;
   if(!on){m.removeLayer(this._under);m.removeControl(this._say);this._under=this._say=null;$("basenote").innerHTML=BASES.chart.note+BASES.chart.key;return}
@@ -916,9 +938,9 @@ async function marshUrls(b,t,z0,z1){const ix=await marshIndex(),at=u=>new URL(u,
  return[...out]}
 // ---- Satellite base map: USGS National Map orthoimagery (USDA NAIP aerial photos), public domain, no key.
 // Two sources. The saved tiles are quick but stop at about 8 ft a pixel and are some years old (USGS says 2017-2021).
-// From zoom 15 one picture of just the area on screen is added from USGS's newer full-detail photos (about 1 ft a pixel
-// on the coast). That server takes 2 to 20 seconds and sometimes fails, so the tiles stay up underneath.
-const SAT_URL="https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/",SAT_NAIP="https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/",SAT_ZMAX=16,SAT_CLOSE=15;
+// From zoom 13 one picture of just the area on screen is added from USGS's newer full-detail photos (2023 on much of the
+// coast, about 1 ft a pixel). That server can take 20 seconds and sometimes fails, so the tiles stay up underneath.
+const SAT_URL="https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/",SAT_NAIP="https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/",SAT_ZMAX=16,SAT_CLOSE=13;
 const satLite=()=>{const c=navigator.connection;return!!c&&(!!c.saveData||/2g/.test(c.effectiveType||""))};
 // The photo blocks are 1/16 degree squares, each flown on one day
 const satQuad=(lat,lon)=>Math.floor(lat*16)+","+Math.floor(lon*16);
@@ -932,7 +954,7 @@ function satDate1(lat,lon){const k=satQuad(lat,lon);
  return SAT_DATES.get(k)}
 // One picture a little bigger than the screen, at the screen's own sharpness, at most about 2.5 million pixels
 function satCloseUrl(sw,ne,w,h,dpr){const k=Math.min(Math.min(dpr||1,2),Math.sqrt(2.5e6/(w*h)));
- return`${SAT_NAIP}exportImage?bbox=${[sw.x,sw.y,ne.x,ne.y].map(v=>v.toFixed(1)).join()}&bboxSR=3857&imageSR=3857&size=${Math.round(w*k)},${Math.round(h*k)}&format=jpgpng&compressionQuality=75&f=image`}
+ return`${SAT_NAIP}exportImage?bbox=${viewBox(sw,ne)}&bboxSR=3857&imageSR=3857&size=${Math.round(w*k)},${Math.round(h*k)}&format=jpgpng&compressionQuality=75&f=image`}
 const SatLayer=HAS_L&&L.GridLayer.extend({
  getTileUrl:c=>`${SAT_URL}${c.z}/${c.y}/${c.x}`,
  // On a sharp phone screen each tile is the four from one zoom closer; a missing one shows the plain tile behind it
@@ -944,26 +966,15 @@ const SatLayer=HAS_L&&L.GridLayer.extend({
   if(!sharp)add(this.getTileUrl(c),"left:0;top:0;width:256px;height:256px");
   else for(const i of[0,1])for(const j of[0,1])add(this.getTileUrl({z:c.z+1,x:c.x*2+i,y:c.y*2+j}),`left:${i*128}px;top:${j*128}px;width:128px;height:128px`);
   return el},
- onAdd(m){L.GridLayer.prototype.onAdd.call(this,m);this.on("load",this._say,this);m.on("moveend",this._move,this);this._move()},
- onRemove(m){clearTimeout(this._t);this._drop();m.off("moveend",this._move,this);this.off("load",this._say,this);L.GridLayer.prototype.onRemove.call(this,m)},
- _drop(){if(this._im){this._im.onload=this._im.onerror=null;this._im.src="";this._im=null}if(this._pic){this._pic.remove();this._pic=null}this._when=""},
- _move(){const m=this._map,z=m.getZoom();clearTimeout(this._t);
-  if(z<SAT_CLOSE||(this._pic&&z<this._picz))this._drop();
-  if(z>=SAT_CLOSE&&!satLite()){if(this._pic&&z===this._picz&&this._pic.getBounds().contains(m.getBounds()))this._date();else this._t=setTimeout(()=>this._load(1),500)}
-  this._say()},
- _load(tries){const m=this._map;if(!m)return;const z=m.getZoom(),b=m.getBounds().pad(.1),S=m.getSize(),P=L.CRS.EPSG3857,im=new Image();
-  if(this._im){this._im.onload=this._im.onerror=null;this._im.src=""}
-  this._im=im;im.alt="";
-  im.onload=()=>{if(this._im!==im)return;this._im=null;const old=this._pic,base=this.getContainer();
-   this._pic=L.imageOverlay(im,b,{pane:"tilePane",className:"basetiles sattiles"}).addTo(m);this._picz=z;if(old)old.remove();
-   im.style.zIndex=base.style.zIndex;base.after(im);this._when="";this._say();this._date()};   // just above the tiles, under every other layer
-  im.onerror=()=>{if(this._im!==im)return;this._im=null;if(tries>0)this._t=setTimeout(()=>this._load(tries-1),1500);this._say()};
-  im.src=satCloseUrl(P.project(b.getSouthWest()),P.project(b.getNorthEast()),S.x*1.2,S.y*1.2,window.devicePixelRatio);this._say()},
- _date(){const c=this._map.getCenter(),k=satQuad(c.lat,c.lng);satDate1(c.lat,c.lng).then(d=>{if(!this._map||!this._pic)return;const n=this._map.getCenter();if(satQuad(n.lat,n.lng)===k){this._when=d;this._say()}})},
+ onAdd(m){this._when="";this._key="";L.GridLayer.prototype.onAdd.call(this,m);this.on("load",this._say,this);
+  if(!satLite())this._live=new ViewPic(satCloseUrl,{min:SAT_CLOSE,pad:.1,over:this,className:"basetiles sattiles satnew",say:()=>{this._date();this._say()}}).addTo(m)},
+ onRemove(m){const l=this._live;this._live=null;if(l)l.remove();this.off("load",this._say,this);L.GridLayer.prototype.onRemove.call(this,m)},
+ _date(){const l=this._live;if(!l||!l.pic)return void(this._when=this._key="");const c=this._map.getCenter(),k=satQuad(c.lat,c.lng);if(k===this._key)return;this._key=k;this._when="";
+  satDate1(c.lat,c.lng).then(d=>{if(this._map&&this._key===k){this._when=d;if(!d)this._key="";this._say()}})},
  getAttribution(){return this._att||this.options.attribution},
  // The corner of the map says how old the photo on screen is
- _say(){const m=this._map;if(!m)return;const t=Object.values(this._tiles).filter(t=>t.current),none=!this._pic&&t.length>0&&t.every(t=>t.loaded&&t.el._miss),
-   a=none?"No aerial photo here":this._pic?"Aerial photo: USGS/USDA"+(this._when?", "+esc(this._when):""):this._im?"Aerial photo: about 2017–2021, sharper one loading…":this.options.attribution;
+ _say(){const m=this._map;if(!m)return;const t=Object.values(this._tiles).filter(t=>t.current),l=this._live||{},none=!l.pic&&t.length>0&&t.every(t=>t.loaded&&t.el._miss),
+   a=none?"No aerial photo here":l.pic?"Aerial photo: USGS/USDA"+(this._when?", "+esc(this._when):""):l._off?"Aerial photo: about 2017–2021, sharper one loading…":this.options.attribution;
   if(a===this.getAttribution())return;const A=m.attributionControl;if(A)A.removeAttribution(this.getAttribution());this._att=a;if(A)A.addAttribution(a)}});
 // Depth shading: NOAA NCEI's sea floor model (public domain; ETOPO 2022 offshore, surveys a few feet apart near shore), asked
 // for as heights and coloured here: real depths, depth lines in feet, light and dark colours, our own land and marsh on top.
@@ -1060,8 +1071,8 @@ const ShadeLayer=HAS_L&&L.GridLayer.extend({
    if(dist<.6&&x>26*pr&&x<N-26*pr&&y>14*pr&&y<N-14*pr&&room>13&&(x+y)%3===0){const r=Math.abs(x-N/2)+Math.abs(y-N/2),b=lab.get(lv);if(!b||r<b.r)lab.set(lv,{r,x,y,a:Math.atan2(gx,-gy)})}}
   g.putImageData(im,0,0);
   // One number per line per tile, along the line, the 600 first; none on top of another
-  const put=[];g.font=`600 ${11*pr}px "Inter Tight",system-ui,sans-serif`;g.textAlign="center";g.textBaseline="middle";g.lineJoin="round";
-  for(const[lv,b]of[...lab].sort((a,b)=>(b[0]===SHADE_EDGE)-(a[0]===SHADE_EDGE)||a[1].r-b[1].r)){if(put.length>3||put.some(p=>Math.hypot(p.x-b.x,p.y-b.y)<44*pr)||named.some(p=>Math.abs(p.x*pr-b.x)<p.w*pr&&b.y>(p.y-16)*pr&&b.y<(p.y+30)*pr))continue;put.push(b);
+  const put=[];g.font=`600 ${(document.documentElement.classList.contains("boat")?15:12.5)*pr}px "Inter Tight",system-ui,sans-serif`;g.textAlign="center";g.textBaseline="middle";g.lineJoin="round";
+  for(const[lv,b]of[...lab].sort((a,b)=>(b[0]===SHADE_EDGE)-(a[0]===SHADE_EDGE)||a[1].r-b[1].r)){if(put.length>3||put.some(p=>Math.hypot(p.x-b.x,p.y-b.y)<48*pr)||named.some(p=>Math.abs(p.x*pr-b.x)<p.w*pr&&b.y>(p.y-16)*pr&&b.y<(p.y+30)*pr))continue;put.push(b);
    let a=b.a;if(a>Math.PI/2)a-=Math.PI;if(a<-Math.PI/2)a+=Math.PI;const t=lv.toLocaleString("en-US")+(lv===SHADE_EDGE?" ft":""),lt=dark||lv>=300;
    g.save();g.translate(b.x,b.y);g.rotate(a);g.lineWidth=3.5*pr;g.strokeStyle=lt?"rgba(5,20,38,.85)":"rgba(240,250,252,.9)";g.strokeText(t,0,0);g.fillStyle=lv===SHADE_EDGE?"#ffc35c":lt?"#eaf5f9":"#06243c";g.fillText(t,0,0);g.restore()}
  }});
@@ -1097,26 +1108,30 @@ function shadeFit(){if(!SHADE_LAB)return;const z=MAP.getZoom(),kept=[];
  for(const k in MK){const m=MK[k],el=m._icon;if(!el||!MAP.hasLayer(m)||el.classList.contains("mini")||el.classList.contains("nv-dot")||el.classList.contains("p-far"))continue;const p=MAP.latLngToContainerPoint(m.getLatLng()),b=el.classList.contains("p-best")?62:20;kept.push([p.x-b,p.y-38,p.x+b,p.y+(b>20?26:4)])}
  SHADE_LAB.eachLayer(m=>{const el=m._icon;if(!el)return;const p=MAP.latLngToContainerPoint(m.getLatLng()),w=el.textContent.length*3.6+6,b=[p.x-w,p.y-2,p.x+w,p.y+24],show=z>=m._mz;
   const ok=show&&!kept.some(k=>b[0]<k[2]&&b[2]>k[0]&&b[1]<k[3]&&b[3]>k[1]);if(ok)kept.push(b);el.style.visibility=show?"":"hidden";el.classList.toggle("shdot",show&&!ok)})}
-// The street map: USGS National Map tiles (roads, towns, named bayous and lakes). Public domain, no key.
-// Close up, USGS has no tile for most open water. There we enlarge its wider map instead of leaving a hole;
-// if that won't load either, the square stays blank, so an outage never looks like open water.
-const STREET_URL="https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/";
-const streetWider=c=>{const z=c.z>11?11:9,k=2**(c.z-z),x=Math.floor(c.x/k),y=Math.floor(c.y/k);return{z,x,y,sx:(c.x-x*k)*256/k,sy:(c.y-y*k)*256/k,size:256/k}};
-const StreetLayer=HAS_L&&L.TileLayer.extend({
- getTileUrl:c=>`${STREET_URL}${c.z}/${c.y}/${c.x}`,
- createTile(c,done){let tried=false;
-  const el=L.TileLayer.prototype.createTile.call(this,c,(err,t)=>{if(!err||tried||c.z<10)return done(err,t);tried=true;
-   const w=streetWider(c),im=new Image();im.crossOrigin="anonymous";im.onerror=()=>done(err,t);
-   im.onload=()=>{const v=document.createElement("canvas");v.width=v.height=256;v.getContext("2d").drawImage(im,w.sx,w.sy,w.size,w.size,0,0,256,256);el.src=v.toDataURL()};
-   im.src=this.getTileUrl(w)});
-  return el}});
+// The street map: our own map with the Census Bureau's roads, highway numbers and street names drawn over it at the
+// screen's own sharpness (TIGERweb, public domain, no key). It takes a second or so, now and then much longer; our own
+// main roads, towns and water names are there meanwhile, and with no signal.
+const streetAsk=(box,w,h,k,lean)=>`https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/export?bbox=${box}&bboxSR=102100&imageSR=102100&size=${Math.round(w*k)},${Math.round(h*k)}&dpi=${Math.round(110*k)}&format=${lean?"png8":"png32"}&transparent=true&f=image`;
+// The same in squares of 512 px of map, 48 px bigger all round so a word that crosses an edge isn't cut: what's saved for offline
+const streetUrl=(c,sharp)=>{const w=2*MERC/2**(c.z-1),m=w*48/512,x=-MERC+c.x*w,y=MERC-c.y*w;return streetAsk([x-m,y-w-m,x+w+m,y+m].join(),608,608,sharp?2:1,true)};
+const StreetSquares=HAS_L&&L.GridLayer.extend({createTile(c,done){const el=document.createElement("div");el.style.overflow="hidden";
+ el.off=pullImg(streetUrl(c,(window.devicePixelRatio||1)>1.4),im=>{if(im){im.className="sharp";el.append(im)}done(im?null:new Error("tile"),el)});return el}});
+const StreetLayer=HAS_L&&MarshLayer.extend({
+ getTileUrl:c=>streetUrl({x:c.x>>1,y:c.y>>1,z:c.z},(window.devicePixelRatio||1)>1.4),   // the square behind 256 px tile c
+ onAdd(m){MarshLayer.prototype.onAdd.call(this,m);const sq=new StreetSquares({tileSize:512,minZoom:9,maxZoom:17,zIndex:0,className:"streettiles"}).on("tileunload",e=>e.tile.off());
+  this._live=new ViewPic((a,b,w,h,d)=>streetAsk(viewBox(a,b),w,h,Math.min(d||1,2,Math.sqrt(5e6/(w*h))),/[23]g/.test((navigator.connection||{}).effectiveType||"")),   // rougher edges, a third the size
+  
+   {min:9,pad:.25,over:this,className:"streettiles",say:()=>{const l=this._live;if(!l)return;clearTimeout(this._sq);   // no answer: the squares saved for offline, if there are any
+     if(l.pic)sq.remove();else if(!sq._map)this._sq=setTimeout(()=>{if(this._map&&!l.pic)sq.addTo(this._map)},navigator.onLine===false?300:10000)}});
+  this._squares=sq;this._live.addTo(m)},
+ onRemove(m){clearTimeout(this._sq);const l=this._live;this._live=null;l.remove();this._squares.remove();MarshLayer.prototype.onRemove.call(this,m)}});
 const BASES={
  marsh:{mk:()=>new MarshLayer({minZoom:4,maxZoom:16,className:"marshtiles",attribution:"Land cover: USGS NLCD 2021. Roads: US Census"}),max:16,
    note:"OceanCast's own map of the marsh, from USGS land cover (2021). Marsh washes out and ponds open up, so it can differ from what you find. Not for navigation."},
- street:{mk:()=>new StreetLayer("",{maxNativeZoom:16,maxZoom:17,className:"basetiles streettiles",attribution:"USGS The National Map"}),max:17,save:16,
-   note:"Roads, towns, and the names of bayous and lakes, from USGS. Zoom in for street names. To see ramps, turn on Boat launches under More layers. Marsh edges can be out of date. Not for navigation."},
+ street:{mk:()=>new StreetLayer({minZoom:4,maxZoom:17,className:"marshtiles",attribution:"Roads: US Census. Land cover: USGS NLCD 2021"}),max:17,save:16,
+   note:"Roads, highway numbers and street names from the US Census, over OceanCast's own map. Zoom in for street names (they need a signal and can take a few seconds). To see ramps, turn on Boat launches under More layers. Not for navigation."},
  chart:{mk:()=>new NoaaChart("",{minZoom:2,maxZoom:16,maxNativeZoom:16,className:"basetiles charttiles",attribution:"NOAA Office of Coast Survey"}),max:16,
-   note:"NOAA's nautical chart. Numbers in the water are depths in feet at low tide; zoom in for more of them. Many marsh and bay depths are decades old, so go slow. Not for navigation.",
+   note:"NOAA's nautical chart. Numbers in the water are depths in feet at low tide. Zoom in close for the lights' and markers' details. Many marsh and bay depths are decades old, so go slow. Not for navigation.",
    key:`<span class="chart-key"><span><i style="background:#aecde1"></i><i style="background:#d2dbee"></i><i style="background:#dceaf8"></i><i style="background:#fdfdfd"></i>Shallow to deep</span><span><i style="background:#d5dac9"></i>Marsh or flats, can be dry at low tide</span><span><i style="background:#f4e8c1"></i>Land</span></span>`},
  shade:{mk:()=>new ShadeLayer({minZoom:4,maxZoom:14,className:"shadetiles",attribution:"Depths: NOAA NCEI. Land cover: USGS NLCD 2021"}),max:14,
    note:"Sea floor depths from NOAA NCEI, colored by OceanCast: pale is shallow, navy is deep, and lines mark the depth in feet. Lines close together mean a steep drop. Tap a named bank to read about it, or anywhere else for its depth. Offshore the model has one depth about every quarter mile, so small rocks and wrecks don't show. Gray-blue inshore water has no depth here: turn on Water depth for the bays. Not for navigation."},
@@ -1133,7 +1148,7 @@ function setBase(k){
  // Warn only if nothing loads: some layers (satellite photos far offshore) have no tile for parts of the map
  BASELAYER.on("tileload",()=>{loads++});
  BASELAYER.on("tileerror",()=>{if(++errs===6&&!loads&&!B.key)$("basenote").textContent=(B.fail&&B.fail())||"This map layer isn't loading right now. Try another one."});
- BASELAYER.addTo(MAP);BASELAYER.bringToBack();marshLabels(k==="marsh"||k==="sat"||k==="shade");shadeLabels(k==="shade");SHADE_STATE="";renderOvNote();MAP.setMaxZoom(B.max);
+ BASELAYER.addTo(MAP);BASELAYER.bringToBack();marshLabels(k!=="chart");shadeLabels(k==="shade");SHADE_STATE="";renderOvNote();MAP.setMaxZoom(B.max);
  if(SATLAYER&&SstLayer&&SATLAYER instanceof SstLayer)SATLAYER.redraw();   // sea temperature colours only the water on the marsh map
  $("basenote").textContent=B.note;if(B.key)$("basenote").insertAdjacentHTML("beforeend",B.key);
  if(OVLAYER.depth&&OVLAYER.depth.regs){OVLAYER.depth.layer.eachLayer(l=>l.redraw&&l.redraw());depthNoteUp()}   // how solid the depth is, and its numbers, depend on the map under it
@@ -2383,6 +2398,8 @@ async function showSavedTiles(){const el=$("delmap");if(!el)return;const i=await
 async function deleteSavedMaps(){
  if(!("caches" in window))return;await caches.delete(TILE_CACHE);
  $("savemapmsg").textContent="Saved map areas deleted.";showSavedTiles()}
+// fetch, given up and asked again if no answer has begun after each of these seconds (the street names' server stalls at random)
+async function askAgain(u,secs){for(const s of secs){const a=new AbortController(),t=setTimeout(()=>a.abort(),s*1000);try{return await fetch(u,{mode:"cors",credentials:"omit",signal:a.signal})}catch(e){if(s===secs[secs.length-1]||e.name!=="AbortError")throw e}finally{clearTimeout(t)}}}
 async function saveMapOffline(){
  const msg=t=>{$("savemapmsg").textContent=t};
  if(!MAP||!BASELAYER||!("caches" in window))return msg("Offline maps aren't supported in this browser.");
@@ -2392,15 +2409,14 @@ async function saveMapOffline(){
  if(base==="marsh"){try{urls=await marshUrls(b,t,z0,z1)}catch(e){return msg("Couldn't reach the map. Try again with a connection.")}}
  else for(let z=z0;z<=z1;z++){const[x0,y0]=t(b.getNorth(),b.getWest(),z),[x1,y1]=t(b.getSouth(),b.getEast(),z);
   BASELAYER._tileZoom=z;   // Leaflet's own tile layers take the zoom from here, not from the tile asked for
-  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){urls.push(BASELAYER.getTileUrl({x,y,z}));
-   if(base==="street"&&z>9)urls.push(BASELAYER.getTileUrl(streetWider({x,y,z})))}}
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)if(base!=="street"||z>8)urls.push(BASELAYER.getTileUrl({x,y,z}))}
  BASELAYER._tileZoom=tz;urls=[...new Set(urls)];
- if(base==="shade")urls=[...urls,...await marshUrls(b,t,z0,z1)];   // zoomed in, several map tiles share one download
+ if(base==="shade"||base==="street")try{urls=[...urls,...await marshUrls(b,t,z0,z1)]}catch(e){return msg("Couldn't reach the map. Try again with a connection.")}   // both are drawn on our own map
  if(OVLAYER.depth)urls.push(...await depthOfflineUrls(b,t));
  if(urls.length>1500)return msg(`That's ${urls.length.toLocaleString()} map tiles. Zoom in closer to the area you fish, then try again.`);
  const c=await caches.open(TILE_CACHE);let done=0,ok=0,miss=0,gone=0,full=false;   // gone: USGS has no tile there (open water), so trying again won't help
  const work=urls.slice(),run=async()=>{while(work.length&&!full){const u=work.pop();
-   try{const r=await fetch(u,{mode:"cors",credentials:"omit"});if(r.status===404&&/nationalmap/.test(u)){gone++}else if(!r.ok){miss++}else{await c.put(u,r);ok++}}
+   try{const r=await askAgain(u,/tigerweb/.test(u)?[5,8,40]:[60]);if(r.status===404&&/nationalmap/.test(u)){gone++}else if(!r.ok){miss++}else{await c.put(u,r);ok++}}
    catch(e){if(e&&e.name==="QuotaExceededError")full=true;else miss++}
    msg(`Saving map… ${++done} of ${urls.length}`)}};
  await Promise.all([run(),run(),run(),run()]);

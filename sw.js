@@ -11,7 +11,7 @@ const CDN_CACHE = "la-fishing-cdn-v2";          // kept across app versions
 const TILE_CACHE = "la-fishing-tiles";          // map areas saved for offline (kept too)
 const MARSH_CACHE = "la-fishing-marsh-2";        // our own map's tiles, kept as they are seen (new number when the map is rebuilt)
 const MARSH_MAX = 4000;                          // the most tiles kept there (about 40 MB); past it the oldest go
-const TILE_RE = /^https:\/\/(gis\.charttools\.noaa\.gov|gis\.ngdc\.noaa\.gov|basemap\.nationalmap\.gov)\/.*(\/tile\/|exportImage)/;
+const TILE_RE = /^https:\/\/(gis\.charttools\.noaa\.gov|gis\.ngdc\.noaa\.gov|basemap\.nationalmap\.gov|tigerweb\.geo\.census\.gov)\/.*(\/tile\/|exportImage|TIGERweb.*\/export)/;
 // The app's own files. The deploy stamps every one with BUILD (.github/workflows/update.yml, same list).
 const SET = ["map.html", "tokens.css", "app.css", "mapui.css", "scoring.js", "account.js", "wind.js", "myalerts.js", "catches.js", "app.js", "mapui.js", "config.js", "count.js", "site.css", "site.js", "forward.js", "board.js", "track.js"];
 // Served from the saved copy too; these hardly ever change
