@@ -30,7 +30,7 @@ const hung=[];const free=()=>{st.hang=false;hung.splice(0).forEach(r=>r.destroy(
  st.mix=null;navs=0;await p.goto(U+"map.html");ok("complete deploy taken",await until(async()=>(await info()).build==="bbbbbbbbbbbb"),navs+" page loads");await sl(1500);i=await info();ok("one set left",!i.o[VER+"aaaaaaaaaaaa"],i.o);ok("at most one reload",navs<=2,navs);
  const same=await p.evaluate(async own=>{const c=(await caches.keys()).find(k=>/^la-fishing-v\d+-/.test(k)),x=await caches.open(c),bad=[];for(const f of own){const t=await(await x.match(f))?.text();if(!t||!t.includes("bbbbbbbbbbbb"))bad.push(f)}return bad},own);ok("every saved file is from that build",!same.length,same);
  // 6. touched page isn't reloaded
- st.build="cccccccccccc";navs=0;await p.goto(U+"map.html",{waitUntil:"commit"});await p.waitForSelector("#bblist li");await p.mouse.click(200,5);const n0=navs;await sl(5000);ok("no reload under someone's finger",navs===n0,[n0,navs]);
+ st.build="cccccccccccc";navs=0;await p.goto(U+"map.html",{waitUntil:"domcontentloaded"});await p.mouse.click(200,5);const n0=navs;await sl(5000);ok("no reload under someone's finger",navs===n0,[n0,navs]);
  await p.goto(U+"map.html");ok("new version next time",await until(async()=>(await info()).build==="cccccccccccc"));
  // 7. fully offline
  await sl(1500);await c.setOffline(true);for(const[g,s]of [["map.html","#bblist li"],["about.html","h1"],["index.html","h1"]]){await p.goto(U+g);ok("offline "+g,await p.waitForSelector(s,{timeout:6000}).then(()=>1,()=>0))}await c.setOffline(false);
