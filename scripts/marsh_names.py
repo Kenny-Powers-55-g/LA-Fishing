@@ -16,6 +16,8 @@ How a name gets its place:
   outline, the widest water close to its GNIS point.
 - A bayou, canal, river or pass keeps its line (NHD; without one, a path through the water from its mouth to its source,
   or the way the water runs at its point). The page turns the name to follow it.
+- A river's line stops where it runs into a named lake, so a reservoir keeps its own name.
+- A bayou whose banks have gone and that NHD has no line for stays at its GNIS point, as on the USGS topo maps.
 - A name with no water left at its place is dropped. "(historical)" names and the words in BAD are never used.
 Size sets the zoom a name starts at; marsh_names_known.json beside this file sets it for the waters anglers use most, and
 holds the few names added or changed by hand.
@@ -24,10 +26,10 @@ names.json has one list for each thing, all in the same order, the most importan
 zoom x 10; k the kind (0 water, 1 channel, 2 land); w a size in m (a channel's width if 50 m or more; for a lake or bay,
 how far the shore is from the place if 150 m or more, so the page knows how far it may move the name off a pin; else 0);
 p the place, latitudes and longitudes x q in Google's polyline letters (one point, or a line, with a space between
-separate lines).
+separate lines, or between the places a very long lake is named).
 """
 import collections, csv, heapq, io, json, math, os, pickle, re, sys, time, urllib.request, zipfile
-import numpy as np, rasterio, shapely
+import numpy as np, rasterio, shapely, shapely.ops
 from PIL import Image
 from rasterio import features
 from rasterio.transform import from_origin
@@ -49,9 +51,10 @@ WATER = {"Lake", "Bay", "Stream", "Gut", "Canal", "Channel", "Reservoir", "Gap",
 CHANNEL = set("bayou bayous river creek canal pass passe cut cutoff cut-off coulee coulée ditch slough branch channel rigolets "
               "rigolet chenal chenière outlet run prong fork gully lateral waterway bogue crevasse drain trenasse".split())
 BODY = set("lake lakes lac bay baie pond ponds lagoon sound bight hole reservoir cove harbor basin gulf brake bays".split())
-# Slurs and names made from them are left off whatever the official list says. "Coon" here mostly means raccoon
-# (Bay Coon Road), but it also reads as a slur, so those stay off too until somebody decides otherwise.
-BAD = re.compile(r"negro|negress|nigg|mulatto|mammy|chinam[ae]n|squaw|\bcoons?\b|\bjews?\b|redskin|half.?breed|darkey|darky|\bjap\b|gypsy", re.I)
+# Slurs and names made from them are left off whatever the official list says. The owner went through the 38 names an
+# earlier, wider list stopped (January 2027): the 20 "Coon" names (raccoons: Bay Coon Road) and Jews-harp Lake (the
+# instrument) are shown, the other 17 stay off.
+BAD = re.compile(r"negro|negress|nigg|mulatto|mammy|chinam[ae]n|squaw|\bjews?\b(?!-harp)|redskin|half.?breed|darkey|darky|\bjap\b|gypsy", re.I)
 
 
 # ---- downloads and the water grid ----
@@ -304,6 +307,9 @@ def axis(G, x, y):
     th, (f, b_) = max(A, key=lambda q: min(q[1][0], 1200) + min(q[1][1], 1200))
     across = sum(run(th + math.pi / 2))
     ln = LineString([(x - b_ * math.cos(th), y - b_ * math.sin(th)), (x + f * math.cos(th), y + f * math.sin(th))])
+    # the name belongs close to the point, not at the far end of a long straight canal
+    c = ln.project(Point(x, y))
+    ln = shapely.ops.substring(ln, max(0, c - 700), min(ln.length, c + 700))
     return (ln, float(across)) if ln.length > 60 else None
 
 
@@ -346,6 +352,32 @@ def straight(ln, every, want):
                 best = d, [(q[k].x, q[k].y) for k in (0, 2, 4)]
         out.append(best[1])
     return out
+
+
+def lakes(G, N, H, K):
+    """Outlines of the named lakes and bays over 1 km2 that are mostly water: rivers and bayous aren't named across them"""
+    cls, out = {f["id"]: f["c"] for f in N}, []
+    for i, h in H.items():
+        if not h["poly"] or cls.get(i, "Lake") not in ("Lake", "Reservoir", "Bay") or generic(h["name"]) and h["name"] != "False River":   # wide bayous have outlines too
+            continue
+        u = shapely.union_all([shapely.make_valid(p) for p in h["poly"]])
+        if u.area < 1e6:
+            continue
+        b = body_in(G, u)
+        if b and b[3] > .5 * u.area:
+            out.append(u)
+    for la, lo, r in K["cut"]:
+        (x,), (y,) = transform("EPSG:4326", "EPSG:5070", [lo], [la])
+        out.append(Point(x, y).buffer(r))
+    return out
+
+
+def reach(G, pts):
+    """A river NHD stops short of: a path through the water between places given by hand"""
+    xs, ys = transform("EPSG:4326", "EPSG:5070", [p[1] for p in pts], [p[0] for p in pts])
+    q = [trace(G, a, b) for a, b in zip(zip(xs, ys), list(zip(xs, ys))[1:])]
+    assert all(q), "no water path"
+    return LineString([c for l in q for c in l.coords])
 
 
 # ---- start zooms ----
@@ -418,6 +450,9 @@ def main():
             (lo,), (la,) = transform("EPSG:5070", "EPSG:4326", [p.x], [p.y])
             N.append(dict(id=i, n=h["name"], c="Lake" if h["poly"] and not h["line"] else "Stream", st="", la=la, lo=lo, sla=0, slo=0, co=""))
     N += [dict(id=-1 - i, n=a["n"], c=a["c"], st="LA", la=a["la"], lo=a["lo"], sla=0, slo=0, co="", z=a.get("z", 0)) for i, a in enumerate(add)]
+    extend, also = {int(k): v for k, v in K["extend"].items()}, {int(k): v for k, v in K["also"].items()}
+    big = lakes(G, N, H, K)
+    tree = shapely.STRtree(big)
     why, out, seen = collections.Counter(), [], set()
     for f in N:
         land = f["c"] in LAND_CLASSES
@@ -460,10 +495,25 @@ def main():
             got = None
             if ch:
                 ls, w, wet = [], 0, 1
+                cut = []
                 if h["line"]:
                     cut = [q for p in h["line"] for q in shapely.get_parts(shapely.intersection(p, edge)) if q.geom_type == "LineString"]
                     if not cut:
                         why["outside Louisiana"] += 1; continue
+                    if f["id"] in extend:
+                        cut.append(reach(G, extend[f["id"]]))
+                    elif re.search(r"\b(river|bayou|creek|branch|fork|brook|prong|run)\b", f["n"], re.I):
+                        g = shapely.union_all(cut)
+                        for j in tree.query(g, "intersects"):
+                            g = shapely.difference(g, big[j])
+                        if g.length < .02 * sum(q.length for q in cut) or g.length < 200:
+                            # all under a lake, or NHD has only a scrap of it at the mouth: go by its GNIS point, if that isn't in the lake
+                            if len(tree.query(Point(x, y), "intersects")):
+                                why["river now under a lake"] += 1; print("  under a lake:", f["id"], f["n"], f["co"]); continue
+                            cut = []
+                        else:
+                            cut = [q for q in shapely.get_parts(g) if q.geom_type == "LineString"]
+                if cut:
                     ls = paths(cut); o["how"] = "NHD line"
                     w, wet = width_along(G, ls[0])
                     if c and wet < .25:
@@ -485,7 +535,12 @@ def main():
                     if o["how"] == "axis":
                         s = max(s, 12.8 if w >= 150 else 13.5)
                         if w > 400 and not re.search(r"\b(pass|passe|cut|coupe|chute|channel|inlet)\b", f["n"], re.I):
-                            s = 14.8          # a bayou whose banks have gone: still a name people use, but only close in
+                            # a bayou whose banks have gone: still a name people use, but only close in, and at its GNIS point
+                            s = 14.8
+                            wet = G.water(x - 150, y - 150, x + 150, y + 150)[0]
+                            if not wet.any():
+                                why["channel with no water found"] += 1; continue
+                            o["how"] = "bayou now open water"
                     if re.search(r"\b(pass|passe|cut|rigolets?)\b", f["n"], re.I) and c and w >= 50:
                         s -= 1
                     s += -.3 if c else .3 if w >= 100 else 1 if w >= 60 else 1.6
@@ -497,6 +552,8 @@ def main():
                     else:
                         xy = [q for p in ls[:3] for q in straight(p, 12000, 110 * 135570 / 2 ** min(15, math.ceil(s)))]
                     got = dict(k=1, xy=xy, s=s, w=w, L=L)
+                    if o["how"] == "bayou now open water":
+                        got.update(xy=[[(x, y)]], w=0)
             if not got and not (ch and h["line"]):
                 if h["poly"]:
                     u = shapely.union_all([shapely.make_valid(p) for p in h["poly"]])
@@ -521,6 +578,8 @@ def main():
                 if f["c"] == "Bar":
                     s = max(s, 13)
                 got = dict(k=0, xy=[[(b[0], b[1])]], s=s + (0 if c else .6), r=b[2])
+                if f["id"] in also:          # a very long lake: its name again further along
+                    got["xy"] = [[q] for q in zip(*transform("EPSG:4326", "EPSG:5070", [q[1] for q in also[f["id"]]], [q[0] for q in also[f["id"]]]))]
             if not got:
                 why["channel with no water found"] += 1; continue
             o.update(got)
@@ -528,6 +587,18 @@ def main():
         if f.get("z"):
             o["s"] = f["z"]
         out.append(o)
+    # names the owner asked for that the rules above leave out (small creeks, or no water on the map): shown close in
+    got = {o["id"] for o in out}
+    for f in {f["id"]: f for f in N if f["id"] in K["keep"] and f["id"] not in got}.values():
+        (x,), (y,) = transform("EPSG:4269", "EPSG:5070", [f["lo"]], [f["la"]])
+        h, k = H.get(f["id"], dict(poly=[], line=[])), int(bool(generic(f["n"])))
+        if h["line"]:
+            xy = [q for p in paths(h["line"])[:3] for q in straight(p, 12000, 110 * 135570 / 2 ** 15)]
+        elif h["poly"]:
+            xy = [[shapely.maximum_inscribed_circle(max(h["poly"], key=lambda p: p.area)).coords[0]]]
+        else:
+            xy = [[(x, y)]]
+        out.append(dict(id=f["id"], n=f["n"], c=f["c"], co=f["co"], la=f["la"], lo=f["lo"], k=k, xy=xy, s=15, w=0, r=0, how="asked for"))
     # the same name listed twice for one water (once per county or state)
     out.sort(key=lambda o: o["s"])
     keep = []

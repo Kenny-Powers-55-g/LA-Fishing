@@ -706,7 +706,7 @@ function marshName(n,s,k,w,lines){let x0=1,y0=1,x1=0,y1=0;const p=lines.map(l=>{
  return{n,s,k,w,p,x0,y0,x1,y1}}
 // A line written in Google's polyline letters, as [[lat, lon], ...]
 function marshLine(t,q){const o=[];let i=0,a=0,b=0;const v=()=>{let r=0,s=0,c;do{c=t.charCodeAt(i++)-63;r|=(c&31)<<s;s+=5}while(c>=32);return r&1?~(r>>1):r>>1};while(i<t.length){a+=v();b+=v();o.push([a/q,b/q])}return o}
-const marshRead=(d,a=0,b=d.n.length)=>d.n.slice(a,b).map((n,i)=>marshName(n,d.s[a+i]/10,d.k[a+i],d.w[a+i],d.p[a+i].split(" ").map(t=>marshLine(t,d.q))));
+const marshNamesRead=(d,a=0,b=d.n.length)=>d.n.slice(a,b).map((n,i)=>marshName(n,d.s[a+i]/10,d.k[a+i],d.w[a+i],d.p[a+i].split(" ").map(t=>marshLine(t,d.q))));
 const marshRank=e=>e.s+(e.k===3&&e.s>8?.45:0);   // small towns after the best-known waters
 const marshWith=(list,towns)=>[...towns.map(t=>marshName(t.n,MARSH_TOWN_Z(t)-.1,3,0,[[[t.lat,t.lon]]])),...list].sort((a,b)=>marshRank(a)-marshRank(b));
 // Good places for a name w px wide along a line, in map px: one stretch every few hundred px, the straightest part of each
@@ -756,7 +756,7 @@ const MarshNames=HAS_L&&L.Layer.extend({
   for(const e of MARSH_LIST){if(e.s>z){if(e.s>z+1)break;continue}if(e.x1<X0||e.x0>X1||e.y1<Y0||e.y0>Y1||said.has(e.n))continue;const t=marshText(e,z,boat),h=t.px+7;
    if(e.k===1&&e.p[0].x.length>1){const wide=e.w/mpp,up=wide<t.px+4?Math.min(wide/2,8)+t.px*.62:0;
     for(const l of e.p)for(const g of marshAlong(l,W,t.w,ox,oy,vx,vy))for(const[x,y,a]of g)if(room(x+Math.sin(a)*up,y-Math.cos(a)*up,t.w+10,h,a)){put(e,t,x,y,a,up);break}}
-   else{const x=e.p[0].x[0]*W-ox,y=e.p[0].y[0]*W-oy,R=e.k?0:Math.max(e.w/mpp*.85,e.s<8.6?55:0);   // on a lake or bay it may step aside for a pin and still be on the water
+   else for(const q of e.p){if(q!==e.p[0]&&z<e.s+2)break;const x=q.x[0]*W-ox,y=q.y[0]*W-oy,R=e.k?0:Math.max(e.w/mpp*.85,e.s<8.6?55:e.s<=9&&z<10?40:0);   // on a lake or bay it may step aside for a pin and still be on the water
     for(const[i,j]of MARSH_STEP){if(Math.hypot(i*1.5,j)>R&&(i||j))continue;if(room(x+i,y+j,t.w+12,h,0)){put(e,t,x+i,y+j,0,0);break}}}}
   for(let i=u;i<this._used;i++){const d=this._pool[i];d._off=true;d.style.display="none"}this._used=u;
   this._at=m.unproject([ox,oy],z);this._z=z;L.DomUtil.setTransform(this._c,m.latLngToLayerPoint(this._at),1)}
@@ -768,7 +768,7 @@ function marshLabels(on){if(!MAP)return;if(!on){if(MARSH_LAB){MAP.removeLayer(MA
 // The full list comes once the map has had time to draw. No signal: it is asked for again with the next move of the map.
 function marshMore(){if(MARSH_GOT)return;MARSH_GOT=1;
  setTimeout(()=>fetch(MARSH_DIR+"names.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(async d=>{const l=[];
-  for(let i=0;i<d.n.length;i+=250){l.push(...marshRead(d,i,i+250));await new Promise(r=>setTimeout(r,0))}   // in small bites, so an older phone doesn't stall
+  for(let i=0;i<d.n.length;i+=250){l.push(...marshNamesRead(d,i,i+250));await new Promise(r=>setTimeout(r,0))}   // in small bites, so an older phone doesn't stall
   MARSH_LIST=marshWith(l,TOWNS);MARSH_GOT=2;marshFit()}).catch(()=>{setTimeout(()=>{MARSH_GOT=0},15000)}),700)}
 // Names give way: to a numbered pin first, then to a more important name
 function marshFit(){if(!MARSH_LAB||!MARSH_LAB._map)return;MARSH_LAB.fit();if(!MARSH_GOT)marshMore()}
