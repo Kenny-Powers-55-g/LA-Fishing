@@ -2122,9 +2122,10 @@ function radarTimes(){
  const ac=new AbortController(),k=setTimeout(()=>ac.abort(),2e4);
  const p=fetch(RADAR+"?service=WMS&version=1.3.0&request=GetCapabilities",{signal:ac.signal}).then(r=>{if(!r.ok)throw new Error("radar "+r.status);return r.text()}).then(radarParse).finally(()=>clearTimeout(k));
  RADAR_T={t:Date.now(),p};p.catch(()=>{if(RADAR_T.p===p)RADAR_T.t=0});return p}
-// The last hour in 10-minute steps, oldest first, ending with the newest picture
-function radarPick(ts){const last=ts[ts.length-1],o=new Set();
- for(let m=60;m>0;m-=10){const w=last-m*6e4,t=ts.reduce((b,x)=>Math.abs(x-w)<Math.abs(b-w)?x:b);if(Math.abs(t-w)<=5*6e4)o.add(t)}
+// The last hour in 5-minute steps (10 on a slow connection), oldest first, ending with the newest picture
+const radarGap=()=>{const c=navigator.connection;return c&&(c.saveData||/2g|3g/.test(c.effectiveType||""))?10:5};
+function radarPick(ts,gap=10){const last=ts[ts.length-1],o=new Set();
+ for(let m=60;m>0;m-=gap){const w=last-m*6e4,t=ts.reduce((b,x)=>Math.abs(x-w)<Math.abs(b-w)?x:b);if(Math.abs(t-w)<=gap*3e4)o.add(t)}
  o.add(last);return[...o].sort((a,b)=>a-b)}
 // One picture as strengths: a Uint8Array of dBZ, row by row from the north-west corner (0 = nothing)
 const RADAR_MEMO=new Map();
@@ -2161,7 +2162,7 @@ function radarOverlay(){
  if(!MAP.getPane("radar")){const p=MAP.createPane("radar");p.style.zIndex=350;p.style.pointerEvents="none"}
  const R=RADLIVE={g:null,have:[],list:[],i:0,st:"wait",play:false,busy:false,at:0,req:0};
  R.lyr=new RadarCanvas("",[[29,-91],[30,-90]],{opacity:.72,pane:"radar",interactive:false,attribution:"Radar: NOAA/NWS"});
- const move=()=>{if(RADLIVE!==R)return;if(!radarCovers(R.g)){radarStop(R);radarLoad(R)}else renderOvNote()};
+ const move=()=>{if(RADLIVE!==R)return;if(!radarCovers(R.g)){radarStop(R);radarLoad(R)}else{if(R.list.length&&radarMoved(R))radarShow(R,R.i);renderOvNote()}};
  R.timer=setInterval(()=>radarTick(R),6e4);MAP.on("moveend",move);
  R.lyr.on("remove",()=>{clearInterval(R.timer);clearTimeout(R.step);MAP.off("moveend",move);if(RADLIVE===R)RADLIVE=null});
  if(!RADAR_HOOK){RADAR_HOOK=true;
@@ -2171,7 +2172,7 @@ function radarOverlay(){
  return{layer:R.lyr,get note(){return radarNote(R)}}}
 // A new picture about every 3 minutes, only while the page is on screen; sooner after a failure
 function radarTick(R){if(RADLIVE!==R||document.hidden)return;if(R.st==="bad"||Date.now()-R.at>17e4)radarLoad(R);else renderOvNote()}
-const radarNeed=()=>{const b=MAP.getBounds(),a=radarXY(b.getSouth(),b.getWest()),z=radarXY(b.getNorth(),b.getEast());return{a,z,res:Math.max(RADAR_CELL,(z[0]-a[0])/Math.max(1,MAP.getSize().x))}};
+const radarNeed=()=>{const b=MAP.getBounds(),a=radarXY(b.getSouth(),b.getWest()),z=radarXY(b.getNorth(),b.getEast());const px=(z[0]-a[0])/Math.max(1,MAP.getSize().x);return{a,z,res:Math.max(RADAR_CELL,px),res1:px/Math.min(3,devicePixelRatio||1)}};
 function radarCovers(g){if(!g)return false;const n=radarNeed();
  return g.res<=n.res*1.5&&n.a[0]>=g.x0&&n.z[0]<=g.x0+g.w*g.res&&n.z[1]<=g.y1&&n.a[1]>=g.y1-g.h*g.res}
 async function radarLoad(R){
@@ -2179,7 +2180,7 @@ async function radarLoad(R){
  if(!radarCovers(R.g)){R.st="wait";renderOvNote()}
  try{
   const ts=await radarTimes();if(!here())return;
-  const last=ts[ts.length-1],want=R.play?radarPick(ts):[last],n=radarNeed();let g=R.g;
+  const last=ts[ts.length-1],want=R.play?radarPick(ts,radarGap()):[last],n=radarNeed();let g=R.g;
   // a little more than the screen, and at least about 120 miles across, so small moves need no new download
   if(!radarCovers(g)){const hw=Math.max((n.z[0]-n.a[0])*.6,11e4),hh=Math.max((n.z[1]-n.a[1])*.6,11e4);g=radarGrid((n.a[0]+n.z[0])/2,(n.a[1]+n.z[1])/2,hw,hh,Math.max(n.res,2*hw/1800,2*hh/1800))}
   const old=g===R.g?R.have:[],fr=await Promise.all(want.map(t=>old.find(f=>f.t===t)||radarFrame(g,t).catch(()=>null)));
@@ -2189,13 +2190,37 @@ async function radarLoad(R){
   const k=R.play&&shown?got.findIndex(f=>f.t===shown.t):-1;radarShow(R,k<0?got.length-1:k)
  }catch(e){if(!here())return;R.st="bad";radarStop(R)}
  renderOvNote()}
-const RADAR_INK=(()=>{const a=new Uint8Array(256*4);for(let d=0;d<256;d++){const s=radarStep(d);if(s){for(let k=0;k<3;k++)a[d*4+k]=parseInt(s[1].slice(1+k*2,3+k*2),16);a[d*4+3]=255}}return new Uint32Array(a.buffer)})();
+// Strength steps as a picture n times finer than the radar's cells, with the stairs smoothed off (a quadratic blend over
+// the 3 x 3 cells around each dot). A step counts from 30% cover, so a storm is never drawn smaller than its cells.
+function radarFine(g,d,n,ink){
+ const W=g.w,H=g.h,w=W*n,o=new Uint32Array(w*H*n),B=new Uint8Array(W*H),b=[0,0,0,0,0,0,0,0,0],T=[];for(let i=0;i<B.length;i++)B[i]=RADAR_BAND[d[i]];
+ const q=u=>[(.5-u)**2/2,.75-u*u,(.5+u)**2/2];
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const a=q((x+.5)/n-.5),c=q((y+.5)/n-.5);T.push(c.flatMap(v=>a.map(u=>u*v)))}
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){let hi=0,lo=9;
+  for(let j=0,m=0;j<3;j++){const r=Math.min(H-1,Math.max(0,y+j-1))*W;for(let i=-1;i<2;i++,m++){const v=b[m]=B[r+Math.min(W-1,Math.max(0,x+i))];if(v>hi)hi=v;if(v<lo)lo=v}}
+  if(!hi)continue;
+  for(let t=0;t<T.length;t++){let k=hi;
+   if(hi>lo)for(const f=T[t];k>lo;k--){let s=0;for(let m=0;m<9;m++)if(b[m]>=k)s+=f[m];if(s>=.3)break}
+   o[(y*n+(t/n|0))*w+x*n+t%n]=ink[k]}}
+ return o}
+const RADAR_BAND=Uint8Array.from({length:256},(_,d)=>RADAR_STEPS.filter(s=>d>=s[0]).length);
+const RADAR_INK=Uint32Array.from([0,...RADAR_STEPS.map(x=>{const c=parseInt(x[1].slice(1),16);return(255<<24|(c&255)<<16|c&65280|c>>16)>>>0})]);
+// The part of grid g to draw: the screen and a quarter more on each side, n dots to a cell (one per screen dot, within
+// about 3 million dots)
+function radarWin(g){
+ const n=radarNeed(),px=(n.z[0]-n.a[0])*.25,py=(n.z[1]-n.a[1])*.25,cut=(v,m)=>Math.max(0,Math.min(m,v)),
+  x=cut(Math.floor((n.a[0]-px-g.x0)/g.res),g.w),y=cut(Math.floor((g.y1-n.z[1]-py)/g.res),g.h),w=cut(Math.ceil((n.z[0]+px-g.x0)/g.res),g.w)-x,h=cut(Math.ceil((g.y1-n.a[1]+py)/g.res),g.h)-y;
+ return{x,y,w,h,n:Math.max(1,Math.min(16,Math.ceil(g.res/n.res1),Math.floor(Math.sqrt(3e6/(w*h)))))}}
+// Moving the map: draw again only when the screen leaves that part, or a zoom changes how fine it should be
+function radarMoved(R){const g=R.g,v=R.win,n=radarNeed();return!v||v.n!==radarWin(g).n&&v.z!==MAP.getZoom()
+ ||n.a[0]<g.x0+v.x*g.res||n.z[0]>g.x0+(v.x+v.w)*g.res||n.z[1]>g.y1-v.y*g.res||n.a[1]<g.y1-(v.y+v.h)*g.res}
 function radarShow(R,i){
  const f=R.list[i],c=R.lyr._image;if(!f||!c)return;R.i=i;const g=R.g,deg=v=>Math.atan(Math.sinh(v/MERC*Math.PI))*180/Math.PI;
- R.lyr.setBounds([[deg(g.y1-g.h*g.res),g.x0/MERC*180],[deg(g.y1),(g.x0+g.w*g.res)/MERC*180]]);
- c.width=g.w;c.height=g.h;
+ const v=R.win=radarWin(g),x0=g.x0+v.x*g.res,y1=g.y1-v.y*g.res;v.z=MAP.getZoom();if(v.w<1||v.h<1)return;
+ R.lyr.setBounds([[deg(y1-v.h*g.res),x0/MERC*180],[deg(y1),(x0+v.w*g.res)/MERC*180]]);
+ c.width=v.w*v.n;c.height=v.h*v.n;
  // an hour-old picture is no radar: nothing is drawn, and the key says so
- if(radarAge(R.list[R.list.length-1].t)<=60){const x=c.getContext("2d"),im=x.createImageData(g.w,g.h),o=new Uint32Array(im.data.buffer);for(let k=0;k<o.length;k++)o[k]=RADAR_INK[f.d[k]];x.putImageData(im,0,0)}
+ if(radarAge(R.list[R.list.length-1].t)<=60){const x=c.getContext("2d"),im=x.createImageData(c.width,c.height),d=new Uint8Array(v.w*v.h);for(let k=0;k<v.h;k++)d.set(f.d.subarray((v.y+k)*g.w+v.x,(v.y+k)*g.w+v.x+v.w),k*v.w);new Uint32Array(im.data.buffer).set(radarFine(v,d,v.n,RADAR_INK));x.putImageData(im,0,0)}
  const t=$("radtime");if(t)t.textContent=radarWhen(R)}
 function radarWhen(R){const f=R.list[R.i];return f?`${radarClock(f.t)}, ${radarAge(f.t)} min ago`:""}
 // The last hour, played over and over; with reduced motion on, each press shows the next picture instead
@@ -2209,7 +2234,7 @@ async function radarPlay(R){
  R.play=R.busy=true;foc();await radarLoad(R);if(RADLIVE!==R||!R.play)return;
  R.busy=false;if(R.list.length<2){radarStop(R);return foc()}
  radarShow(R,0);foc();if(radarStill())return;
- const step=()=>{if(RADLIVE!==R||!R.play)return;if(!document.hidden)radarShow(R,(R.i+1)%R.list.length);R.step=setTimeout(step,R.i===R.list.length-1?1800:600)};
+ const step=()=>{if(RADLIVE!==R||!R.play)return;if(!document.hidden)radarShow(R,(R.i+1)%R.list.length);R.step=setTimeout(step,R.i===R.list.length-1?1800:3600/R.list.length)};
  R.step=setTimeout(step,900)}
 function radarNote(R){
  const f=R.list[R.list.length-1],again='<button type="button" id="radagain" class="radbtn">Try again</button>';
@@ -2294,8 +2319,9 @@ function dzToday(d,c=ctParts()){
  if(dzNow(d,c))return c.mo>=9?"Wind or a storm may have broken it up since.":"Wind and currents move it, so the edge is a guide.";
  return c.mo>=5&&c.mo<=10?`That was ${c.y-d.year>1?"years ago":"last summer"}. Low oxygen can be back now, but not in exactly this place. The new map usually comes out in August.`:
   "It clears in the fall, so there's no need to stay away now. Use it to see where to watch next summer."}
-// Square corners from tracing the picture, cut twice: the tracing's steps aren't real
-function dzRing(r){for(let n=0;n<2;n++){const o=[];r.forEach(([a,b],i)=>{const[c,d]=r[(i+1)%r.length];o.push([a*.75+c*.25,b*.75+d*.25],[a*.25+c*.75,b*.25+d*.75])});r=o}return r}
+// The tracing's steps aren't real: each point is averaged with its neighbors, then the corners are cut twice
+function dzRing(r){const m=r.length;if(m>12)r=r.map((_,i)=>[0,1].map(k=>(r[(i+m-2)%m][k]+2*r[(i+m-1)%m][k]+3*r[i][k]+2*r[(i+1)%m][k]+r[(i+2)%m][k])/9));
+ for(let n=0;n<2;n++){const o=[];r.forEach(([a,b],i)=>{const[c,d]=r[(i+1)%r.length];o.push([a*.75+c*.25,b*.75+d*.25],[a*.25+c*.75,b*.25+d*.75])});r=o}return r}
 // The nearest edge: {mi, la, lo}
 function dzEdge(la,lo,rings){let best=null;const k=Math.cos(la*Math.PI/180);
  for(const r of rings)r.forEach((p,i)=>{const q=r[(i+1)%r.length],x=(q[1]-p[1])*k,y=q[0]-p[0],t=Math.max(0,Math.min(1,((lo-p[1])*k*x+(la-p[0])*y)/(x*x+y*y||1))),
@@ -2441,6 +2467,16 @@ function tropTip(s,p){
    +(s.move_kt&&s.move_deg!=null?`<br>Moving ${dir} at ${Math.round(s.move_kt*1.15078)} mph`:"")
    +(s.now_mi!=null?`<br>${s.now_mi<15?"Center at the Louisiana coast":`Center about ${(Math.round(s.now_mi/10)*10).toLocaleString()} miles from the Louisiana coast`}`:"")}
  return`<b>Forecast for ${at?esc(tropWhen(at,"long")):when?`${esc(String(when))} (storm's local time)`:`${Math.round(tau)} hours out`}</b><br>${wind?wind+"<br>":""}The center could be anywhere in the cone by then.`}
+// Where NHC expects winds of 39 mph (k 1) or 74 mph (k 2) at some time in its forecast: its four wind distances at each
+// forecast time, filled in every hour or two along the track, as rings to draw on top of each other
+function tropReach(s,k){
+ const at=new Map((s.points||[]).map(p=>[+p[2],p])),W=(s.winds||[]).filter(w=>w[k]&&at.has(w[0])),o=[];
+ W.forEach((w,i)=>{const n=W[i+1],a=at.get(w[0]),b=n&&at.get(n[0]),m=n&&n[0]-w[0]<=24?Math.max(1,Math.round((n[0]-w[0])*k/2)):1;
+  for(let j=0;j<m;j++){const f=j/m,mix=(x,y)=>f?x+(y-x)*f:x,la=mix(a[0],b&&b[0]),lo=mix(a[1],b&&b[1]),c=Math.cos(la*Math.PI/180),g=[];
+   w[k].forEach((v,q)=>{const R=mix(v,n&&n[k]&&n[k][q])/60;if(!R)return g.push([la,lo]);
+    for(let t=0;t<=90;t+=9){const z=(q*90+t)*Math.PI/180;g.push([la+R*Math.cos(z),lo+R*Math.sin(z)/c])}});o.push(g)}});
+ return o}
+const TROP_WIND=[[1,"#f08a24","#a34b00"],[2,"#e0161b","#7a0a0e"]];
 function tropOverlay(d){
  if(!TROP_NOTE_ON){TROP_NOTE_ON=true;$("ovnote").addEventListener("click",e=>{if(e.target.closest("[data-tropfit]"))tropFit(TROP_SHOWN)})}
  TROP_SHOWN=d;
@@ -2453,6 +2489,10 @@ function tropOverlay(d){
   for(const ring of o.rings){halo([...ring,ring[0]],5,.55);
    ls.push(L.polygon(ring,{renderer:R,color:c,weight:2.5,dashArray:"7 5",fillColor:c,fillOpacity:.14,interactive:false}))}
   const b=o.rings[0]&&L.latLngBounds(o.rings[0]);if(b)mark(b.getCenter(),"tropa",`<span>${n}%</span>`,t,-900)}
+ if(!MAP.getPane("tropwind")){const p=MAP.createPane("tropwind");p.style.zIndex=390;p.style.pointerEvents="none"}
+ const RW=L.svg({pane:"tropwind",padding:.5});
+ for(const[k,c,edge] of TROP_WIND)for(const w of[4,0])for(const s of storms)for(const g of tropReach(s,k))   // every edge first, then the fills over them, so only the outside edge shows
+  ls.push(L.polygon(g,{renderer:RW,pane:"tropwind",interactive:false,stroke:!!w,color:edge,weight:w,fillColor:c,fillOpacity:1}));
  for(const s of storms){
   for(const ring of s.cone||[])ls.push(L.polygon(ring,{renderer:R,stroke:false,fillColor:"#fff",fillOpacity:.32,interactive:false}));
   for(const ring of s.cone||[]){const r=[...ring,ring[0]];halo(r,4.5,.75);ls.push(L.polyline(r,{renderer:R,color:"#1c2733",weight:2,interactive:false}))}
@@ -2470,9 +2510,13 @@ function tropOverlay(d){
  z();lg.on("add",()=>{MAP.on("zoomend",z);z()}).on("remove",()=>MAP.off("zoomend",z));
  return{layer:lg,note:head+storms.map(s=>{const adv=s.advisory,h=adv?tropAge(adv):0;
    return`<b>${esc(s.type)} ${esc(tropName(s.name))}</b>${s.wind_kt?`, ${tropMph(s.wind_kt)} mph`:""}${adv?h>9?`. <b class="tropold">Its last advisory is ${tropAgo(h)}</b>`:`, ${esc(tropWhen(adv))} advisory`:""}.`
+    +(s.now_mi!=null&&s.move_kt&&s.move_deg!=null?` ${s.now_mi<15?"At the Louisiana coast":`About ${(Math.round(s.now_mi/10)*10).toLocaleString()} miles from the Louisiana coast`}, moving ${RADAR_DIR[Math.round(s.move_deg/45)%8]} at ${Math.round(s.move_kt*1.15078)} mph.`:"")
+    +(s.coast_wind?` <b>${Date.parse(s.coast_wind)>Date.now()?`Winds of 39 mph could reach the Louisiana coast as early as ${esc(tropWhen(s.coast_wind))}`:"Winds of 39 mph may already be reaching the Louisiana coast"}.</b>`:"")
+    +(s.wind_kt>=34&&!tropReach(s,1).length?" How far its strong winds reach didn't load.":"")
     +((s.missing||[]).includes("ww")?` <b class="tropold">Watches and warnings didn't load; they may be out of date here.</b>`:"")}).join(" ")
   +(storms.length||out.length?` <button type="button" class="tropfit" data-tropfit>${storms.length?storms.length>1?"Show storms":"Show storm":"Show areas"}</button>`:"")+`<div class="dlong">`
-  +(storms.length?line("#1c2733","where the center may go; wind and high water reach farther"):"")
+  +(storms.length?line("#1c2733","where the center may go; danger reaches farther"):"")
+  +(w=>w.length?`<span class="tropk">winds expected: ${w.map(([k,c])=>`<i class="tropw" style="background:${c}"></i>${k>1?"74":"39"}+ mph`).join("&ensp;")}</span> `:"")(TROP_WIND.filter(([k])=>storms.some(s=>tropReach(s,k).length)))
   +["HWR","HWA","TWR","TWA"].filter(k=>kinds.has(k)).map(k=>line(WWCOL[k],WWTXT[k].toLowerCase())).join("")
   +(storms.length?`<span class="tropk">D depression, S storm, H hurricane, M major hurricane</span> `:"")
   +(out.length?line(tropPctCol(Math.max(...out.map(o=>tropPct(o.prob7)))),"area to watch, and its 7-day chance",1)+" ":"")
@@ -2793,24 +2837,25 @@ function pinNear(p){const reach=matchMedia("(pointer:coarse)").matches?24:10;let
  for(const k in MK){const m=MK[k];if(!MAP.hasLayer(m))continue;const q=MAP.latLngToContainerPoint(m.getLatLng()),d=Math.hypot(q.x-p.x,q.y-p.y);if(d<=bd){bd=d;id=k}}
  return id}
 function declutterPins(){
- if(!MAP||!DATA)return;const favs=getFavs(),items=[];
+ if(!MAP||!DATA)return;const favs=getFavs(),items=[],wind=!!(OVLAYER.wind&&windRef());
  for(const s of DATA.spots){const m=MK[s.id];if(!m||!MAP.hasLayer(m))continue;const el=m.getElement();if(!el)continue;
   const always=s.id===sel||s.user||favs.includes(s.id);
-  items.push({el,always,pri:(always?1e4:0)+(PINPRI[s.id]??-1),p:MAP.latLngToContainerPoint(m.getLatLng())})}
+  items.push({el,always,w:wind?windWide(s):42,pri:(always?1e4:0)+(wind?windPri(s):0)+(PINPRI[s.id]??-1),p:MAP.latLngToContainerPoint(m.getLatLng())})}
  items.sort((a,b)=>b.pri-a.pri);
- const kept=[],wide=OVLAYER.wind&&windRef()?72:42;      // wind pins with gusts are wider
+ const kept=[];
  for(const it of items){
-  const clash=kept.some(k=>Math.abs(k.x-it.p.x)<wide&&Math.abs(k.y-it.p.y)<30);
+  const clash=kept.some(k=>Math.abs(k.p.x-it.p.x)<(k.w+it.w)/2&&Math.abs(k.p.y-it.p.y)<30);
   const mini=!it.always&&clash;
   it.el.classList.toggle("mini",mini);
-  if(!mini)kept.push(it.p);
+  if(!mini)kept.push(it);
  }
+ windField(kept,items);
 }
 
 // ---- Wind and waves, boats and the wind map layer: the code is in wind.js; the time bar is wired up here ----
 document.addEventListener("DOMContentLoaded",()=>{
  const rg=$("wbrange");if(!rg)return;
- rg.addEventListener("input",()=>{WIND_I=+rg.value;windPins()});
+ let raf=0;rg.addEventListener("input",()=>{WIND_I=+rg.value;cancelAnimationFrame(raf);raf=requestAnimationFrame(windPins)});   // once a screen frame, however fast the thumb moves
  document.querySelectorAll("#windbar [data-wstep]").forEach(b=>b.onclick=()=>{const r=windRef();if(!r)return;WIND_I=Math.max(0,Math.min(r.n-1,windIdx()+ +b.dataset.wstep));windPins()});
  $("wbnow").onclick=()=>{WIND_I=-1;windPins()};
  $("wboff").onclick=()=>{const cb=document.querySelector('#overlays [data-ov="wind"]');cb.checked=false;cb.dispatchEvent(new Event("change",{bubbles:true}))};

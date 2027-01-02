@@ -16,6 +16,7 @@ TROPICAL = "tropical.json"
 NHC_MS = "https://mapservices.weather.noaa.gov/tropical/rest/services/tropical/NHC_tropical_weather/MapServer"
 # Atlantic storm slots AT1..AT5 in that service: (forecast points, track, cone, watches/warnings)
 NHC_SLOTS = ((6, 7, 8, 9), (32, 33, 34, 35), (58, 59, 60, 61), (84, 85, 86, 87), (110, 111, 112, 113))
+NHC_WINDS, NHC_ARRIVE = 10, 13     # a slot's forecast wind reach and earliest arrival lines: this far after its points
 NHC_OUTLOOK7 = 3          # seven-day potential development areas
 # Louisiana coast, Sabine Pass to the Pearl River, for "is the coast in the cone" checks
 LA_COAST = ((29.73, -93.85), (29.60, -92.80), (29.55, -92.30), (29.35, -91.40), (29.10, -90.70),
@@ -52,6 +53,41 @@ def _valid_time(s, adv):
         if d.day == int(m[1]) and int(m[2]) < 24 and int(m[3]) < 60:
             return d.replace(hour=int(m[2]), minute=int(m[3]))
     return None
+
+def _arrival_time(p, adv, tz):
+    """An arrival line's time, "Sat 8 pm" in the advisory's time zone, in UTC; None if unreadable."""
+    for k in ("arrival_time", "popupinfo", "snippet", "description", "name"):
+        m = re.search(r"\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\w*\W+(\d{1,2})(?::?00)?\s*([ap])\.?m\b", str(_prop(p, k) or ""), re.I)
+        if m and adv and tz in ADV_TZ and 1 <= int(m[2]) <= 12:
+            at = adv.astimezone(timezone(timedelta(hours=ADV_TZ[tz]))).replace(minute=0)
+            at = at.replace(hour=int(m[2]) % 12 + 12 * (m[3].lower() == "p"))
+            for d in range(-1, 6):
+                if (at + timedelta(days=d)).strftime("%a").lower() == m[1].lower():
+                    return (at + timedelta(days=d)).astimezone(timezone.utc)
+    return None
+
+def _coast_wind(lines):
+    """The earliest that winds of 39 mph could reach the Louisiana coast, from NHC's "earliest reasonable arrival"
+    lines [(time, paths)]: a coast point between two lines takes the earlier one's time, so it is never too late.
+    None when no line comes near."""
+    best = None
+    for a, b in LA_COAST:
+        near = sorted((min(miles(y, x, a, b) for p in paths for y, x in p), t) for t, paths in lines)[:2]
+        if near and near[0][0] <= 100:
+            t = min(t for d, t in near)
+            best = t if best is None or t < best else best
+    return best
+
+def _reach(feats):
+    """How far NHC expects the strong winds to reach: [hours ahead, [NE, SE, SW, NW] in nautical miles for 39 mph
+    (34 kt), the same for 74 mph (64 kt) or None], for each forecast time that has them."""
+    got = {}
+    for f in feats:
+        p = f.get("properties") or {}
+        kt, tau, q = _num(_prop(p, "radii")), _num(_prop(p, "tau")), [_ok(_prop(p, k), 999) or 0 for k in ("ne", "se", "sw", "nw")]
+        if kt in (34, 64) and tau is not None and any(q):
+            got.setdefault(tau, {})[kt] = [round(v) for v in q]
+    return [[t, got[t][34], got[t].get(64)] for t in sorted(got) if 34 in got[t]]
 
 def _ct(t):
     """Like "Sun 7 PM", Louisiana time."""
@@ -149,12 +185,15 @@ def _storm(slot, now, before=()):
     for r in rows:
         r["at"] = adv if not r["tau"] else _valid_time(_prop(r["p"], "validtime"), adv)
     cone, track, ww, missing = [], [], [], []
-    got = {k: arcgis_geojson(f"{NHC_MS}/{i}", max_pages=1) for k, i in (("cone", cone_id), ("track", trk_id), ("ww", ww_id))}
+    got = {k: arcgis_geojson(f"{NHC_MS}/{i}", max_pages=1) for k, i in (
+        ("cone", cone_id), ("track", trk_id), ("ww", ww_id), ("winds", pts_id + NHC_WINDS), ("arrive", pts_id + NHC_ARRIVE))}
     old = next((s for s in before if _called(s.get("name")) == called), {})
     for k, into in (("cone", cone), ("track", track), ("ww", ww)):
         if got[k] is None:                         # never read a failed download as "no watches or warnings"
             missing.append(k)
             into += old.get(k) or []
+    if got["winds"] is None:                       # an old reach belongs to old positions, so it isn't reused
+        missing.append("winds")
     for f in got["cone"] or []:
         cone += _rings(f.get("geometry"))
     for f in got["track"] or []:
@@ -163,6 +202,10 @@ def _storm(slot, now, before=()):
         kind = str(_prop(f.get("properties"), "tcww", "type", "wwtype") or "").upper()
         for pth in _paths(f.get("geometry")):
             ww.append({"kind": kind, "path": pth})
+    tz = (str(_prop(first, "advdate") or "").upper().split() + [""] * 3)[2]
+    lines = [(t, pth) for t, pth in ((_arrival_time(f.get("properties"), adv, tz), _paths(f.get("geometry")))
+                                     for f in got["arrive"] or []) if t and pth]
+    reach, coast = _reach(got["winds"] or []), _coast_wind(lines)
     # How close does it come to Louisiana?
     best = None
     for r in rows:
@@ -204,7 +247,7 @@ def _storm(slot, now, before=()):
             "closest_mi": round(d), "closest_h": r["tau"],
             "points": [[r["lat"], r["lon"], r["tau"], r["kt"], r["label"], r["when"],
                         r["at"].isoformat() if r["at"] else None] for r in rows],
-            "cone": cone, "track": track, "ww": ww}
+            "cone": cone, "track": track, "ww": ww, "winds": reach, "coast_wind": coast.isoformat() if coast else None}
 
 def tropical(now, path=TROPICAL):
     """Active Atlantic storms and the 7-day outlook from NHC, with how much each threatens

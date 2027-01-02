@@ -34,6 +34,12 @@ Live Louisiana fishing conditions and scores, built from public NOAA, USGS and w
   wherever it covers a spot: bays, sounds, Lake Pontchartrain and the coastal waters out to about 60 miles. It's official,
   free and needs no key. Inland lakes get wind only, and spots farther offshore use the Open-Meteo marine model instead.
   The data job looks up each spot's NWS grid cell once and keeps it in `stations_cache.json`.
+- Wind layer: the arrows between pins (`windBlend` in wind.js) blend the nearest forecasts and stop 35 miles from any; they
+  carry no boat verdict. The strip under the slider is the week for one spot (tapped, picked, or nearest the middle).
+- Radar is redrawn finer than its 1 km cells (`radarFine`): edges are smoothed, and a storm is never drawn smaller than its cells.
+- Storms: `winds` (NHC's forecast reach of 39 and 74 mph winds) and `coast_wind` (the earliest 39 mph winds could reach the
+  Louisiana coast, always rounded to the earlier NHC line) in `tropical.json`. The first season storm is the first live test of
+  the arrival times: check the key against nhc.noaa.gov.
 
 ## The plan (questions and answer)
 

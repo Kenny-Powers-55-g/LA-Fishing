@@ -31,7 +31,69 @@ const windClass=(s,x)=>boat()==="none"?WCLS(x.w):["w3","w2","w0"][windLevel(s).l
 const windTime=()=>{const r=windRef(),i=windIdx();return!r||i===windNowI(r)?"Now":new Date(r.t0+i*36e5).toLocaleString([],{timeZone:CT_TZ,weekday:"short",hour:"numeric"})};
 function windIcon(s){const x=windAt(s)||{};
  return L.divIcon({className:`pin wpin ${windClass(s,x)}${s.id===sel?" sel":""}${s.user?" user":""}`,iconSize:[0,0],
-  html:`<span>${x.d!=null?windArrow(x.d):""}<b>${x.w==null?"–":wspd(x.w)}</b>${x.g!=null&&x.g>=x.w+5?`<i>g${wspd(x.g)}</i>`:""}</span>`})}
+  html:`<span>${x.d!=null?windArrow(x.d):""}<b>${x.w==null?"–":wspd(x.w)}</b>${x.g!=null&&x.g>=x.w+5?`<i>g${wspd(x.g)}</i>`:""}${windWaves(s,x)?`<em>${windWaves(s,x)}</em>`:""}</span>`})}
+// Offshore, the waves matter as much as the wind, so they're on the pin
+const windWaves=(s,x)=>s.zone==="offshore"&&x&&x.h!=null?x.h<1?"<1ft":Math.round(x.h)+"ft":"";
+const windWide=s=>{const x=windAt(s);return 56+(x&&x.g!=null&&x.g>=x.w+5?26:0)+(windWaves(s,x)?34:0)};
+// When pins overlap, the roughest forecast keeps its numbers: a calm pin never covers a no-go one
+const windPri=s=>{const x=windAt(s);return x?({w3:3e3,w2:2e3,wn:1e3})[windClass(s,x)]||0:0};
+// ---- Arrows between the pins: the nearest forecasts, blended. Longer and heavier is stronger. They show how the wind
+// lies, not whether it's safe: only the pins carry numbers and the boat colors, and nothing is drawn far from a forecast.
+const WIND_FAR=35;                                   // miles
+// pts: [[lat, lon, mph, degrees it comes from]]. null where there's no forecast near enough, or the nearest disagree
+function windBlend(pts,la,lo){
+ const k=Math.cos(la*Math.PI/180),n=[];for(const p of pts){const d=((p[0]-la)**2+((p[1]-lo)*k)**2)*4774;if(n.length<4||d<n[3][0]){n.push([d,p]);n.sort((a,b)=>a[0]-b[0]);n.length=Math.min(4,n.length)}}
+ if(!n.length||n[0][0]>WIND_FAR**2)return null;
+ let w=0,v=0,x=0,y=0;for(const[d,p] of n){const q=1/(d+4),a=p[3]*Math.PI/180;w+=q;v+=q*p[2];x+=q*Math.sin(a);y+=q*Math.cos(a)}
+ return Math.hypot(x,y)/w<.6?null:{w:v/w,d:(Math.atan2(x,y)*180/Math.PI+360)%360}}
+let WIND_CV=null;
+function windField(kept,items){
+ const on=MAP&&OVLAYER.wind&&windRef();if(!on){if(WIND_CV){WIND_CV.remove();WIND_CV=null}return}
+ if(!MAP.getPane("wind")){const p=MAP.createPane("wind");p.style.zIndex=450;p.style.pointerEvents="none";
+  MAP.on("zoomstart",()=>{if(WIND_CV)WIND_CV.hidden=true}).on("moveend",()=>{if(OVLAYER.wind){declutterPins();windStrip()}}).on("click",e=>{if(OVLAYER.wind&&!pinNear(e.containerPoint)){WIND_SPOT=e.latlng;WIND_SEL=sel;windStrip()}})}
+ if(!WIND_CV){WIND_CV=L.DomUtil.create("canvas","",MAP.getPane("wind"));WIND_CV.setAttribute("aria-hidden","true")}
+ const M=100,z=MAP.getSize(),W=z.x+2*M,H=z.y+2*M,r=Math.min(2,devicePixelRatio||1),cv=WIND_CV,i=windIdx();   // M: a margin, so a drag doesn't show an edge
+ cv.hidden=false;cv.width=W*r;cv.height=H*r;cv.style.width=W+"px";cv.style.height=H+"px";L.DomUtil.setPosition(cv,MAP.containerPointToLayerPoint([-M,-M]));
+ const pts=[];for(const s of DATA.spots){const x=!s.user&&windAt(s,i);if(x&&x.w!=null&&x.d!=null)pts.push([s.lat,s.lon,x.w,x.d])}
+ const c=cv.getContext("2d"),G=56,o=MAP.project(MAP.containerPointToLatLng([-M,-M])),base=$("basesel").value,dark=base==="sat"||(shadeDark()&&base!=="chart"&&base!=="shade");
+ c.scale(r,r);c.lineCap=c.lineJoin="round";
+ for(let Y=Math.ceil(o.y/G)*G;Y<o.y+H;Y+=G)for(let X=Math.ceil(o.x/G)*G+(Y/G%2?G/2:0);X<o.x+W;X+=G){     // on a grid fixed to the map, so arrows stay put when it's dragged
+  const x=X-o.x,y=Y-o.y;
+  if(kept.some(k=>Math.abs(k.p.x+M-x)<k.w/2+16&&Math.abs(k.p.y+M-10-y)<30)||items.some(k=>Math.hypot(k.p.x+M-x,k.p.y+M-y)<18))continue;
+  const ll=MAP.unproject([X,Y]),b=windBlend(pts,ll.lat,ll.lng);if(!b||b.w<1)continue;
+  const l=Math.min(21,6+b.w*.6),h=Math.min(8,3.5+b.w*.18),t=Math.min(4,1.3+b.w*.085);
+  c.save();c.translate(x,y);c.rotate(b.d*Math.PI/180);c.beginPath();c.moveTo(0,-l);c.lineTo(0,l);c.moveTo(-h,l-h*1.15);c.lineTo(0,l);c.lineTo(h,l-h*1.15);
+  c.lineWidth=t+2.4;c.strokeStyle=dark?"rgba(4,18,34,.75)":"rgba(255,255,255,.8)";c.stroke();c.lineWidth=t;c.strokeStyle=dark?"#dbe9f7":"#123a63";c.stroke();c.restore()}}
+// ---- The week under the slider, for one spot: the spot tapped or picked if it's on the map, or the one nearest the middle ----
+let WIND_WEEK={},WIND_RO=null,WIND_SPOT=null,WIND_SEL=null;
+function windSubject(){
+ const B=MAP.getBounds(),c=MAP.getCenter(),has=s=>FC.spots[s.id]&&FC.spots[s.id].wind,near=(la,lo)=>DATA.spots.filter(has).map(s=>[milesJS(la,lo,s.lat,s.lon),s]).sort((a,b)=>a[0]-b[0])[0];
+ if(WIND_SPOT&&WIND_SEL===sel&&B.contains(WIND_SPOT)){const n=near(WIND_SPOT.lat,WIND_SPOT.lng);if(n)return{s:n[1],mi:n[0]}}
+ const s=DATA.spots.find(x=>x.id===sel);if(s&&has(s)&&B.contains([s.lat,s.lon]))return{s,mi:0};
+ const n=near(c.lat,c.lng);return n?{s:n[1],mi:0}:null}
+// What changes next after hour i: the wind swinging round for 3 hours or more, and the boat color. Worse counts at once;
+// better only when it lasts 3 hours. lv: a level for each hour, or null
+function windNext(d,w,lv,i){
+ const o={turn:null,lv:null},n=d.length,far=(a,b)=>Math.abs((a-b+540)%360-180),max=Math.min(n,i+97);
+ if(d[i]!=null)for(let j=i+1;j+2<max;j++)if([0,1,2].every(k=>d[j+k]!=null&&w[j+k]>=5&&far(d[j+k],d[i])>=67)){o.turn=j;break}
+ if(lv[i]!=null)for(let j=i+1;j<n;j++){if(lv[j]==null||lv[j]===lv[i])continue;
+  if(lv[j]<lv[i]||[1,2].every(k=>lv[j+k]>lv[i])){o.lv=j;break}}
+ return o}
+function windStrip(){
+ const el=$("wbweek"),tx=$("wbspot"),r=windRef();if(!el||!r||!OVLAYER.wind||!MAP)return;
+ const u=windSubject();if(!u)return;const s=u.s,i0=windNowI(r),i=windIdx(),N=r.n-i0,S=seaSeries(FC.spots[s.id]),bt=boat()!=="none";
+ const at=j=>new Date(r.t0+j*36e5),when=j=>at(j).toLocaleString([],{timeZone:CT_TZ,weekday:"short",hour:"numeric"}),C=["w0","w1","w2","w3","wn"];
+ const key=[s.id,i0,boat()].join(),old=WIND_WEEK.k===key&&WIND_WEEK.f===FC&&WIND_WEEK.d===DATA&&Date.now()-WIND_WEEK.t<6e4;   // the same while the slider moves
+ const cl=old?WIND_WEEK.c:Array.from({length:N},(_,k)=>{const x=windAt(s,i0+k);return x&&x.w!=null?bt?["w3","w2","w0"][windLevel(s,i0+k).lv]||"wn":WCLS(x.w):"wn"});
+ if(!old)WIND_WEEK={k:key,f:FC,d:DATA,t:Date.now(),c:cl};
+ let g="",days="";for(let a=0,k=1;k<=N;k++)if(k===N||cl[k]!==cl[a]){g+=`<i class="wk${C.indexOf(cl[a])>3?"n":C.indexOf(cl[a])}" style="left:${a/(N-1)*100}%;width:${(k-a)/(N-1)*100}%"></i>`;a=k}
+ for(let k=1;k<N;k++)if(ctHour(r.t0+(i0+k)*36e5)===0)days+=`<b style="left:${k/(N-1)*100}%">${N-k>14?at(i0+k).toLocaleDateString([],{timeZone:CT_TZ,weekday:"short"}):""}</b>`;
+ el.innerHTML=g+days;
+ const lv=Array.from({length:r.n},(_,j)=>j<i0?null:({w0:2,w2:1,w3:0})[cl[j-i0]]??null),nx=windNext(S.dir,S.wind,bt?lv:[],i),say=[];
+ if(nx.lv!=null)say.push(`<b>${lv[nx.lv]>lv[i]?"Eases to "+["","caution","OK"][lv[nx.lv]]:["No-go","Caution"][lv[nx.lv]]+" from"} ${when(nx.lv)}</b>`);
+ if(nx.turn!=null)say.push(`${say.length?"t":"T"}urns ${windCompass(S.dir[nx.turn])} about ${when(nx.turn)}`);
+ if(tx)tx.innerHTML=`<b>${u.mi>=1?`${Math.round(u.mi)} mi from your tap: `:""}${esc(s.name)}</b> ${windLine(s)}${say.length?". "+say.join("; "):""}.`;
+ if(!WIND_RO&&window.ResizeObserver){WIND_RO=new ResizeObserver(()=>$("mapcard").style.setProperty("--wbh",$("windbar").offsetHeight+"px"));WIND_RO.observe($("windbar"))}}   // the map key sits just above the bar
 // "E 12 mph, gusts 20 · waves 2 ft · caution for your small boat (dense fog)"
 function windLine(s){const x=windAt(s);if(!x||x.w==null)return"no wind forecast for this hour";
  const v=windLevel(s),bt=BOAT_SHORT[boat()];
@@ -41,7 +103,7 @@ const windTip=s=>`${esc(s.name)}, ${windTime()==="Now"?"now":windTime()}: ${wind
 // Where the numbers come from and when they were fetched, or why there are none
 function windNote(){if(!windRef())return FC_WAIT?"Loading the wind forecast. Pins show scores until it's here.":"The wind forecast isn't available right now, so pins still show scores.";
  const t=FC.generated?Date.parse(FC.generated):NaN,m=(Date.now()-t)/6e4;
- return`Pins show wind, not scores. Forecast from the National Weather Service or Open-Meteo${isNaN(t)?"":m>=GO_MAX_MIN?`. <b>This copy is ${ageTxt(m)}</b>, so check a newer forecast before you go`:`, updated ${new Date(t).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"})}`}.`}
+ return`Pins show wind, not scores. Arrows are blended from the forecasts nearby (National Weather Service or Open-Meteo)${isNaN(t)?"":m>=GO_MAX_MIN?`. <b>This copy is ${ageTxt(m)}</b>, so check a newer forecast before you go`:`, updated ${new Date(t).toLocaleTimeString([],{timeZone:CT_TZ,hour:"numeric",minute:"2-digit"})}`}.`}
 function windBarSync(){
  const r=windRef(),rg=$("wbrange"),tl=$("wbtime"),bar=$("windbar"),o=OVLAYER.wind;if(!rg||!tl)return;
  if(bar)bar.hidden=!o||!r;
@@ -50,14 +112,17 @@ function windBarSync(){
  const i=windIdx(),tx=windTime();rg.min=windNowI(r);rg.max=r.n-1;rg.value=i;rg.setAttribute("aria-valuetext",tx);
  tl.textContent=tx;const nb=$("wbnow");if(nb)nb.hidden=tx==="Now";
  const kt=windUnit()==="kt",bt=BOAT_SHORT[boat()],k=$("wbkey"),dot=(c,t)=>`<span><i class="wk${c}"></i>${t}</span>`;
+ windStrip();
  if(k)k.innerHTML=(bt?`<span class="wb-u">Your ${bt}:</span>`+dot(0,"Wind OK")+dot(2,"Caution")+dot(3,"No-go")+(DATA&&DATA.spots.some(s=>MK[s.id]&&MAP.hasLayer(MK[s.id])&&windLevel(s).lv==null)?dot("n","Not known"):"")
   :(kt?["under 9","9–13","13–17","17+"]:["under 10","10–15","15–20","20+"]).map((c,j)=>dot(j,c)).join(""))+`<span>${kt?"knots":"mph"}, g = gusts</span>`}
 function windPins(){if(!MAP||!DATA)return;
- if(windRef())for(const s of DATA.spots){const m=MK[s.id];if(m&&MAP.hasLayer(m)){m.setIcon(windIcon(s));m.unbindTooltip().bindTooltip(windTip(s),{direction:"top",offset:[0,-16]})}}
+ if(windRef())for(const s of DATA.spots){const m=MK[s.id];if(m&&MAP.hasLayer(m)){const a=windIcon(s),b=m.options.icon.options;if(a.options.html!==b.html||a.options.className!==b.className)m.setIcon(a);
+  const t=m.getTooltip();if(t)t.setContent(windTip(s))}}
  windBarSync();declutterPins()}
 function windMapRefresh(){
  const on=!!OVLAYER.wind,bar=$("windbar");if(bar)bar.hidden=!on||!windRef();
- if(!on)WIND_I=null;
+ if(!on)WIND_I=WIND_SPOT=null;
+ if(!on&&WIND_CV)windField();
  if(DATA)render();else if(on)windBarSync();
 }
 // ---- Boat sizes for the wind and waves go/no-go ----
