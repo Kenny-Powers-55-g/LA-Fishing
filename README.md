@@ -275,13 +275,18 @@ Tests: `node tests/check_count.js`.
   older copy for reefs LDWF doesn't list (Mississippi, Alabama, a few deepwater sites). When LDWF posts new lists,
   download them in a browser (wlf.louisiana.gov blocks scripts), rebuild `ldwf_reefs.json` with the new date, and the
   next update rebuilds `reefs.json`.
-- **Marsh map** (the default base map; no effect on scores): `marsh/` holds 1,392 small tiles of water, marsh, swamp, land,
-  towns and roads, built by hand about once a year with `python3 scripts/marshmap_build.py <cache dir>` from USGS land
-  cover (NLCD 2021) and Census roads, both public domain. `app.js` (`MarshLayer`) colours them for the light, dark and
-  boat themes, so there is one set of tiles. The names of lakes, bays, bayous,
-  passes and islands (`marsh/names.json`, about 7,000) are built by `scripts/marsh_names.py` from the official USGS
-  list, each placed on its own water and starting at a zoom that suits its size. The other backgrounds are
-  in Layers.
+- **Marsh map** (the default base map; no effect on scores): `marsh/` holds 6,628 small tiles (46 MB) of water, marsh, swamp,
+  land, towns, roads and beach, built by hand about once a year with `scripts/marshmap_build.py` (what it needs is at the
+  top of the file). Shorelines, ponds and cuts are NOAA's 1 m water map from 2021 aerial photos; marsh, swamp and land in
+  the coastal parishes are NOAA's 10 m land cover from 2015-17 photos; the rest is USGS land cover (NLCD 2021, 30 m).
+  Roads are Census: main roads everywhere, and close up the way in to each boat launch. Named bayous hidden by trees are
+  drawn from the USGS hydrography lines. It shows 2021, not today, at whatever the water level was when the photos were
+  taken. Detail is about 8 m a pixel at the closest (tile zoom 13). Zooms 12 and 13 exist only where they show something
+  the wider tile doesn't. In `index.json`, `have` and `sparse` (all water) list those two zooms in runs: `1018/1695-1698`
+  is column 1018, rows 1695 to 1698. `app.js` (`MarshLayer`) colours the tiles for the light, dark and boat themes, so
+  there is one set. The names of lakes, bays, bayous, passes and islands (`marsh/names.json`, about 7,000) are built by
+  `scripts/marsh_names.py` from the official USGS list, each placed on its own water and starting at a zoom that suits
+  its size.
 - **Other backgrounds** (Layers, Map; no effect on scores). Each shows a quick map first, then one sharp picture of just
   the area on screen, asked for as you move (`ViewPic` in `app.js`). *Nautical chart*: NOAA's ready-made tiles, then
   NOAA's live chart drawn with bigger print and every depth (`chartLiveUrl`; its `display_params` settings are not

@@ -677,7 +677,8 @@ const NoaaChart=HAS_L&&L.TileLayer.extend({
 // page draws it in its own light, dark or sun colours, with a smooth shore at any zoom. ----
 const MARSH_DIR="marsh/",MARSH_KINDS=["water","marsh","swamp","land","town","road"],MARSH_KEEP=72;   // tiles kept in memory, 256 KB each
 let MARSH_IX=null,MARSH_NOW=null;const MARSH_C=new Map();
-const marshRead=d=>{d.set={};d.calm={};for(const[k,o]of[["have",d.set],["sparse",d.calm]])for(const z in d[k]||{})o[z]=new Set(d[k][z].split(" "));d.ext=d.ext||"png";return d};
+// The closer zooms are listed in runs: "1018/1695-1698" is column 1018, rows 1695 to 1698.
+const marshRead=d=>{d.set={};d.calm={};for(const[k,o]of[["have",d.set],["sparse",d.calm]])for(const z in d[k]||{})o[z]=new Set(d[k][z].split(" ").flatMap(t=>{const[x,a,b]=t.split(/[/-]/);return b?Array.from({length:b-a+1},(_,i)=>x+"/"+(+a+i)):[t]}));d.ext=d.ext||"png";return d};
 const marshIndex=()=>MARSH_IX||(MARSH_IX=fetch(MARSH_DIR+"index.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{MARSH_PAL=null;return MARSH_NOW=marshRead(d)}).catch(e=>{MARSH_IX=null;throw e}));
 // The stored tile for z/x/y: its name, "" for open water, or null where that zoom isn't covered. From zoom 12 only places
 // with more to show have a tile, and the all-water ones are listed too: in neither list means the wider tile says it all.
@@ -1122,14 +1123,14 @@ const StreetLayer=HAS_L&&MarshLayer.extend({
   this._squares=sq;this._live.addTo(m)},
  onRemove(m){clearTimeout(this._sq);const l=this._live;this._live=null;l.remove();this._squares.remove();MarshLayer.prototype.onRemove.call(this,m)}});
 const BASES={
- marsh:{mk:()=>new MarshLayer({minZoom:4,maxZoom:16,className:"marshtiles",attribution:"Land cover: USGS NLCD 2021. Roads: US Census"}),max:16,
-   note:"OceanCast's own map of the marsh, from USGS land cover (2021). Marsh washes out and ponds open up, so it can differ from what you find. Not for navigation."},
- street:{mk:()=>new StreetLayer({minZoom:4,maxZoom:17,className:"marshtiles",attribution:"Roads: US Census. Land cover: USGS NLCD 2021"}),max:17,save:16,
+ marsh:{mk:()=>new MarshLayer({minZoom:4,maxZoom:16,className:"marshtiles",attribution:"Land and water: NOAA C-CAP, USGS. Roads: US Census"}),max:16,
+   note:"OceanCast's own map of the marsh. The shorelines, ponds and cuts come from NOAA's water map, made from 2021 aerial photos. Marsh washes out and ponds open up, so it can differ from what you find. Not for navigation."},
+ street:{mk:()=>new StreetLayer({minZoom:4,maxZoom:17,className:"marshtiles",attribution:"Roads: US Census. Land and water: NOAA C-CAP, USGS"}),max:17,save:16,
    note:"Roads, highway numbers and street names from the US Census, over OceanCast's own map. Zoom in for street names (they need a signal and can take a few seconds). To see ramps, turn on Boat launches under More layers. Not for navigation."},
  chart:{mk:()=>new NoaaChart("",{minZoom:2,maxZoom:16,maxNativeZoom:16,className:"basetiles charttiles",attribution:"NOAA Office of Coast Survey"}),max:16,
    note:"NOAA's nautical chart. Numbers in the water are depths in feet at low tide. Zoom in close for the lights' and markers' details. Many marsh and bay depths are decades old, so go slow. Not for navigation.",
    key:`<span class="chart-key"><span><i style="background:#aecde1"></i><i style="background:#d2dbee"></i><i style="background:#dceaf8"></i><i style="background:#fdfdfd"></i>Shallow to deep</span><span><i style="background:#d5dac9"></i>Marsh or flats, can be dry at low tide</span><span><i style="background:#f4e8c1"></i>Land</span></span>`},
- shade:{mk:()=>new ShadeLayer({minZoom:4,maxZoom:14,className:"shadetiles",attribution:"Depths: NOAA NCEI. Land cover: USGS NLCD 2021"}),max:14,
+ shade:{mk:()=>new ShadeLayer({minZoom:4,maxZoom:14,className:"shadetiles",attribution:"Depths: NOAA NCEI. Land and water: NOAA C-CAP, USGS"}),max:14,
    note:"Sea floor depths from NOAA NCEI, colored by OceanCast: pale is shallow, navy is deep, and lines mark the depth in feet. Lines close together mean a steep drop. Tap a named bank to read about it, or anywhere else for its depth. Offshore the model has one depth about every quarter mile, so small rocks and wrecks don't show. Gray-blue inshore water has no depth here: turn on Water depth for the bays. Not for navigation."},
  sat:{mk:()=>new SatLayer({maxZoom:18,maxNativeZoom:SAT_ZMAX,className:"basetiles sattiles",attribution:"Aerial photo: USGS/USDA, about 2017–2021"}),max:18,save:SAT_ZMAX,
    fail:()=>MAP.getZoom()>=13?"No aerial photo loaded here. They stop a few miles offshore; closer in, the photo server may be down.":"",
@@ -1561,7 +1562,7 @@ async function marshKindAt(ll){const ix=await marshIndex(),r=ll.lat*Math.PI/180;
 // spot's name and its published average depth
 function depthNoneText(kind,lake,avg){
  const dry={marsh:"marsh",swamp:"swamp",beach:"beach",flat:"a mud flat",land:"land",town:"land",road:"land"}[kind];
- if(dry)return{head:`No depth here: this is ${dry}`,src:`On our marsh map, from 2021 land cover. ${dry==="land"||dry==="beach"?"":"Small ponds and ditches here may not be surveyed. "}Tap open water for a depth.`};
+ if(dry)return{head:`No depth here: this is ${dry}`,src:`On our marsh map, from 2021 aerial photos. ${dry==="land"||dry==="beach"?"":"Small ponds and ditches here may not be surveyed. "}Tap open water for a depth.`};
  return{head:"Depth not known here",src:`We have no survey of the bottom here. ${avg?`${lake} averages about ${avg} ft (published survey). `:""}Go slow and watch your depth finder.`}}
 let DEPTH_TAPN=0;
 async function depthAt(ll){const tap=++DEPTH_TAPN,stale=()=>tap!==DEPTH_TAPN;   // a slow answer never replaces a newer tap's
